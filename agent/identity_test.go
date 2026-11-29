@@ -111,7 +111,7 @@ func TestIdentityOf(t *testing.T) {
 	}{
 		{"config agent", "Main", billed(main.Identity(), "acme")},
 		{"clone", cloneID, billed(clone.Identity(), "acme")},
-		{"unknown", "Alice", accounting.Identity{Agent: "alice", Name: "Alice", Project: "acme"}},
+		{"unknown", "Alice", accounting.Identity{Agent: "alice", Name: "Alice", BillingCode: "acme"}},
 		{"empty", " ", global.NoOwnerIdentity("acme")},
 	}
 	for _, tt := range tests {
@@ -204,7 +204,7 @@ func TestCompressModelCaller_BillsTheAgent(t *testing.T) {
 
 // billed is id billed to code.
 func billed(id accounting.Identity, code string) accounting.Identity {
-	id.Project = code
+	id.BillingCode = code
 	return id
 }
 
@@ -248,14 +248,14 @@ func (a *accountingRecords) byKind(kind string) []map[string]any {
 // TestTaskModelHost_BillsTheSpawner: every kind of task-model call (chat,
 // image generation and edit, speech, transcription) is billed to the agent
 // whose spawner made it, as the record's origin_agent, agent_id, agent_name
-// and project show: a clone of alice's from alice, its origin.
+// and billing_code show: a clone of alice's from alice, its origin.
 func TestTaskModelHost_BillsTheSpawner(t *testing.T) {
 	recs := &accountingRecords{}
 	accounting.SetLogger(slog.New(recs))
 	t.Cleanup(func() { accounting.SetLogger(nil) })
 
 	e := newTaskHostEnv(t)
-	want := accounting.Identity{Origin: "alice", Agent: "alice:1a2b3c4d", Name: "Alice", Project: "default"}
+	want := accounting.Identity{Origin: "alice", Agent: "alice:1a2b3c4d", Name: "Alice", BillingCode: "default"}
 	e.host = &taskModelHost{al: e.al, clone: "1a2b3c4d", id: want}
 	e.write(t, "files/clip.ogg", []byte("OggS fake"))
 	e.write(t, "files/in.png", pngBytes)
@@ -276,8 +276,8 @@ func TestTaskModelHost_BillsTheSpawner(t *testing.T) {
 			t.Errorf("%s: %d accounting records, want %d", kind, len(got), n)
 		}
 		for _, r := range got {
-			if r["origin_agent"] != want.Origin || r["agent_id"] != want.Agent || r["agent_name"] != want.Name || r["project"] != want.Project {
-				t.Errorf("%s record billed to %v/%v/%v/%v, want %+v", kind, r["origin_agent"], r["agent_id"], r["agent_name"], r["project"], want)
+			if r["origin_agent"] != want.Origin || r["agent_id"] != want.Agent || r["agent_name"] != want.Name || r["billing_code"] != want.BillingCode {
+				t.Errorf("%s record billed to %v/%v/%v/%v, want %+v", kind, r["origin_agent"], r["agent_id"], r["agent_name"], r["billing_code"], want)
 			}
 		}
 	}
@@ -295,12 +295,12 @@ type codeRecorder struct {
 func (r *codeRecorder) Chat(_ context.Context, id accounting.Identity, _ []spawnllm.Message,
 	_ []spawnllm.ToolDefinition, _ string, _ map[string]any,
 ) (*spawnllm.LLMResponse, error) {
-	if id.Project == "" {
+	if id.BillingCode == "" {
 		r.t.Errorf("a call for %s named no billing code", id.Agent)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.codes = append(r.codes, id.Project)
+	r.codes = append(r.codes, id.BillingCode)
 	return &spawnllm.LLMResponse{Content: "ok", FinishReason: "stop"}, nil
 }
 

@@ -22,7 +22,7 @@ import (
 // report records one call of model with tokens and no cost of its own.
 func report(model string) {
 	accounting.Report(accounting.Record{
-		Time: time.Now(), Agent: "alice", Project: "acme", Kind: accounting.KindText, Model: model,
+		Time: time.Now(), Agent: "alice", BillingCode: "acme", Kind: accounting.KindText, Model: model,
 		InputTokens: accounting.KnownInt(1_000_000), OutputTokens: accounting.KnownInt(0), Success: true,
 	})
 }
@@ -79,7 +79,7 @@ func TestAccountingLog(t *testing.T) {
 	}
 	report("m1")
 	recs := readRecords(t, path)
-	if len(recs) != 1 || recs[0]["project"] != "acme" || recs[0]["cost_source"] != string(accounting.CostEstimated) {
+	if len(recs) != 1 || recs[0]["billing_code"] != "acme" || recs[0]["cost_source"] != string(accounting.CostEstimated) {
 		t.Fatalf("records = %v, want one acme record priced from the table", recs)
 	}
 

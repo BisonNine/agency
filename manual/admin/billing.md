@@ -1,6 +1,6 @@
 # Billing codes
 
-Every model call Agency makes is recorded with the agent it was for and a **billing code**, so you can see what each piece of work cost.
+Every model call Agency makes is recorded with the origin agent, the working agent and a **billing code**, so you can see what each piece of work cost.
 
 ## How a code is chosen
 
@@ -20,7 +20,7 @@ Every agent has the `billing` tool. To take it away from one agent, add `billing
 The records are written to `<AGENCY_HOME>/logs/accounting.log`, one JSON object per line, with the [logs area's](./logs.md#file-permissions) file modes. Each line is one model call. A line for a sub-agent Bob that Alice started:
 
 ```json
-{"time":"2026-11-23T09:14:02.123456Z","origin_agent":"alice","agent_id":"bob:1a2b3c4d","agent_name":"Bob","project":"pentest-acme","kind":"text","provider":"openai-chat","transport":"api","model":"gpt-4o","input_tokens":1200,"output_tokens":340,"cache_read_tokens":0,"cache_creation_tokens":"-","cost_usd":0.0064,"cost_source":"provided","tool_calls":2,"http_status":200,"duration_ms":4120,"success":true,"audio_seconds":"-","characters":"-","images":0}
+{"time":"2026-11-23T09:14:02.123456Z","origin_agent":"alice","agent_id":"bob:1a2b3c4d","agent_name":"Bob","billing_code":"pentest-acme","kind":"text","provider":"openai-chat","transport":"api","model":"gpt-4o","input_tokens":1200,"output_tokens":340,"cache_read_tokens":0,"cache_creation_tokens":"-","cost_usd":0.0064,"cost_source":"provided","tool_calls":2,"http_status":200,"duration_ms":4120,"success":true,"audio_seconds":"-","characters":"-","images":0}
 ```
 
 The accounting log is not in the [backup](./backup.md), like the other logs.
@@ -29,10 +29,10 @@ The accounting log is not in the [backup](./backup.md), like the other logs.
 
 | Field | What it holds |
 |---|---|
-| `origin_agent` | The agent whose work led to the call. Total by this field to see what each agent's work cost. |
-| `agent_id` | The agent that made the call. |
-| `agent_name` | That agent's name. |
-| `project` | The billing code. |
+| `origin_agent` | The origin agent: the agent at the start of the chain of work. Total by this field to see what each agent's work cost. |
+| `agent_id` | The working agent: the agent that made the call. |
+| `agent_name` | The working agent's name. |
+| `billing_code` | The billing code. |
 
 `agent_id` has three forms:
 
@@ -42,7 +42,7 @@ The accounting log is not in the [backup](./backup.md), like the other logs.
 | An agent id, `:` and eight characters | `bob:1a2b3c4d` | A temporary copy of that agent, such as a [sub-agent](../agents/subagents.md) or a [forum](../forums/index.md) participant. Each copy has its own eight characters. |
 | `temp:` and eight characters | `temp:5b6c7d8e` | A temporary agent that is not a copy of one of yours, such as a forum participant given only a model. Its name is `temp`. |
 
-`origin_agent` is the agent at the start of the chain of work:
+The origin agent for each kind of work:
 
 | Work | `origin_agent` | `agent_id` |
 |---|---|---|
@@ -54,7 +54,7 @@ The accounting log is not in the [backup](./backup.md), like the other logs.
 | A [scheduled job](../agents/scheduling.md) Alice created runs as Bob | `alice` | `bob` |
 | Bob's memory consolidation or [classifier](../agents/classifiers.md) | `bob` | `bob` |
 
-When no agent started the work, `origin_agent` is the same as `agent_id`.
+When no other agent started the work, the origin agent is the working agent.
 
 ### What was called
 

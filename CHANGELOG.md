@@ -107,8 +107,11 @@
   `task_dispatch`.** The sub-agent, task-model call or Maestro task, and
   everything it starts, is billed to this code instead of the agent's.
 - **Accounting log.** Each model call is written as one JSON line to
-  `<AGENCY_HOME>/logs/accounting.log`: the agent, the billing code (`project`),
-  the model, the tokens and the cost. When a provider reports no cost, it is
+  `<AGENCY_HOME>/logs/accounting.log`: the origin agent (`origin_agent`, the
+  agent at the start of the chain of work), the working agent (`agent_id`,
+  `agent_name`), the billing code (`billing_code`), the model, the tokens and
+  the cost. A temporary copy of an agent, such as a sub-agent, is
+  `id:xxxxxxxx`; a temporary agent is `temp:xxxxxxxx`. When a provider reports no cost, it is
   estimated from `<AGENCY_HOME>/pricing.json` if that file exists; it is read
   at start and at every configuration reload, and a file that cannot be read
   keeps the previous table. The accounting log is not in the backup, like

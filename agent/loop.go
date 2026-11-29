@@ -155,7 +155,7 @@ type AgentLoop struct {
 	showToolActivityCache map[string]bool
 
 	// sessionBilling caches each session's billing code (write-through to
-	// CompactionState.Project). Same key scheme; a value is a string.
+	// CompactionState.BillingCode). Same key scheme; a value is a string.
 	sessionBilling sync.Map
 
 	// sessionTokenIssuer issues and revokes per-session MCP tokens. Wired in

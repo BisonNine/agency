@@ -112,7 +112,7 @@ func (r *alertRig) call(t *testing.T, provider string, reason spawnllm.FailoverR
 	}
 	r.client.Script("m", step)
 	_, err := ModelSet(r.cat, "m@"+provider).Begin(models.Chat).Chat(context.Background(),
-		accounting.Identity{Agent: "alice", Name: "Alice", Project: "default"}, models.Request{})
+		accounting.Identity{Agent: "alice", Name: "Alice", BillingCode: "default"}, models.Request{})
 	if (err == nil) != (reason == "") {
 		t.Fatalf("call to m@%s: err = %v, want a failure: %v", provider, err, reason != "")
 	}

@@ -160,10 +160,10 @@ github.com/xeipuuv/gojsonschema v1.2.0 h1:LhYJRs+L4fBtjZUfuSZIKGeVu0QRy8e5Xi7D17
 github.com/xeipuuv/gojsonschema v1.2.0/go.mod h1:anYRn/JVcOK2ZgGU+IjEV4nwlhoK5sQluxsYJ78Id3Y=
 github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=
 github.com/yosida95/uritemplate/v3 v3.0.2/go.mod h1:ILOh0sOhIJR3+L/8afwt/kE++YT040gmv5BQTMR2HP4=
-go.bison9.com/agent v0.2.4 h1:npuguBAsks6HC+XCjCpHHchGzjqxVs9V+G4gLV9X8tU=
-go.bison9.com/agent v0.2.4/go.mod h1:12OxhMNrvzWb8/b+Q/d39sVgceGnfeCWHFMAh5N/hfc=
-go.bison9.com/maestro v0.5.13 h1:vvoW8dFmE7x69zwvAl8i3hy5uzftWyEj+R20I7ieaVc=
-go.bison9.com/maestro v0.5.13/go.mod h1:k7pjvZLtVFlxW75pAAVW1Yy2gF2KDGKFzOZI9RlYi5U=
+go.bison9.com/agent v0.2.5 h1:GYdsh4bn14w7TBdvBCwiOKLhd6yUqxj0jVs2qKAp/SA=
+go.bison9.com/agent v0.2.5/go.mod h1:12OxhMNrvzWb8/b+Q/d39sVgceGnfeCWHFMAh5N/hfc=
+go.bison9.com/maestro v0.5.14 h1:cTao/g3F+uLQXlLzTam2UoLkLF+csnAsU400gNLt3cc=
+go.bison9.com/maestro v0.5.14/go.mod h1:m9Dx43/j4vXmgKlA1H7NvF8/4FtQ/sOa1k/qu054ABk=
 go.bison9.com/mcpfusion v0.4.15 h1:J4XeFf0iu9AEu5vV5zOkFSZoqOPtQU7dZXa5yeC4Sk0=
 go.bison9.com/mcpfusion v0.4.15/go.mod h1:QpsTmoDZGR1SYhneVxLjGxyLcMFxj2m1lBe3arm7Anw=
 go.etcd.io/bbolt v1.5.0 h1:S7GAl7Fxv12yohbwFfIbQCGDWbQbtDGPET4P/bD4lxU=

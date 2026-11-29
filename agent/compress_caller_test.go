@@ -77,7 +77,7 @@ func compressCaller(cat *models.Catalog, names ...string) *compressModelCaller {
 	}
 	return &compressModelCaller{
 		set: set, purpose: models.Summarize, id: testIdentity, caller: llmCaller{agentID: "alice"},
-		billing: func(context.Context) string { return testIdentity.Project },
+		billing: func(context.Context) string { return testIdentity.BillingCode },
 	}
 }
 
@@ -270,6 +270,6 @@ func TestSessionToken_IssuedAndReissuedOnEntry(t *testing.T) {
 // withID bills c's calls to id, its billing code included.
 func withID(c *compressModelCaller, id accounting.Identity) *compressModelCaller {
 	c.id = id
-	c.billing = func(context.Context) string { return id.Project }
+	c.billing = func(context.Context) string { return id.BillingCode }
 	return c
 }

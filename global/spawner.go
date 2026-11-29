@@ -61,7 +61,7 @@ type SpawnRequest struct {
 	Format string
 	// Billing is the billing code the task, and the work it starts, is
 	// billed to instead of the spawning work's; "" ⇒ the spawning work's.
-	// It must pass accounting.CheckProject.
+	// It must pass accounting.CheckBillingCode.
 	Billing string
 	// OnResult receives the compact completion pointer for SpawnCallback; for
 	// SpawnAndWait only when the spawning turn stops waiting before the worker

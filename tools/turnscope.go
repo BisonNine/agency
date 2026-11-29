@@ -134,8 +134,8 @@ func Billing(ctx context.Context) (code string, ok bool) {
 
 type originKey struct{}
 
-// WithOrigin returns ctx naming origin as the origin of the work that runs
-// on it: the id of the agent at the top of the chain of work (accounting's
+// WithOrigin returns ctx naming origin as the origin agent of the work that
+// runs on it: the id of the agent at the top of the chain of work (accounting's
 // Identity.Origin). It is set where work is handed on, from the origin of
 // the work handing it on (or the one kept in its record), and copied
 // unchanged below; nothing changes it within the work, the billing tool
@@ -151,7 +151,7 @@ func WithOrigin(ctx context.Context, origin string) context.Context {
 	return context.WithValue(ctx, originKey{}, origin)
 }
 
-// Origin returns the origin inherited on ctx, "" when there is none (the
+// Origin returns the origin agent inherited on ctx, "" when there is none (the
 // work's origin is then its own agent's).
 func Origin(ctx context.Context) string {
 	if origin, ok := ctx.Value(originKey{}).(string); ok {
@@ -162,7 +162,7 @@ func Origin(ctx context.Context) string {
 
 // CheckedBilling is a billing code read back from where it was kept (a task
 // record, a job, a classifier, a forum run, a message), ready to bill a call
-// to: code when accounting.CheckProject accepts it; global.DefaultBilling
+// to: code when accounting.CheckBillingCode accepts it; global.DefaultBilling
 // for an empty one (written before billing codes) and, with one warning
 // naming source, for one it refuses (a hand-edited file), so a bad code
 // never fails a model call or reaches the accounting log.
@@ -170,7 +170,7 @@ func CheckedBilling(code, source string) string {
 	if code == "" {
 		return global.DefaultBilling
 	}
-	if err := accounting.CheckProject(code); err != nil {
+	if err := accounting.CheckBillingCode(code); err != nil {
 		logger.WarnCF("billing", "Invalid billing code ignored; the default is used",
 			map[string]any{"source": source, "code": code})
 		return global.DefaultBilling

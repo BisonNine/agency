@@ -82,7 +82,7 @@ func (s *Spawner) Spawn(ctx context.Context, req global.SpawnRequest) (*toolspec
 	// A billing code the spawn names is the task's, and its tasks', instead
 	// of the spawning work's.
 	if req.Billing != "" {
-		if err := accounting.CheckProject(req.Billing); err != nil {
+		if err := accounting.CheckBillingCode(req.Billing); err != nil {
 			return &toolspec.Result{IsError: true, ForLLM: invalidBillingText, Err: err}, nil //nolint:nilerr // an invalid code is the model's error, answered as a tool result
 		}
 		ctx = withSpawnBilling(ctx, req.Billing)

@@ -108,8 +108,8 @@ type ToolDeps struct {
 	// Billing returns the billing code of the work calling on ctx: the code
 	// it inherited, else its session's, else the default. SetBilling changes
 	// it (the billing tool): an inherited code for that work alone, else the
-	// code of the session sessionKey; a code accounting.CheckProject refuses
-	// is an error wrapping accounting.ErrInvalidProject. Both are nil outside
+	// code of the session sessionKey; a code accounting.CheckBillingCode refuses
+	// is an error wrapping accounting.ErrInvalidBillingCode. Both are nil outside
 	// the agent loop; use BillingOf.
 	Billing    func(ctx context.Context) string
 	SetBilling func(ctx context.Context, sessionKey, code string) error

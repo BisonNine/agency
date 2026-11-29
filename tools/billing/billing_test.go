@@ -34,7 +34,7 @@ func (f *fakeBilling) set(_ context.Context, sessionKey, code string) error {
 	if f.err != nil {
 		return f.err
 	}
-	if err := accounting.CheckProject(code); err != nil {
+	if err := accounting.CheckBillingCode(code); err != nil {
 		return err
 	}
 	f.code, f.session = code, sessionKey
@@ -66,7 +66,7 @@ func TestBillingTool(t *testing.T) {
 		{"space", map[string]any{"code": "acme corp"}, nil, invalidText, true, "default"},
 		{"too long", map[string]any{"code": fmt.Sprintf("%065d", 0)}, nil, invalidText, true, "default"},
 		{"not a string", map[string]any{"code": 42.0}, nil, invalidText, true, "default"},
-		{"refused by the host", map[string]any{"code": "acme"}, fmt.Errorf("check: %w", accounting.ErrInvalidProject), invalidText, true, "default"},
+		{"refused by the host", map[string]any{"code": "acme"}, fmt.Errorf("check: %w", accounting.ErrInvalidBillingCode), invalidText, true, "default"},
 		{"store failed", map[string]any{"code": "acme"}, errors.New("disk full"), failedText, true, "default"},
 		{"no session", map[string]any{"code": "acme"}, fmt.Errorf("set: %w", tools.ErrNoBillingSession), unavailText, true, "default"},
 	}

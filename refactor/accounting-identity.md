@@ -19,10 +19,10 @@ work.
 
 | Field | Holds | Examples |
 |---|---|---|
-| `origin_agent` | The agent at the top of the chain that caused the call. The working agent itself when nothing is above it. Never empty. | `alice` |
-| `agent_id` | Who did the work. Replaces `agent`. | `alice`, `bob:1a2b3c4d`, `temp:1a2b3c4d` |
-| `agent_name` | The friendly name of the agent that did the work. | `Alice`, `Bob`, `temp` |
-| `project` | The billing code. Unchanged. | `garden` |
+| `origin_agent` | The origin agent: the agent at the top of the chain that caused the call. The working agent itself when nothing is above it. Never empty. | `alice` |
+| `agent_id` | The working agent: who did the work. Replaces `agent`. | `alice`, `bob:1a2b3c4d`, `temp:1a2b3c4d` |
+| `agent_name` | The working agent's friendly name. | `Alice`, `Bob`, `temp` |
+| `billing_code` | The billing code. Replaces `project`. | `garden` |
 
 ### 2.2 The `agent_id` forms
 
@@ -106,7 +106,7 @@ the origin too: `agent/vision_describe.go:122`, `agent/context_manager.go:253,30
   `Agent`, and applies the same length check to it.
 - 5.1b `Record`: JSON key `agent` becomes `agent_id`; new `origin_agent`,
   written before `agent_id`.
-- 5.1c The turn engine carries the origin per turn, as it does the project:
+- 5.1c The turn engine carries the origin per turn, as it does the billing code:
   `hook.Scope.Origin`, `loop.Spec.TurnOrigin` (`WithTurnOrigin`), asked once
   as a turn is set up and by the compaction run after a turn. A sub-agent's
   turn does not inherit it: the host names it through `TurnOrigin`.
@@ -147,7 +147,7 @@ the origin too: `agent/vision_describe.go:122`, `agent/context_manager.go:253,30
 - 5.5a `manual/admin/billing.md`, `docs/architecture.md`. No changelog entry
   (see 6.4).
 - 5.5b Tests: one per row of 2.3, asserting all three fields
-  (`agent/identity_test.go` already checks agent, name and project per kind);
+  (`agent/identity_test.go` already checks agent, name and billing code per kind);
   origin survives a restart for a task, a forum and a scheduled job; config
   refuses a 33-character id and `temp`.
 - 5.5c `make test`; `make check-webui` for the agent form.
@@ -168,8 +168,9 @@ the origin too: `agent/vision_describe.go:122`, `agent/context_manager.go:253,30
   refactor has shipped. Breaking changes made during the refactor are not
   noted as they are made; they are noted when the new version is released.
   So this work adds no changelog entry and no migration. For that release's
-  notes: `agent` → `agent_id` and `origin_agent` in the accounting log, agent
-  ids limited to 32 characters, `temp` reserved.
+  notes: `agent` → `agent_id`, `project` → `billing_code` and `origin_agent`
+  in the accounting log, agent ids limited to 32 characters, `temp`
+  reserved.
 - 6.5 **Decided.** A forum is always launched by an agent (a tool client
   connects as one), and that agent is the origin agent of its participants'
   calls.

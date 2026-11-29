@@ -68,8 +68,8 @@ func (al *AgentLoop) turnAgentSpec(inst *AgentInstance) sdkagent.Option {
 		// Each turn is billed to billingFor's code, asked again before every
 		// model call, so a change (the billing tool) applies from the next
 		// one; the agent's own code is the default, named.
-		s.Identity.Project = global.DefaultBilling
-		s.TurnProject = func(ctx context.Context, scope hook.Scope) string {
+		s.Identity.BillingCode = global.DefaultBilling
+		s.TurnBillingCode = func(ctx context.Context, scope hook.Scope) string {
 			return al.billingFor(ctx, inst, scope.Session)
 		}
 		// The turn's origin, asked as it is set up and by the compaction

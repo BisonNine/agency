@@ -19,8 +19,8 @@ import (
 )
 
 // Billing codes. Every model call is recorded under a billing code (the
-// accounting identity's Project). A session has one, stored in its state
-// (CompactionState.Project) and kept until changed, "default" until then.
+// accounting identity's BillingCode). A session has one, stored in its state
+// (CompactionState.BillingCode) and kept until changed, "default" until then.
 // Work that runs outside the session that owns a code (a sub-agent, a
 // scheduled job's run, an asked turn, a Maestro worker, a forum participant,
 // a replayed turn) inherits the code of the work that started it, carried on
@@ -49,26 +49,27 @@ func (al *AgentLoop) billingFor(ctx context.Context, agent *AgentInstance, sessi
 // to billingFor's code, from originFor's origin.
 func (al *AgentLoop) identityFor(ctx context.Context, agent *AgentInstance, sessionKey string) accounting.Identity {
 	id := agent.Identity()
-	id.Project = al.billingFor(ctx, agent, sessionKey)
+	id.BillingCode = al.billingFor(ctx, agent, sessionKey)
 	id.Origin = originOr(ctx, id.Origin)
 	return id
 }
 
-// Origins. Every accounting record names its origin: the agent at the top
-// of the chain of work that caused the call. It rides beside the billing
-// code down exactly the same chain (tools.WithOrigin on a context,
-// bus.MetaOrigin on a message, beside the code wherever the code is kept),
-// is set once where the chain starts and is never changed below it; the
-// billing tool does not touch it. originFor is the one rule.
+// Origin agents. Every accounting record names its origin agent: the agent
+// at the top of the chain of work that caused the call, beside the working
+// agent that made it. It rides beside the billing code down exactly the
+// same chain (tools.WithOrigin on a context, bus.MetaOrigin on a message,
+// beside the code wherever the code is kept), is set once where the chain
+// starts and is never changed below it; the billing tool does not touch it.
+// originFor is the one rule.
 
-// originFor is the origin of work for agent: the origin the work inherited
+// originFor is the origin agent of work for agent: the one the work inherited
 // (on ctx), else the agent's own (Identity: a configured agent itself, a
 // clone its source, a fresh temporary agent itself).
 func originFor(ctx context.Context, agent *AgentInstance) string {
 	return originOr(ctx, agent.Identity().Origin)
 }
 
-// originOr is the origin inherited on ctx, else own.
+// originOr is the origin agent inherited on ctx, else own.
 func originOr(ctx context.Context, own string) string {
 	if origin := tools.Origin(ctx); origin != "" {
 		return origin
@@ -76,7 +77,7 @@ func originOr(ctx context.Context, own string) string {
 	return own
 }
 
-// CallerOrigin is the origin of the work calling on ctx, for a caller that
+// CallerOrigin is the origin agent of the work calling on ctx, for a caller that
 // has only the context (scheduling a job, asking an agent, spawning): the
 // inherited origin, else the origin of the turn in the call's scope, else
 // the own origin of the agent in the scope, else "" (the work it starts then
@@ -148,8 +149,8 @@ func (al *AgentLoop) sessionBillingCode(agent *AgentInstance, sessionKey string)
 		// Unreadable now: read again next time rather than caching "none".
 		return ""
 	}
-	code := st.Project
-	if code != "" && accounting.CheckProject(code) != nil {
+	code := st.BillingCode
+	if code != "" && accounting.CheckBillingCode(code) != nil {
 		logger.WarnCF("agent", "Ignoring invalid stored billing code",
 			map[string]any{"agent_id": agent.ID, "session_key": sessionKey})
 		code = ""
@@ -178,7 +179,7 @@ func (al *AgentLoop) setSessionBilling(agent *AgentInstance, sessionKey, code st
 			map[string]any{"session_key": sessionKey, "error": err.Error()})
 		return err
 	}
-	st.Project = code
+	st.BillingCode = code
 	if err := store.SetCompactionState(sessionKey, st); err != nil {
 		logger.WarnCF("agent", "billing code: persist failed",
 			map[string]any{"session_key": sessionKey, "error": err.Error()})
@@ -193,9 +194,9 @@ func (al *AgentLoop) setSessionBilling(agent *AgentInstance, sessionKey, code st
 // setBilling changes the billing code of the work calling on ctx for agent
 // in sessionKey (the billing tool): an inherited code is changed for that
 // work alone, else the session's own code. It returns an error wrapping
-// accounting.ErrInvalidProject for a code CheckProject refuses.
+// accounting.ErrInvalidBillingCode for a code CheckBillingCode refuses.
 func (al *AgentLoop) setBilling(ctx context.Context, agent *AgentInstance, sessionKey, code string) error {
-	if err := accounting.CheckProject(code); err != nil {
+	if err := accounting.CheckBillingCode(code); err != nil {
 		return err
 	}
 	if b := tools.InheritedBillingOf(ctx); b != nil {

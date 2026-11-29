@@ -323,7 +323,7 @@ func (h *ClassifierHost) Complete(ctx context.Context, agentID, billing, system,
 	// clears it, as for any other call.
 	var last finishRecorder
 	id := a.Identity()
-	id.Project = tools.CheckedBilling(billing, "classifier "+classifier.ClassifierID(ctx))
+	id.BillingCode = tools.CheckedBilling(billing, "classifier "+classifier.ClassifierID(ctx))
 	_, chatErr := chain.Chat(ctx, id, models.Request{Messages: []spawnllm.Message{
 		{Role: "system", Content: system},
 		{Role: "user", Content: user},

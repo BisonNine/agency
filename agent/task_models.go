@@ -344,7 +344,7 @@ func (h *taskModelHost) Run(ctx context.Context, agentID, workspace string, req 
 	if id.Agent == "" {
 		id = h.al.identityOf(agentID, billing)
 	}
-	id.Project = billing
+	id.BillingCode = billing
 	// The task's origin is on its context too (TaskRecord.Origin).
 	id.Origin = originOr(ctx, id.Origin)
 	cat := h.al.catalog

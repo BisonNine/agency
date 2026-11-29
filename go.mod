@@ -26,8 +26,8 @@ require (
 	github.com/tenebris-tech/alerter v0.1.7
 	github.com/tenebris-tech/mlogger v0.0.5
 	github.com/tenebris-tech/secmsg v0.1.2
-	go.bison9.com/agent v0.2.4
-	go.bison9.com/maestro v0.5.13
+	go.bison9.com/agent v0.2.5
+	go.bison9.com/maestro v0.5.14
 	go.bison9.com/mcpfusion v0.4.15
 	golang.org/x/crypto v0.59.0
 	golang.org/x/image v0.48.0

@@ -354,7 +354,7 @@ func TestModelAlerts_FallbackAndExhaustionDoNotAlert(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	id := accounting.Identity{Agent: "alice", Name: "Alice", Project: "default"}
+	id := accounting.Identity{Agent: "alice", Name: "Alice", BillingCode: "default"}
 	r.client.Script("m", modelstest.Status(500, 0), modelstest.Reply("ok"))
 	if _, err := set.Begin(models.Chat).Chat(context.Background(), id, models.Request{}); err != nil {
 		t.Fatalf("fallback call: %v", err)

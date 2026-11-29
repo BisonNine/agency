@@ -87,14 +87,14 @@ func definition(get func(context.Context) string, set func(ctx context.Context, 
 			if !isString {
 				return &toolspec.Result{ForLLM: invalidText, IsError: true}, nil
 			}
-			if err := accounting.CheckProject(code); err != nil {
+			if err := accounting.CheckBillingCode(code); err != nil {
 				return &toolspec.Result{ForLLM: invalidText, IsError: true, Err: err}, nil //nolint:nilerr // an invalid code is the model's error, answered as a tool result
 			}
 			if set == nil {
 				return &toolspec.Result{ForLLM: unavailText, IsError: true}, nil
 			}
 			if err := set(call.Ctx, call.Session, code); err != nil {
-				if errors.Is(err, accounting.ErrInvalidProject) {
+				if errors.Is(err, accounting.ErrInvalidBillingCode) {
 					return &toolspec.Result{ForLLM: invalidText, IsError: true, Err: err}, nil
 				}
 				if errors.Is(err, tools.ErrNoBillingSession) {

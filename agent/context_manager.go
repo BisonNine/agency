@@ -137,7 +137,7 @@ func (c *compressModelCaller) complete(ctx context.Context, system, user string,
 		}
 	})
 	id := c.id
-	id.Project = c.billing(ctx)
+	id.BillingCode = c.billing(ctx)
 	if !c.ownOrigin {
 		id.Origin = originOr(ctx, id.Origin)
 	}

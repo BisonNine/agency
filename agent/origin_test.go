@@ -183,7 +183,7 @@ func (r *originRig) turn(t *testing.T, ctx context.Context, agentID, message str
 // wantRecord is the accounting identity a record must show; agent is the
 // exact agent_id, or a prefix ending in ':' for a temporary agent.
 type wantRecord struct {
-	origin, agent, name, project string
+	origin, agent, name, billingCode string
 }
 
 func (w wantRecord) matches(r map[string]any) bool {
@@ -198,7 +198,7 @@ func (w wantRecord) matches(r map[string]any) bool {
 }
 
 // checkRecords fails unless every record is one of want, with its origin,
-// name and project, and each of want has at least one record.
+// name and billing code, and each of want has at least one record.
 func checkRecords(t *testing.T, recs []map[string]any, want ...wantRecord) {
 	t.Helper()
 	seen := make([]bool, len(want))
@@ -209,12 +209,12 @@ func checkRecords(t *testing.T, recs []map[string]any, want ...wantRecord) {
 				continue
 			}
 			found, seen[i] = true, true
-			if r["origin_agent"] != w.origin || r["agent_name"] != w.name || r["project"] != w.project {
-				t.Errorf("record %v/%v/%v/%v, want %+v", r["origin_agent"], r["agent_id"], r["agent_name"], r["project"], w)
+			if r["origin_agent"] != w.origin || r["agent_name"] != w.name || r["billing_code"] != w.billingCode {
+				t.Errorf("record %v/%v/%v/%v, want %+v", r["origin_agent"], r["agent_id"], r["agent_name"], r["billing_code"], w)
 			}
 		}
 		if !found {
-			t.Errorf("unexpected record %v/%v/%v/%v", r["origin_agent"], r["agent_id"], r["agent_name"], r["project"])
+			t.Errorf("unexpected record %v/%v/%v/%v", r["origin_agent"], r["agent_id"], r["agent_name"], r["billing_code"])
 		}
 	}
 	for i, w := range want {

@@ -285,7 +285,7 @@ network/LLM tools.
   imports only `toolspec`.
 - **Session-scoped tools** set `SessionScoped: true` and read `call.Session`.
 - **Billing codes.** Every model call is recorded under a billing code
-  (`accounting.Identity.Project`). A module that starts work billed apart
+  (`accounting.Identity.BillingCode`). A module that starts work billed apart
   from its call, or keeps a code with something it creates, reads the calling
   work's code with `cd.BillingOf(call.Ctx)` (`ToolDeps.Billing`, the agent
   loop's resolver: the code the work inherited, else its session's, else

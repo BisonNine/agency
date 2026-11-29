@@ -9,7 +9,7 @@ import "testing"
 
 func TestNoOwnerIdentity(t *testing.T) {
 	id := NoOwnerIdentity("acme")
-	if id.Agent != NoOwnerAgent || id.Project != "acme" || id.Name == "" {
+	if id.Agent != NoOwnerAgent || id.BillingCode != "acme" || id.Name == "" {
 		t.Errorf("NoOwnerIdentity = %+v", id)
 	}
 	if DefaultBilling != "default" || MemoryBilling != "memory" {

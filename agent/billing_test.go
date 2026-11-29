@@ -62,7 +62,7 @@ func storedBilling(t *testing.T, agent *AgentInstance, sessionKey string) string
 	if err != nil {
 		t.Fatalf("GetCompactionState: %v", err)
 	}
-	return st.Project
+	return st.BillingCode
 }
 
 // TestBillingFor: an inherited code wins, then the session's stored code,
@@ -124,7 +124,7 @@ func TestBillingFor_InvalidStoredCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st.Project = "not a code"
+	st.BillingCode = "not a code"
 	if err := store.SetCompactionState(mainSession, st); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestSetBilling(t *testing.T) {
 	tl, main := billingLoop(t)
 	al := tl.al
 	ctx := context.Background()
-	if err := al.setBilling(ctx, main, mainSession, "bad code"); !errors.Is(err, accounting.ErrInvalidProject) {
+	if err := al.setBilling(ctx, main, mainSession, "bad code"); !errors.Is(err, accounting.ErrInvalidBillingCode) {
 		t.Fatalf("invalid code: %v", err)
 	}
 	if err := al.setBilling(ctx, main, mainSession, "garden"); err != nil {
@@ -255,7 +255,7 @@ func (r *billingRecorder) Chat(_ context.Context, id accounting.Identity, _ []sp
 ) (*spawnllm.LLMResponse, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.codes = append(r.codes, id.Project)
+	r.codes = append(r.codes, id.BillingCode)
 	if len(r.responses) == 0 {
 		return &spawnllm.LLMResponse{Content: "done", FinishReason: "stop"}, nil
 	}
@@ -549,7 +549,7 @@ func TestTaskModelHost_BillsTheTaskCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := recs.byKind("text")
-	if len(got) != 1 || got[0]["project"] != "acme" || got[0]["agent_id"] != "alice" || got[0]["origin_agent"] != "alice" {
+	if len(got) != 1 || got[0]["billing_code"] != "acme" || got[0]["agent_id"] != "alice" || got[0]["origin_agent"] != "alice" {
 		t.Errorf("records %v, want one for alice billed to acme", got)
 	}
 	// The task's origin is on its context too.
@@ -578,7 +578,7 @@ func TestClassifierHost_CompleteBilling(t *testing.T) {
 		}
 	}
 	got := recs.byKind("text")
-	if len(got) != 3 || got[0]["project"] != "acme" || got[1]["project"] != global.DefaultBilling || got[2]["project"] != global.DefaultBilling {
+	if len(got) != 3 || got[0]["billing_code"] != "acme" || got[1]["billing_code"] != global.DefaultBilling || got[2]["billing_code"] != global.DefaultBilling {
 		t.Errorf("records %v, want acme, then default twice", got)
 	}
 }

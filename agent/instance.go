@@ -140,14 +140,15 @@ func (a *AgentInstance) DisplayName() string {
 	return (&config.AgentConfig{ID: a.ID, Name: a.Name}).DisplayName()
 }
 
-// Identity is who the agent's model and API calls are billed to, without a
-// billing code: every caller names one (AgentLoop.identityFor, or a code of
-// its own). Agent is the agent's id: a configured agent's own, a clone's
-// "<source id>:<short id>" under its source's display name, a fresh
-// temporary agent's "temp:<short id>" under the name "temp". Origin is the
-// agent's own origin, for work with nobody above it (identityFor names an
-// inherited one): a configured agent itself, a clone its source, a fresh
-// temporary agent itself.
+// Identity names the working agent and origin agent of the agent's model and
+// API calls, without a billing code: every caller names one
+// (AgentLoop.identityFor, or a code of its own). Agent is the working
+// agent's id: a configured agent's own, a clone's "<source id>:<short id>"
+// under its source's display name, a fresh temporary agent's
+// "temp:<short id>" under the name "temp". Origin is the agent's own origin
+// agent, for work with nobody above it (identityFor names an inherited one):
+// a configured agent itself, a clone its source, a fresh temporary agent
+// itself.
 func (a *AgentInstance) Identity() accounting.Identity {
 	switch {
 	case a.Spec.IsClone():
@@ -816,7 +817,7 @@ func (al *AgentLoop) identityOf(agentID, billing string) accounting.Identity {
 			id = inst.Identity()
 		}
 	}
-	id.Project = billing
+	id.BillingCode = billing
 	return id
 }
 

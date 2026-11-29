@@ -55,6 +55,6 @@ func TestModelsBilledToNoOwnerDefault(t *testing.T) {
 	for _, r := range recs.recs {
 		require.Equal(t, global.NoOwnerAgent, r["agent_id"])
 		require.Equal(t, global.NoOwnerAgent, r["origin_agent"])
-		require.Equal(t, global.DefaultBilling, r["project"])
+		require.Equal(t, global.DefaultBilling, r["billing_code"])
 	}
 }
