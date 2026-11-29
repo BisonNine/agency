@@ -10,7 +10,7 @@ Written in Go, the code compiles into a single binary that you can download from
 - **API and CLI models**: cloud APIs and CLI agents are supported with fallback chains and cooldowns
 - **Coding harness tools**: find, search, read and edit code, and run commands.
 - **Maestro workflow orchestration**: reusable playbooks, projects, task lists run by worker sub-agents, and reports
-- **Forums**: structured discussions or role play among agents, run to a final report
+- **Multi-agent forums**: structured discussions or role play among agents, run to a final report
 - **MCPFusion hub and configuration-defined MCP servers**: REST APIs described in a file become tools, connection to upstream MCP servers, and internal tools.
 - **Speech and image conversion**: transcription, text-to-speech, image generation, and image descriptions through task models
 - **IM integration**: Telegram, Slack, Discord, Matrix, Signal and a built-in web chat
