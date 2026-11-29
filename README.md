@@ -19,7 +19,7 @@ Written in Go, the code compiles into a single binary that you can download from
 - **Sub-agents** that take on work for an agent, and messages between agents
 - **Human agents**: a person who answers questions from agents in their own chat
 - **Classifiers with MCP integration**: sort email, files or tickets from any tool or MCP server an agent can use, and act on each category
-- **Character cards** in the Character Card V3 format
+- **Character cards** in the Character Card V3 format to further flush our agent behaviour, especially in forums.
 - **Scheduled jobs** and reminders
 - **Security Check Up and configuration report**, plus HTTPS, sign-in, per-agent grants, an audit log, alerts and nightly backups
 - **Web UI and user manual** for managing everything without editing JSON
