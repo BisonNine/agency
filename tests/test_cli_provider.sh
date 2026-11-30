@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+#*******************************************************************************
+# Copyright (c) 2025-2026 Bison9 Software                                      *
+# Please see the LICENSE file for details                                      *
+#*******************************************************************************
+
 # CLI provider smoke test (opt-in: AGENCY_TEST_CLI=1).
 #
 # Starts one turn through a real Claude CLI configured the way an operator gets

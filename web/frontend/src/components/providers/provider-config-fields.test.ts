@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 import { describe, expect, it } from "vitest"
 
 import fixture from "../../../../../config/testdata/provider_protocols.json"

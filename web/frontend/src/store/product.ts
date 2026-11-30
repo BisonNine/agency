@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 import { atom, getDefaultStore, useAtomValue } from "jotai"
 
 // The product's names come from the server (app package), never from the

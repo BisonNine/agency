@@ -1,4 +1,9 @@
 #!/bin/bash
+#*******************************************************************************
+# Copyright (c) 2025-2026 Bison9 Software                                      *
+# Please see the LICENSE file for details                                      *
+#*******************************************************************************
+
 # Runs inside a disposable Debian or Ubuntu container, as root (see run.sh):
 # builds the agency package from /work (the binaries, the maintainer scripts
 # in /work/scripts), installs, upgrades, removes and purges it with apt, and

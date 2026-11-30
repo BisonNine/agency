@@ -1,7 +1,7 @@
-// Agency
-// License: MIT
-//
-// Copyright (c) 2026 Tenebris Technologies Inc.
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
 
 // Package forumfs names the forum store's on-disk entries and its launch tool
 // for the packages that must recognise them without importing the forum

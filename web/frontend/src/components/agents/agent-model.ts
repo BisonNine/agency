@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Types, parsing and small helpers for the agents page.
 //
 // Split out of agents-page.tsx, which had grown to 1619 lines: this is the part

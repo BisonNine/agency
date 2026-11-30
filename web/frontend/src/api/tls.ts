@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // API client for the HTTPS listener's certificate (GET /api/tls and the
 // validate / regenerate actions the Network page offers).
 

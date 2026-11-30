@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Package api: in-process gateway log endpoints.
 //
 // In the merged agency binary the gateway runs inside the same process as the

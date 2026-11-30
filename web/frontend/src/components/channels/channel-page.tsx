@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 import { useParams } from "@tanstack/react-router"
 
 import { ChannelConfigPage } from "@/components/channels/channel-config-page"

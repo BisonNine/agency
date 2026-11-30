@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 export function maskedSecretPlaceholder(value: unknown, fallback = ""): string {
   const secret = typeof value === "string" ? value.trim() : ""
   if (!secret) {

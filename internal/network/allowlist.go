@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Package network implements the `agency network` CLI: read and set the IP
 // allowlist that guards the shared HTTP port (WebUI, /api/*, health). It edits
 // config.json and exits, so it is safe to run against a running gateway — the

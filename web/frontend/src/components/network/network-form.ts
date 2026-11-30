@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // The Network page's editable copy of the listener settings: gateway.* (the
 // WebUI's HTTP and HTTPS listeners) and channels.device.* (the device gateway).
 // The certificate files are not here — they are saved by their own button,

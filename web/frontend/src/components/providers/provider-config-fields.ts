@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Shared definitions for the provider management UI.
 
 // PROTOCOL_OPTIONS is what the wire-protocol picker offers. "gemini-cli" is

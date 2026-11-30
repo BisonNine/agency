@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Package install provides the `agency install` / `agency uninstall` subcommands,
 // which deploy the running binary and register a system boot or user session service
 // on Linux (systemd) and macOS (launchd).

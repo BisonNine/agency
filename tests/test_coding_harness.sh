@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+#*******************************************************************************
+# Copyright (c) 2025-2026 Bison9 Software                                      *
+# Please see the LICENSE file for details                                      *
+#*******************************************************************************
+
 # The coding harness end to end on a running gateway (run by test.sh after
 # the task models test; hermetic: no network, no model, no operator alerts).
 #

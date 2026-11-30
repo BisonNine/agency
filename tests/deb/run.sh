@@ -1,4 +1,9 @@
 #!/bin/sh
+#*******************************************************************************
+# Copyright (c) 2025-2026 Bison9 Software                                      *
+# Please see the LICENSE file for details                                      *
+#*******************************************************************************
+
 # `make test-deb`: installs the Debian package built from this tree with apt
 # in disposable containers and checks its maintainer scripts and the
 # root-run commands on its install (tests/deb/harness.sh). Nothing runs on

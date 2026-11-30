@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // API client for the external-device gateway (pairing). The listener settings
 // are edited on the Network page through PATCH /api/config.
 import { errorMessage } from "./error-message"

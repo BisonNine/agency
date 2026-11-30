@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Package dump writes diagnostic snapshots for unusual or inspected LLM responses.
 // Each dump produces two files with a shared base name:
 //   - YYYYMMDD-HHMMSS-<id>.json  — structured JSON for programmatic parsing

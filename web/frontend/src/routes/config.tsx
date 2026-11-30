@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router"
 
 // The Config page was split into Network (/network) and System (/system). The

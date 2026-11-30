@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 import { IconCheck, IconCopy } from "@tabler/icons-react"
 import { useState } from "react"
 import ReactMarkdown from "react-markdown"

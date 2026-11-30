@@ -1,4 +1,9 @@
 #!/bin/sh
+#*******************************************************************************
+# Copyright (c) 2025-2026 Bison9 Software                                      *
+# Please see the LICENSE file for details                                      *
+#*******************************************************************************
+
 # Stub systemctl for the container harness: runs the one unit
 # /etc/systemd/system/agency.service as a background process, as the User=
 # and with the Environment= lines and WorkingDirectory= it names.

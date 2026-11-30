@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 interface LogoProps {
   /** "full" is the mark and the word; "mark" is the mark alone. */
   variant: "full" | "mark"

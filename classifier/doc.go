@@ -1,7 +1,7 @@
-// Agency
-// License: MIT
-//
-// Copyright (c) 2026 Tenebris Technologies Inc.
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
 
 // Package classifier sorts items a tool can list: for every new item it
 // fetches the fields a model needs, asks the owning agent's classifier model

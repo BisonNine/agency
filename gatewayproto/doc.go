@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Package gatewayproto implements the OpenClaw Gateway WebSocket wire protocol:
 // frame envelopes, the connect handshake types, device-identity signing, and the
 // QR/setup payload. It is stdlib-only (no Agency imports) so it can be shared by

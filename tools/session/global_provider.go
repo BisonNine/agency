@@ -1,7 +1,7 @@
-// Agency
-// License: MIT
-//
-// Copyright (c) 2026 Tenebris Technologies Inc.
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
 
 // Package session mounts the session tools from the sessiontools package as a
 // Agency tool provider. The package defines the tools with BARE names

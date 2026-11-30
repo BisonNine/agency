@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+#*******************************************************************************
+# Copyright (c) 2025-2026 Bison9 Software                                      *
+# Please see the LICENSE file for details                                      *
+#*******************************************************************************
+
 # Classifiers end to end on a running gateway (run by test.sh after the probe
 # suite; hermetic: no network, no real model, no operator alerts).
 #

@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // The character-card library (GET/POST/DELETE /api/cards): the Cards page and
 // the Agents page's card selector.
 

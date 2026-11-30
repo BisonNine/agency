@@ -1,24 +1,8 @@
-// Agency
-// License: MIT
-//
-// Copyright (c) 2026 Tenebris Technologies Inc.
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
 
-// Package app holds the application's identity — its name, short name, tagline,
-// copyright and version — and is the only place any of them is defined. No
-// other package holds the product name as a string (guarded by
-// productname_guard_test.go): a rename is an edit to this file only.
-//
-// Everything here is unexported and reached through an accessor. That is a
-// deliberate reversal of the usual "export the constant" habit: the identity is
-// read from roughly forty places, and when it was a bare exported constant the
-// same binary ended up rendering its version two different ways depending on
-// which symbol a call site happened to reach for. An accessor is the only way to
-// make one rendering the default.
-//
-// Build metadata is injected at link time. The version itself never is: it is a
-// property of the source, not of the machine that compiled it, so it stays a
-// const the linker cannot reach. Deriving a version from `git describe` produces
-// a binary that disagrees with its own source.
 package app
 
 import (

@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 import { act, render, screen } from "@testing-library/react"
 import { useLayoutEffect } from "react"
 import { afterEach, describe, expect, it } from "vitest"

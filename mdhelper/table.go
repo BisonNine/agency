@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Package mdhelper holds small, dependency-light helpers for converting Markdown
 // into forms suitable for chat channels. Each helper lives in its own file named
 // for what it does (e.g. table.go for Markdown tables), so the package can grow a

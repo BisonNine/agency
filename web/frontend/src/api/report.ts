@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Configuration report API. The PDF itself is opened straight from
 // /api/report/pdf; this fetches the part the Report page shows inline.
 

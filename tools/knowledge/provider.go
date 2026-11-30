@@ -1,7 +1,7 @@
-// Agency
-// License: MIT
-//
-// Copyright (c) 2026 Tenebris Technologies Inc.
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
 
 // Package knowledge mounts the SDK's knowledge-base tools
 // (go.bison9.com/agent/toolbox/kb/tools) under the "kb" namespace (kb_get,

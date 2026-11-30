@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Package identity provides unified user identity utilities for Agency.
 // It introduces a canonical "platform:id" format and matching logic
 // that is backward-compatible with all legacy allow-list formats.

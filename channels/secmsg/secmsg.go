@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Package secmsg implements an Agency channel backed by a secure-messaging
 // daemon speaking the secmsg JSON-RPC protocol (e.g. sigd for Signal). The
 // daemon is service-agnostic: it advertises the concrete service, capabilities,

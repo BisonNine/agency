@@ -1,6 +1,6 @@
 /******************************************************************************
- * Copyright (c) 2026 Tenebris Technologies Inc.                              *
- * Please see LICENSE file for details.                                       *
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
 // Package perms holds the data directory to the modes security.permissions

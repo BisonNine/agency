@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 import { Fragment, useMemo } from "react"
 
 import { parseAnsiSegments } from "@/lib/ansi-log"

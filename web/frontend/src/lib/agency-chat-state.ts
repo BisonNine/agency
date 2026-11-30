@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 const LAST_SESSION_STORAGE_KEY = "agency:last-session-id"
 const UNIX_MS_THRESHOLD = 1e12
 

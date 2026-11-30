@@ -1,4 +1,9 @@
 #!/bin/sh
+#*******************************************************************************
+# Copyright (c) 2025-2026 Bison9 Software                                      *
+# Please see the LICENSE file for details                                      *
+#*******************************************************************************
+
 # Agency installer — downloads the prebuilt `agency` binary (and license) for your
 # platform from GitHub Releases and installs it.
 #

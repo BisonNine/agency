@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 import type { ModelInfo } from "@/api/models"
 import { Button } from "@/components/ui/button"
 import {

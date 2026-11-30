@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Package webserver hosts the embedded WebUI frontend assets and the
 // route-registration entry point that the merged binary uses to mount the
 // WebUI on the gateway's shared HTTP mux.

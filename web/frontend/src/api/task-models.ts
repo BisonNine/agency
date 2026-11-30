@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // API client for the Task models page: the models Agency uses for single
 // calls without tools, in one ordered list per use.
 import { errorMessage } from "./error-message"

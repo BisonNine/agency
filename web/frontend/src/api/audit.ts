@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Audit log API — the append-only record of tool calls, config writes and
 // authentication events. Read-only from the WebUI: rows are never edited.
 

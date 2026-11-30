@@ -1,7 +1,7 @@
-// Agency
-// License: MIT
-//
-// Copyright (c) 2026 Tenebris Technologies Inc.
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
 
 // Package billing is the billing tool: one tool, published under the bare
 // name "billing", with which an agent reads or sets the billing code its

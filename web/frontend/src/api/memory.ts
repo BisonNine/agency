@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Memory API — browsing and curation of cognitive memory.
 //
 // Curation is the point of the write half. The assistant picks a memory's type

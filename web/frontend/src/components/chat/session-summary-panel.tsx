@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Session summary panel — displays structured or prose context summary for a session.
 import { useTranslation } from "react-i18next"
 

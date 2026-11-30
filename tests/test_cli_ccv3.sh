@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+#*******************************************************************************
+# Copyright (c) 2025-2026 Bison9 Software                                      *
+# Please see the LICENSE file for details                                      *
+#*******************************************************************************
+
 # A model's tool call over MCP (opt-in: AGENCY_TEST_CLI=1, run by test.sh while
 # the integration gateway is up).
 #

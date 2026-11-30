@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Tests for Name(), Description(), Parameters() methods across tool types.
 // These trivial 1-liners collectively affect coverage significantly.
 

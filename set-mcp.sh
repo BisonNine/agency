@@ -1,4 +1,9 @@
 #!/bin/sh
+#*******************************************************************************
+# Copyright (c) 2025-2026 Bison9 Software                                      *
+# Please see the LICENSE file for details                                      *
+#*******************************************************************************
+
 #
 # set-mcp.sh — register (or refresh) the Agency MCP server in whichever local AI
 # CLIs are installed: Codex CLI (codex), Claude Code (claude), Antigravity CLI

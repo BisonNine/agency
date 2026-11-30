@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // API client for the WebUI login session (POST /api/auth/login etc.). The
 // session lives in an HttpOnly cookie the browser attaches on its own, so
 // nothing here stores a credential.

@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // The sentence a failed API call shows the operator. The server answers a
 // refused configuration save with JSON {"errors": [...]}, one sentence per
 // refusal; other failures may carry {"error": "..."} or plain text.

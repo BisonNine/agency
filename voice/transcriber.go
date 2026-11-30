@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Package voice transcribes incoming voice messages with the models in
 // the Transcription list on the Task models page. The HTTP calls are spawnllm's
 // speech package; Agency keeps the policy: which models, in which order, the

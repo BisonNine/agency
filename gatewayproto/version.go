@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 package gatewayproto
 
 // Protocol version constants. ProtocolVersion is the highest we speak; we accept

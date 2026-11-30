@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Agency
 // License: MIT
 
@@ -96,8 +101,10 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Stream {
 		w.Header().Set("Content-Type", "text/event-stream")
-		chunk := map[string]any{"id": "c", "object": "chat.completion.chunk", "model": req.Model,
-			"choices": []any{map[string]any{"index": 0, "delta": msg}}}
+		chunk := map[string]any{
+			"id": "c", "object": "chat.completion.chunk", "model": req.Model,
+			"choices": []any{map[string]any{"index": 0, "delta": msg}},
+		}
 		b, err := json.Marshal(chunk)
 		if err != nil {
 			return

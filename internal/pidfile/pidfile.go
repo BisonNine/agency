@@ -1,7 +1,7 @@
-// Agency - process PID file
-// License: MIT
-//
-// Copyright (c) 2026 Tenebris Technologies Inc.
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
 
 // Package pidfile records the running Agency process id in its data
 // directory, so a separate `agency` invocation can find the instance it belongs

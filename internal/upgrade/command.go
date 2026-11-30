@@ -1,3 +1,8 @@
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
+
 // Package upgrade provides the `agency upgrade` subcommand, which downloads
 // the latest release binary from GitHub, verifies it against the release's
 // minisign-signed checksum list (keys in app/keys.go), atomically updates the

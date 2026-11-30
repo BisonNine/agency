@@ -1,7 +1,7 @@
-// Agency
-// License: MIT
-//
-// Copyright (c) 2026 Tenebris Technologies Inc.
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
 
 // This file adapts a toolspec provider (toolspec.ToolProvider) into a host
 // ToolProvider. A tool package implements toolspec.ToolProvider with BARE tool

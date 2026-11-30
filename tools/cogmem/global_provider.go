@@ -1,7 +1,7 @@
-// Agency - Cognitive Memory
-// License: MIT
-//
-// Copyright (c) 2026 Tenebris Technologies Inc.
+/******************************************************************************
+ * Copyright (c) 2025-2026 Bison9 Software                                    *
+ * Please see the LICENSE file for details                                    *
+ ******************************************************************************/
 
 // Package cogmem mounts the cognitive-memory tools from the agent SDK's cogmem
 // package (go.bison9.com/agent/cogmem/tools) as an Agency tool provider. It
