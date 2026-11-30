@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package alerts holds the process-wide operator alerter for code that has no
 // owner to be handed one: package-level singletons, free functions and
 // providers rebuilt per tool registry. Anything the gateway or the agent loop

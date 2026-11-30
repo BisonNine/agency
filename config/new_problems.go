@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 package config
 
 // newProblems returns, as errors, the problems in next whose key is not among

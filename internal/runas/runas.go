@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package runas makes a command run as root (`sudo agency admin`, `sudo
 // agency backup`, ...) act as the account that owns the data directory, so
 // everything it creates or rewrites there (credentials, config, databases

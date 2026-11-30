@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package report builds the configuration report describing what an Agency
 // instance is able to do — its listeners, credentials, agents and their folder
 // access, external services and scheduled activity — from the loaded config

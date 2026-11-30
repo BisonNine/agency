@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package testbinary sets the name app.BinaryName reports, for tests that
 // assert text containing it. app.BinaryName reads os.Args[0], which under
 // `go test` is the test binary's name; Set replaces it for the test's

@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // taskmodelsllm is a deterministic stand-in for every API a task model
 // calls, for the task-model end-to-end test (tests/test_task_models.sh):
 //

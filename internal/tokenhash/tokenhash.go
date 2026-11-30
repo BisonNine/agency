@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package tokenhash is the one way a bearer token is stored at rest. A token a
 // client presents (an MCP service token, a device-gateway token) is never
 // needed in plaintext again once it has been handed out, so the stores keep

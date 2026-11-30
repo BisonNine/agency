@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package agenttoken defines the token formats used by the agency MCP layer and
 // the helpers that operate on them: the reserved sub-agent sentinel (used to
 // deny sub-agents MCP access) and token redaction (see redact.go).

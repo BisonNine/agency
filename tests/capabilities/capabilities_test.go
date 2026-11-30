@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package capabilities pins what a production-shaped configuration lets each
 // agent do. The fixture under testdata models a real install: HTTP and CLI
 // providers, CLI models that still carry the permission-bypass flag in

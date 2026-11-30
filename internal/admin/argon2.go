@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package admin owns the operator credentials file (<AGENCY_HOME>/credentials.json)
 // and the `agency admin` command that writes it. The gateway reads the file to
 // authenticate WebUI and API logins; nothing in the WebUI can create or change

@@ -6,7 +6,6 @@
  ******************************************************************************/
 
 // Agency - Cognitive Memory
-// License: MIT
 
 package cogmem
 

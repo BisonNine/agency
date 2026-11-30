@@ -149,6 +149,9 @@
 
 ### Changed
 
+- **`/version` names Bison9 Software** as the copyright holder, in place of
+  Tenebris Technologies Inc.
+
 - **Network page: the Hostname / external URL hint now says to include the
   port** (e.g. `https://agency.example.com:18443`). `gateway.external_url` is
   used exactly as written, so without a port clients such as the

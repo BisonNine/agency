@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package shell mounts the SDK's shell tools (go.bison9.com/agent/toolbox/shell)
 // as shell_exec and shell_ctrl. The SDK runs the commands and the jobs; this
 // package supplies what depends on the host: the command guard (tools.exec's

@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package timetool provides the current date and time to the LLM on demand.
 //
 // The system prompt carries only a DATE, deliberately: it sits in the cached

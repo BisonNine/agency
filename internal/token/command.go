@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package token implements the `agency token` CLI: mint, rotate, revoke, and list
 // long-lived per-agent MCP service tokens (see docs/service-tokens.md).
 package token

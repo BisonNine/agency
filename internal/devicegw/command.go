@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package devicegw implements the `agency devices` CLI: provision + print a pairing
 // QR for external OpenClaw-protocol devices (e.g. the Rabbit R1) and approve or
 // reject pending device pairings. A running gateway picks up the config/token

@@ -3,6 +3,8 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
+// Agency - allowlisted environment for child processes
+
 package childenv
 
 import (

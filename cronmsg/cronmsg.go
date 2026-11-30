@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package cronmsg is the single source of truth for the cron-message wrapper
 // format. The scheduler produces a wrapped message announcing the fire time so
 // the LLM knows the message originated from a scheduled job. Every fire carries

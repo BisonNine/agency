@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package acl is the per-agent authorization extension point evaluated on
 // every MCP tools/call after the agent_token has been resolved to an agent
 // identity. tools/list is not gated here — tool enumeration is global.

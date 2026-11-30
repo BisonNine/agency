@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package audit is the append-only record of who did what: every agent tool
 // call, every configuration write through the WebUI, and every authentication
 // event. Rows live in <AGENCY_HOME>/internal/audit.db (SQLite, WAL, mode 0600) and are

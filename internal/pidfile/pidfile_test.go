@@ -4,7 +4,6 @@
  ******************************************************************************/
 
 // Agency - gateway PID file
-// License: MIT
 
 package pidfile
 

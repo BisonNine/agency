@@ -4,7 +4,6 @@
  ******************************************************************************/
 
 // Agency - Session store CLI
-// License: MIT
 
 package sessions
 

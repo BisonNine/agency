@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 package global
 
 // MaestroPromptRule is the identity rule added to an agent's system prompt when

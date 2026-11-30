@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package backup writes a dated tarball of everything Agency needs to come back
 // on a new host — config.json, the cron jobs file, internal/ (tokens and the device
 // pairing database), credentials.json, tls/ and cards/ (the character-card

@@ -5,9 +5,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 package fileutil
 
 import "golang.org/x/sys/unix"

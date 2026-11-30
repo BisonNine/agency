@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package forum mounts the forum package's tools under the "forum" namespace
 // (forum_models, forum_launch, ...), gated by the agent's `forum` switch, and
 // supplies the per-agent forum.ToolHost: the caller's scope

@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package stubprovider is an in-process OpenAI-compatible chat-completions
 // server for tests. A Server answers POST <URL>/chat/completions from a
 // scripted sequence of Steps (one per request, in order); once the script is

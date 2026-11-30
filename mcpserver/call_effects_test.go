@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 package mcpserver
 
 import (
@@ -200,7 +197,7 @@ func TestCallEffectsUnchanged(t *testing.T) {
 	for _, e := range events {
 		rec.Audit = append(rec.Audit, e.Kind+" "+e.Agent+" "+e.Tool+" "+e.Outcome)
 	}
-	// Each record at INFO and above, without its time and call site.
+	// Each record at INFO and above, without its time, call site and duration.
 	for line := range strings.SplitSeq(logs.String(), "\n") {
 		var fields map[string]any
 		// The boot lines per agent come in map order.
@@ -209,6 +206,7 @@ func TestCallEffectsUnchanged(t *testing.T) {
 		}
 		delete(fields, "time")
 		delete(fields, "caller")
+		delete(fields, "duration_ms")
 		norm, merr := json.Marshal(fields) // map keys sorted
 		if merr != nil {
 			t.Fatal(merr)

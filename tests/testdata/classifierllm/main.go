@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // classifierllm is a deterministic OpenAI-compatible chat server for the
 // classifier end-to-end test (tests/test_classifier.sh). It never calls a
 // tool and picks a category from a marker in the request's user messages:

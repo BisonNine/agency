@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package folderwatch polls notify-enabled allowed folders and tells each
 // owning agent (on its default channel, cron-style) when a new file appears.
 package folderwatch

@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package mcpserver exposes agency host-side tools to MCP-compatible clients
 // over a Streamable HTTP transport. It lets CLI providers (claude-cli,
 // codex-cli, antigravity-cli, cursor-cli, opencode-cli) natively call agency tools via MCP — the correct

@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package agentreg is the agent registry: every agent the loop can run a turn
 // for, with its origin. Config agents come from the configuration and are
 // rebuilt from it on every reload. Temporary agents are created at run time

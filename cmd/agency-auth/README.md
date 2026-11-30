@@ -215,4 +215,4 @@ GOOS=darwin GOARCH=amd64 go build -o agency-auth-darwin-amd64 ./cmd/agency-auth
 
 ## License
 
-Copyright (c) 2025 Tenebris Technologies Inc. All rights reserved.
+Copyright (c) 2025-2026 Bison9 Software. All rights reserved.

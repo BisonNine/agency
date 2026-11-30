@@ -3,10 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-//
-
 // Package fileutil provides file manipulation utilities.
 
 package fileutil

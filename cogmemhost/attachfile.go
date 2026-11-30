@@ -4,7 +4,6 @@
  ******************************************************************************/
 
 // Agency - Cognitive Memory
-// License: MIT
 
 // attachfile.go resolves the markdown files that cognitive memories point
 // at. It is the seam between cogmem (which never touches the filesystem) and the

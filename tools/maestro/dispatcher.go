@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package maestro adapts the embedded Maestro task-orchestration provider into
 // Agency: it builds Maestro's per-agent config, routes Maestro's logs to a
 // per-agent log file, and dispatches every Maestro task as an Agency sub-agent so

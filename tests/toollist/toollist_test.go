@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package toollist pins the tool list each agent offers its model, with
 // progressive discovery off and on, for the production-shaped configuration
 // of tests/capabilities. The fixtures under testdata were captured before

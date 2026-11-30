@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package testalerts captures alerts raised through the process default in
 // tests: Install swaps in a recorder for the test's lifetime.
 package testalerts

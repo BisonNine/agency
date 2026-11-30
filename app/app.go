@@ -16,7 +16,7 @@ const (
 	name      = "Agency"
 	shortName = "Agency"
 	tagLine   = "Personal AI Assistant"
-	copyright = "Copyright (c) 2026 Tenebris Technologies Inc."
+	copyright = "Copyright (c) 2025-2026 Bison9 Software"
 
 	// version is the release number, bare semver. Bump it here; nothing else
 	// defines a version. Build tooling reads this line, so keep it a single

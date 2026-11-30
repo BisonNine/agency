@@ -3,6 +3,8 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
+// Agency - allowlisted environment for child processes
+
 // Package childenv builds the environment handed to processes Agency starts:
 // shell_exec commands, stdio MCP servers and CLI providers. The service
 // process carries its own configuration in AGENCY_* variables and the alerter's

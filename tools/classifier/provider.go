@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package classifier mounts the classifier package's tools under the
 // "classifier" namespace (classifier_list, classifier_create, ...), gated by
 // the agent's `classifiers` switch, and supplies the per-agent

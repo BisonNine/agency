@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 package app
 
 import (
@@ -106,7 +103,7 @@ func TestIdentityAccessors(t *testing.T) {
 	} {
 		assert.NotEmpty(t, got, "%s() must not be empty", label)
 	}
-	assert.Contains(t, Copyright(), "Tenebris Technologies")
+	assert.Contains(t, Copyright(), "Bison9 Software")
 }
 
 func TestBinaryName(t *testing.T) {

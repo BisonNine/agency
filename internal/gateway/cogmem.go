@@ -4,7 +4,6 @@
  ******************************************************************************/
 
 // Agency - Cognitive Memory
-// License: MIT
 
 package gateway
 

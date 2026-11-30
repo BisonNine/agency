@@ -4,7 +4,6 @@
  ******************************************************************************/
 
 // Agency - Cognitive Memory CLI
-// License: MIT
 
 // Package memory provides the `agency memory` maintenance subcommands.
 package memory

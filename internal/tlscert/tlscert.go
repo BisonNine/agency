@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // Package tlscert provides the certificate behind the gateway's HTTPS listener:
 // either the operator's PEM pair (gateway.tls.cert_file/key_file) or a
 // self-signed certificate the package generates and renews under

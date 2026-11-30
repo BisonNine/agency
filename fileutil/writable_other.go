@@ -5,9 +5,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 package fileutil
 
 // Writable reports true: without access(2) the write itself decides.

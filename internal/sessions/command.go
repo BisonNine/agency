@@ -4,7 +4,6 @@
  ******************************************************************************/
 
 // Agency - Session store CLI
-// License: MIT
 
 // Package sessions provides the `agency sessions` maintenance subcommands.
 package sessions

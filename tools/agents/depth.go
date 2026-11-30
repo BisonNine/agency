@@ -4,7 +4,6 @@
  ******************************************************************************/
 
 // Agency - sub-agent recursion depth
-// License: MIT
 
 package agents
 

@@ -3,9 +3,6 @@
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
 
-// Agency
-// License: MIT
-
 // stubllm is a deterministic OpenAI-compatible chat server used by the Maestro
 // host-mode test harness (test-maestro-host.sh). It never calls a tool and
 // answers by rule:
