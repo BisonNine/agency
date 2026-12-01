@@ -1297,7 +1297,7 @@ exported; it exits 2 with a hint otherwise.
   executes it and prints the same step IDs. Keep the two in step: a step added
   to one belongs in the other.
 - **Dev only.** Groups F, G, N, S, T and U write (F creates an agent and, in F11, a
-  throwaway agent whose May message it ticks, in F14 one whose
+  throwaway agent whose Agent interaction it ticks, in F14 one whose
   classifiers switch it toggles and in F15 one whose Images task-model
   grant it toggles, in F16 one whose allowed-folder note it sets and in F17–F20 one
   (`e2e-code`) whose tools it sets with the Coding tools and Default tools buttons and the `shell_exec` box, in F21–F25 one (`e2e-kb`) whose knowledge switch and shared knowledge bases it sets, G edits three config fields and, in G8, the Images through

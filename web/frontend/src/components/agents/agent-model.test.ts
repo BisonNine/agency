@@ -345,7 +345,7 @@ describe("agentsPayload", () => {
     expect(byId.bob).not.toHaveProperty("maestro")
   })
 
-  it("writes May message into subagents.allow_agents, keeping models", () => {
+  it("writes Agent interaction into subagents.allow_agents, keeping models", () => {
     const cfg = parseAgentsConfig(loaded)
     const edit = (allow: string[]) =>
       (
@@ -421,7 +421,7 @@ describe("agentsPayload", () => {
     })
   })
 
-  it("adds no subagents block when Sub-Agent models and May message are both empty", () => {
+  it("adds no subagents block when Sub-Agent models and Agent interaction are both empty", () => {
     const cfg = parseAgentsConfig({ agents: { list: [{ id: "alice" }] } })
     const out = agentsPayload({
       ...cfg,
@@ -1035,7 +1035,7 @@ describe("agent max_tool_iterations", () => {
   })
 })
 
-describe("May message", () => {
+describe("Agent interaction", () => {
   const agents = [
     { id: "alice", name: "Alice" },
     { id: "bob", name: "Bob" },

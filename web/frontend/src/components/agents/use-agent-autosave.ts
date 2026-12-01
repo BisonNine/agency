@@ -42,7 +42,7 @@ export interface AgentEdits {
   sharedKnowledge: SharedKnowledgeEntry[]
   mcpTools: string[]
   denyTools: string[]
-  /** subagents.allow_agents ("May message"); [] = none. */
+  /** subagents.allow_agents ("Agent interaction"); [] = none. */
   allowAgents: string[]
   /** subagents.models ("Sub-Agent models"); [] = the agent's own models. */
   subagentModels: string[]

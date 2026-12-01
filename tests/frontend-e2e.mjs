@@ -982,7 +982,7 @@ if (useGroup("F", "Agents — autosave and list realignment")) {
     assert(rail > 0, `${PROBE} is gone from the rail after Cancel`)
   })
 
-  await check(11, "May message: ticking an agent saves subagents.allow_agents and keeps subagents.models", async () => {
+  await check(11, "Agent interaction: ticking an agent saves subagents.allow_agents and keeps subagents.models", async () => {
     const ID = "e2e-msg"
     const before = await config()
     const others = (before.agents.list ?? []).filter((a) => a.id !== ID && a.id !== PROBE)
@@ -1004,7 +1004,7 @@ if (useGroup("F", "Agents — autosave and list realignment")) {
       await page.getByRole("button", { name: ID, exact: true }).click()
       await page.waitForTimeout(400)
       const box = page.getByRole("checkbox", { name: label, exact: true }).first()
-      assert((await box.count()) > 0, `no "${label}" box under May message`)
+      assert((await box.count()) > 0, `no "${label}" box under Agent interaction`)
       assert((await box.getAttribute("aria-checked")) === "false", `"${label}" already ticked on a new agent`)
       await box.click()
       await page.waitForTimeout(2000)

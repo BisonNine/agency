@@ -145,9 +145,9 @@ export interface AgentCardProps {
   onMCPToolsChange?: (mcpTools: string[]) => void
   denyTools?: string[]
   onDenyToolsChange?: (denyTools: string[]) => void
-  /** subagents.allow_agents ("May message"). */
+  /** subagents.allow_agents ("Agent interaction"). */
   allowAgents?: string[]
-  /** Every configured agent, for the "May message" list. */
+  /** Every configured agent, for the "Agent interaction" list. */
   configuredAgents?: { id: string; name?: string }[]
   onAllowAgentsChange?: (allow: string[]) => void
   agentBindings?: AgentBindingView[]
@@ -461,7 +461,6 @@ export function AgentCard({
       {!human &&
         (onMCPToolsChange !== undefined ||
           onDenyToolsChange !== undefined ||
-          onAllowAgentsChange !== undefined ||
           availableTools.tools.length > 0) && (
           <div className={settingsCardClass}>
             <p className="text-foreground text-sm font-semibold">Tools</p>
@@ -496,24 +495,6 @@ export function AgentCard({
               </div>
             )}
 
-            {onAllowAgentsChange !== undefined && (
-              <MayMessageSelect
-                agentName={name || label}
-                agentId={label}
-                agents={configuredAgents}
-                value={allowAgents}
-                messageGranted={toolGranted(tools, denyTools, MESSAGE_TOOL)}
-                // The list also decides whom agent_spawn may start and whom a
-                // forum may ask, so it has an effect with either of those.
-                listUsed={
-                  toolGranted(tools, denyTools, MESSAGE_TOOL) ||
-                  toolGranted(tools, denyTools, SPAWN_TOOL) ||
-                  forum
-                }
-                onChange={onAllowAgentsChange}
-              />
-            )}
-
             {onDenyToolsChange !== undefined && (
               <div className="space-y-1.5">
                 <p className="text-foreground text-xs font-semibold">
@@ -530,6 +511,26 @@ export function AgentCard({
             )}
           </div>
         )}
+
+      {!human && onAllowAgentsChange !== undefined && (
+        <div className={settingsCardClass}>
+          <MayMessageSelect
+            agentName={name || label}
+            agentId={label}
+            agents={configuredAgents}
+            value={allowAgents}
+            messageGranted={toolGranted(tools, denyTools, MESSAGE_TOOL)}
+            // The list also decides whom agent_spawn may start and whom a
+            // forum may ask, so it has an effect with either of those.
+            listUsed={
+              toolGranted(tools, denyTools, MESSAGE_TOOL) ||
+              toolGranted(tools, denyTools, SPAWN_TOOL) ||
+              forum
+            }
+            onChange={onAllowAgentsChange}
+          />
+        </div>
+      )}
 
       {!human && onAllowedFoldersChange !== undefined && (
         <div className={settingsCardClass}>

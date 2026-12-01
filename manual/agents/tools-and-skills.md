@@ -25,8 +25,9 @@ The **Tools** box on the agent's card has these parts:
    - **Clear** empties the list.
    - Each checkbox grants one tool. Hover a tool for its description. `shell_exec` has a warning icon: see [Shell commands](#shell-commands).
    - A ticked tool that **Denied tools** blocks says "Ignored: blocked by Denied tools." on its row.
-4. **May message**: the other agents this agent may message with `agent_message`, start as sub-agents or invite to forums. See [Messages between agents](./messaging.md#who-may-message-whom).
-5. **Denied tools**: see [Deny a tool](#deny-a-tool).
+4. **Denied tools**: see [Deny a tool](#deny-a-tool).
+
+The **Agent interaction** box after it lists the other agents this agent may message with `agent_message`, start as sub-agents, or invite to forums. See [Messages between agents](./messaging.md#who-may-message-whom).
 
 ### Grant tools in config.json
 

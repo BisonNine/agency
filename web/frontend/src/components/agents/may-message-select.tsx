@@ -58,7 +58,7 @@ export function MayMessageSelect({
 
   return (
     <div className="space-y-1.5">
-      <p className="text-foreground text-xs font-semibold">
+      <p className="text-foreground text-sm font-semibold">
         {t("agents.mayMessage")}
       </p>
       <p className="text-muted-foreground text-xs">

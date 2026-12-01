@@ -149,6 +149,11 @@
 
 ### Changed
 
+- **May message is now Agent interaction, in a box of its own.** On the
+  Agents page the list of agents an agent may message, start as sub-agents, or
+  invite to forums has moved out of the **Tools** box into an **Agent
+  interaction** box right after it. The setting (`subagents.allow_agents`) is
+  unchanged.
 - **`/version` names Bison9 Software** as the copyright holder, in place of
   Tenebris Technologies Inc.
 

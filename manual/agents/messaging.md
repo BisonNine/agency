@@ -12,7 +12,7 @@ There are two kinds of message:
 An agent uses the `agent_message` tool. For Alice to message Bob, all of these must be true:
 
 1. Alice has `agent_message` ticked under **Internal tools** on her card. **Default tools** does not include it.
-2. Bob is ticked under **May message** on Alice's card, just below **Internal tools**. **All agents** allows every agent, including ones added later. With nothing ticked, Alice can message no one.
+2. Bob is ticked under **Agent interaction** on Alice's card, in the box after **Tools**. **All agents** allows every agent, including ones added later. With nothing ticked, Alice can message no one.
 
 The card says when the two do not fit together:
 
@@ -21,7 +21,7 @@ The card says when the two do not fit together:
 
 An entry that names no other configured agent, such as an agent since deleted, stays in the list, ticked and marked "(not another configured agent)", until you untick it.
 
-**May message** is `subagents.allow_agents` in `config.json`; **All agents** writes `"*"`:
+**Agent interaction** is `subagents.allow_agents` in `config.json`; **All agents** writes `"*"`:
 
 ```json
 {

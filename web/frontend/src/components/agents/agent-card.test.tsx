@@ -623,7 +623,7 @@ describe("AgentCard for a person", () => {
   })
 })
 
-describe("AgentCard May message", () => {
+describe("AgentCard Agent interaction", () => {
   const agents = [
     { id: "alice", name: "Alice" },
     { id: "Bob" },
@@ -646,7 +646,7 @@ describe("AgentCard May message", () => {
 
   it("lists the other agents by name, else id, with the saved ones ticked", () => {
     mayMessage({ allowAgents: ["bob"] })
-    expect(screen.queryByText("May message")).not.toBeNull()
+    expect(screen.queryByText("Agent interaction")).not.toBeNull()
     expect(screen.queryByRole("checkbox", { name: "Alice" })).toBeNull()
     expect(box("Bob").getAttribute("aria-checked")).toBe("true")
     expect(box("Carol").getAttribute("aria-checked")).toBe("false")

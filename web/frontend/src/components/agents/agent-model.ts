@@ -406,7 +406,7 @@ export function withCodingTools(tools: string[]): string[] {
 }
 
 // MESSAGE_TOOL is the tool an agent messages other agents with; whom it may
-// message is subagents.allow_agents ("May message" on the Agents page).
+// message is subagents.allow_agents ("Agent interaction" on the Agents page).
 export const MESSAGE_TOOL = "agent_message"
 
 // ALL_AGENTS is the allow_agents entry that allows every agent.
@@ -440,7 +440,7 @@ export function toolGranted(
   return tools.some((e) => toolPatternMatches(e, name))
 }
 
-// MayMessageRow is one box of the "May message" checklist.
+// MayMessageRow is one box of the "Agent interaction" checklist.
 export interface MayMessageRow {
   /** The agent id as configured, or the entry as saved for a stale row. */
   id: string
