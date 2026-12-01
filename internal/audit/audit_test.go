@@ -65,7 +65,9 @@ func TestOpenCreatesPrivateFile(t *testing.T) {
 
 func TestRecordAndQueryFilters(t *testing.T) {
 	s := openTestStore(t)
-	base := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	// Recent, so the store's retention pruner (run against the real clock)
+	// keeps the rows whatever the date.
+	base := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
 	events := []Event{
 		{TS: base, Kind: KindToolCall, Agent: "alice", Session: "s1", Channel: "slack", Sender: "u1", Tool: "file_read", Outcome: OutcomeOK, DurationMS: 12, TurnID: "aaaa1111"},
 		{TS: base.Add(time.Minute), Kind: KindToolCall, Agent: "bob", Session: "s2", Tool: "exec", Outcome: OutcomeError, DurationMS: 5},
