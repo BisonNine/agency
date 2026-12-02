@@ -6,7 +6,7 @@
 
 # Agency One-Line Online Installer
 #
-# Usage:
+# Use:
 #   curl -fsSL https://raw.githubusercontent.com/BisonNine/agency/main/agency-online-install.sh | bash
 #
 # With optional arguments forwarded to `agency install`:
