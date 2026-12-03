@@ -1,10 +1,9 @@
-.PHONY: all build agency-auth install uninstall uninstall-all clean help require-golangci-lint govulncheck test test-race test-coverage test-cover-html test-regression test-maestro-host test-deb generate vet fmt fmt-check lint fix deps update-deps check run frontend frontend-deps manual manual-deps manual-check frontend-typecheck frontend-lint frontend-test build-linux-arm64 release-checksums release-sign sbom
+.PHONY: all build agency-auth install uninstall uninstall-all clean help require-golangci-lint govulncheck test test-race test-coverage test-cover-html test-regression test-maestro-host test-deb generate vet fmt fmt-check lint fix deps update-deps check run frontend frontend-deps manual manual-deps manual-check frontend-typecheck frontend-lint frontend-test release-checksums release-sign sbom
 
 # Binary names
 BINARY_NAME=agency
 BUILD_DIR=build
 CMD_DIR=.
-MAIN_GO=main.go
 
 # Build metadata. The VERSION itself is NOT injected: it is the const in
 # app/app.go and is a property of the source, not of the machine that
@@ -73,12 +72,9 @@ VERSION=$(shell awk -F'"' '/^[[:space:]]*version = "/{print $$2}' app/app.go)
 # Installation
 INSTALL_PREFIX?=$(HOME)/.local
 INSTALL_BIN_DIR=$(INSTALL_PREFIX)/bin
-INSTALL_TMP_SUFFIX=.new
 
 # Data directory
 AGENCY_HOME?=$(HOME)/.agency
-WORKSPACE_DIR?=$(AGENCY_HOME)/workspace
-WORKSPACE_SKILLS_DIR=$(WORKSPACE_DIR)/skills
 BUILTIN_SKILLS_DIR=$(CURDIR)/skills
 
 # OS detection
@@ -94,12 +90,6 @@ ifeq ($(UNAME_S),Linux)
 		ARCH=arm64
 	else ifeq ($(UNAME_M),armv81)
 		ARCH=arm64
-	else ifeq ($(UNAME_M),loongarch64)
-		ARCH=loong64
-	else ifeq ($(UNAME_M),riscv64)
-		ARCH=riscv64
-	else ifeq ($(UNAME_M),mipsel)
-		ARCH=mipsle
 	else
 		ARCH=$(UNAME_M)
 	endif
@@ -117,26 +107,17 @@ else
 	ARCH=$(UNAME_M)
 endif
 
-# Cross-compilation: override PLATFORM and/or ARCH (and optionally GOARM/GOMIPS)
+# Cross-compilation: override PLATFORM and/or ARCH
 # on the command line to build for another target. PLATFORM maps to GOOS and ARCH
 # to GOARCH; both default to the detected host, so a plain `make build` is
 # unchanged. Examples:
 #   make build PLATFORM=linux   ARCH=arm64
-#   make build PLATFORM=linux   ARCH=arm    GOARM=7
-#   make build PLATFORM=windows ARCH=amd64
 #   make build PLATFORM=darwin  ARCH=arm64
-GOARM?=
-GOMIPS?=
-BUILD_ENV=GOOS=$(PLATFORM) GOARCH=$(ARCH)$(if $(GOARM), GOARM=$(GOARM))$(if $(GOMIPS), GOMIPS=$(GOMIPS))
+BUILD_ENV=GOOS=$(PLATFORM) GOARCH=$(ARCH)
 
-# Windows executables need the .exe suffix. Without it `make build
-# PLATFORM=windows` produces an extensionless binary that Windows will not run
-# and that jsign will not sign.
-EXE=$(if $(filter windows,$(PLATFORM)),.exe)
-
-BINARY_PATH=$(BUILD_DIR)/$(BINARY_NAME)-$(PLATFORM)-$(ARCH)$(EXE)
+BINARY_PATH=$(BUILD_DIR)/$(BINARY_NAME)-$(PLATFORM)-$(ARCH)
 AGENCY_AUTH_NAME=agency-auth
-AGENCY_AUTH_PATH=$(BUILD_DIR)/$(AGENCY_AUTH_NAME)-$(PLATFORM)-$(ARCH)$(EXE)
+AGENCY_AUTH_PATH=$(BUILD_DIR)/$(AGENCY_AUTH_NAME)-$(PLATFORM)-$(ARCH)
 
 # Frontend / embedded SPA
 FRONTEND_DIR=web/frontend
@@ -171,11 +152,11 @@ build: $(EMBED_INDEX) $(MANUAL_INDEX) generate
 	@mkdir -p $(BUILD_DIR)
 	@$(BUILD_ENV) $(GO) build $(BUILD_FLAGS) $(GOFLAGS) $(LDFLAGS) -o $(BINARY_PATH) ./$(CMD_DIR)
 	@echo "Build complete: $(BINARY_PATH)"
-	@ln -sf $(notdir $(BINARY_PATH)) $(BUILD_DIR)/$(BINARY_NAME)$(EXE)
+	@ln -sf $(notdir $(BINARY_PATH)) $(BUILD_DIR)/$(BINARY_NAME)
 	@echo "Building $(AGENCY_AUTH_NAME) for $(PLATFORM)/$(ARCH)..."
 	@$(BUILD_ENV) $(GO) build $(BUILD_FLAGS) $(GOFLAGS) $(LDFLAGS) -o $(AGENCY_AUTH_PATH) ./cmd/agency-auth
 	@echo "Build complete: $(AGENCY_AUTH_PATH)"
-	@ln -sf $(notdir $(AGENCY_AUTH_PATH)) $(BUILD_DIR)/$(AGENCY_AUTH_NAME)$(EXE)
+	@ln -sf $(notdir $(AGENCY_AUTH_PATH)) $(BUILD_DIR)/$(AGENCY_AUTH_NAME)
 
 ## agency-auth: Build the standalone agency-auth OAuth helper CLI (runs on the user's own computer).
 agency-auth:
@@ -183,7 +164,7 @@ agency-auth:
 	@mkdir -p $(BUILD_DIR)
 	@$(BUILD_ENV) $(GO) build $(BUILD_FLAGS) $(GOFLAGS) $(LDFLAGS) -o $(AGENCY_AUTH_PATH) ./cmd/agency-auth
 	@echo "Build complete: $(AGENCY_AUTH_PATH)"
-	@ln -sf $(notdir $(AGENCY_AUTH_PATH)) $(BUILD_DIR)/$(AGENCY_AUTH_NAME)$(EXE)
+	@ln -sf $(notdir $(AGENCY_AUTH_PATH)) $(BUILD_DIR)/$(AGENCY_AUTH_NAME)
 
 ## frontend: Build the SPA into the Go embed source (web/backend/dist).
 frontend: $(EMBED_INDEX)
@@ -258,13 +239,6 @@ generate:
 	@touch $(EMBED_DIR)/.gitkeep
 	@$(GO) generate ./...
 	@echo "Run generate complete"
-
-## build-linux-arm64: Build for Linux ARM64 (e.g. Raspberry Pi Zero 2 W 64-bit)
-build-linux-arm64: $(EMBED_INDEX) $(MANUAL_INDEX) generate
-	@echo "Building for linux/arm64..."
-	@mkdir -p $(BUILD_DIR)
-	GOOS=linux GOARCH=arm64 $(GO) build $(BUILD_FLAGS) $(LDFLAGS) -o $(BUILD_DIR)/$(BINARY_NAME)-linux-arm64 ./$(CMD_DIR)
-	@echo "Build complete: $(BUILD_DIR)/$(BINARY_NAME)-linux-arm64"
 
 ## release-checksums: Write build/checksums.txt (SHA-256 of every release archive and sbom.json) plus a .sha256 per archive for the install scripts.
 release-checksums:
@@ -490,8 +464,6 @@ help:
 	@echo ""
 	@echo "Cross-compilation (PLATFORM=GOOS, ARCH=GOARCH; default to host):"
 	@echo "  make build PLATFORM=linux ARCH=arm64       # Linux ARM64"
-	@echo "  make build PLATFORM=linux ARCH=arm GOARM=7 # Linux ARMv7"
-	@echo "  make build PLATFORM=windows ARCH=amd64     # Windows x86-64"
 	@echo "  make build PLATFORM=darwin ARCH=arm64      # macOS Apple Silicon"
 	@echo ""
 	@echo "Release (after the archives are in $(BUILD_DIR)):"
@@ -501,7 +473,6 @@ help:
 	@echo "Environment Variables:"
 	@echo "  PLATFORM                # Target GOOS (default: host, $(PLATFORM))"
 	@echo "  ARCH                    # Target GOARCH (default: host, $(ARCH))"
-	@echo "  GOARM / GOMIPS          # Optional sub-arch (e.g. GOARM=7, GOMIPS=softfloat)"
 	@echo "  INSTALL_PREFIX          # Installation prefix (default: ~/.local)"
 	@echo "  AGENCY_HOME               # Data directory (default: ~/.agency)"
 	@echo ""

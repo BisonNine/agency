@@ -317,7 +317,7 @@ that matches only it, with a comment saying what it names, to
   `shell_exec`); there is no backend concept. **Default tools** never adds
   `shell_exec` and leaves its box as it was.
 - **Human agents** (`config/human.go`, `providers/human.go`, `agent/human.go`; `manual/agents/human-agents.md`): an agent whose model (matched by `model_name`) is on a provider with protocol `human` represents a person. It takes work only from asks: turns on `constants.AgentMessageChannel` with `reply_required`; the reply goes back to the asker through `runTurn`'s ask path; `runHumanTurn` drops anything else (a person writing to it is told "Bob only answers questions from agents."; device agent lists leave it out), and cron (`tools/schedule`) and `HandleExternalMessage` (`ErrHumanAgent`) refuse it at the source. An ask posts the latest user message to the agent's one default-binding chat (`CronTarget`) and returns the person's next text there (`askHuman`: one request per agent at a time, the timeout runs from posting and never outlasts the asker's deadline (`askRegistry.wait`), a request whose asker stops waiting is withdrawn in the chat and an answer that reaches no asker is acknowledged (`humanAnswerUnused`), while it waits the asker has lent its slot and the asked turn holds none (`turnSlot`), `/cancel` → `tools.OutcomePersonCancelled`, a request the channel could not post ends at once with `tools.OutcomePersonUnreachable` and a line from the channel's reason (`humanUnreachableError`: "Bob's chat is not set up." / "is unavailable." / "Bob's device is offline." / "Bob's chat can't be reached." / "Couldn't reach Bob's chat."), shutdown → cancelled and withdrawn, never replayed); nothing else of the turn runs, so no model sees the conversation (no tools at all, no cogmem, empty summarization chain, no vision or transcription). The person's chat is handled before any session: `Run` → `dispatchInbound` takes text answers in arrival order (`takeHumanAnswer`, the only place an answer is taken; it clears typing/placeholder via `channels.Manager.DismissInbound` in the background), `processSessionMessage` → `handleHumanChat` does the rest (only `/` is a command there; "Nothing is waiting for your answer.", "That request has already timed out.", "That request was withdrawn.", "Please answer with text.", "Bob is not running." for a set-aside agent, whose chat is known from config). `config.HumanProblems` is the rule set (only that model; exactly one binding, its default, naming one chat no other agent is bound to; never the default agent; a human model never a default/summarization/task/sub-agent model and its name never another model's): `Store.Update` refuses new violations except a missing chat, `runtimeConfig` and `agency agent` set violators aside (`PruneHumanProblems`), `GET /api/agents/human` feeds the Agents card notes and the System/Models page notes. The default agent (routing and agentreg) skips human agents; agentreg refuses cloning one or a temporary agent on a human model (`agentreg.ErrHuman`).
-- **Character cards** (`ccv3/`, design in `private/ccv3.md`; `manual/agents/character-cards.md`):
+- **Character cards** (`ccv3/`; `manual/agents/character-cards.md`):
   Character Card V3 documents in one library, `<AGENCY_HOME>/cards/<id>.json`
   (`config.CardsPath()`, created by `internal/layout`, in the backup; ids follow
   the agent-id rule, `ccv3.ValidID`/`NormalizeID`, files in lower case). `ccv3`
@@ -449,8 +449,7 @@ that matches only it, with a comment saying what it names, to
   runs keep their launched limits). Preflight refuses a limit or a layer's
   `max_calls` above them ("... is more than this install allows (N)"), and
   `forum_readme` ends with the current maximums.
-- **Classifiers** (`classifier/`, design in `private/classifier-design.md`, plan
-  `private/classifier-impl.md` whose §12 Decisions win; `manual/agents/classifiers.md`):
+- **Classifiers** (`classifier/`; `manual/agents/classifiers.md`):
   an agent with the per-agent switch `classifiers` (`agents.list[].classifiers`
   `{enabled, model}`, `AgentSuiteEnabled` case "classifiers", default off, WebUI
   "Allow classifiers" + "Classifier model" on the Agents page, which lists only
@@ -673,8 +672,7 @@ that matches only it, with a comment saying what it names, to
   empty), a "Classifiers" table per agent
   (invalid and foreign-owned files marked), assessment rows "Classifier model
   (<agent>)" and "Classifier (<agent>: <id>)", a Data row.
-- **Task models** (`config/task_models.go`, design `private/task-models.md`
-  whose §2 decisions win; `manual/providers/task-models.md`): `task_models`
+- **Task models** (`config/task_models.go`; `manual/providers/task-models.md`): `task_models`
   (`result_text_chars`, 0/absent = `DefaultTaskResultTextChars` 8000, negative
   refused; `echo_transcription`, env `AGENCY_TASK_MODELS_ECHO_TRANSCRIPTION`;
   six ordered lists, one per use, keys `text`, `image`, `tts`, `stt`,

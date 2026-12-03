@@ -417,7 +417,7 @@ host supplies the concrete implementation.
 
 | Thing | Location |
 |---|---|
-| Transport-neutral types | `go.bison9.com/agent/toolspec` (aliases in `global/tools.go`) |
+| Transport-neutral types | `go.bison9.com/agent/toolspec` |
 | Tool core (`Tool`, results, context helpers, bridge) | `go.bison9.com/agent/toolkit` |
 | Namespacing adapter | `tools/namespaced.go` (`NamespacedProvider`, over `toolkit.FromSpec`) |
 | Provider list | `tools/providers.go` (`RegisterProvider` / `GetProviders`) |

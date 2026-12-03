@@ -7,17 +7,10 @@ assignees: ''
 
 ---
 
-## 🎯 The Goal / Use Case
+## Goal or use case
 
-## 💡 Proposed Solution
+## Proposed solution
 
-## 🛠 Potential Implementation (Optional)
+## Alternatives considered
 
-## 🚦 Impact & Roadmap Alignment
-- [ ] This is a Core Feature
-- [ ] This is a Nice-to-Have / Enhancement
-- [ ] This aligns with the current Roadmap
-
-## 🔄 Alternatives Considered
-
-## 💬 Additional Context
+## Additional context

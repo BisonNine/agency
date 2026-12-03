@@ -7,22 +7,22 @@ assignees: ''
 
 ---
 
-## Quick Summary
+## Summary
 
-##  Environment & Tools
-- **Agency Version:** (e.g., v0.1.2 or commit hash)
-- **Go Version:** (e.g., go 1.22)
-- **AI Model & Provider:** (e.g., Claude via Anthropic / GPT via OpenAI)
-- **Operating System:** (e.g., Ubuntu 24.04 / macOS)
+## Environment
+- **Agency version:** (the output of `agency version`)
+- **Installed from:** (Debian package, install script, or source)
+- **Operating system:** (e.g., Ubuntu 24.04 / macOS)
+- **Model and provider:** (e.g., Claude via Anthropic / GPT via OpenAI)
 - **Channels:** (e.g., Discord, Telegram, Slack, ...)
 
-## 📸 Steps to Reproduce
-1. 
-2. 
-3. 
+## Steps to reproduce
+1.
+2.
+3.
 
-## ❌ Actual Behavior
+## Actual behavior
 
-## ✅ Expected Behavior
+## Expected behavior
 
-## 💬 Additional Context
+## Additional context
