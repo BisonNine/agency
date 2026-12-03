@@ -18,10 +18,6 @@ Config schemas, tool names, API shapes and the device protocol are depended on.
 - **Ask first** before adding compatibility code (old keys, aliases, old
   protocol versions). Never add it on your own initiative.
 - Version lives in `app/app.go`. Bumping it is a normal change; tagging is not.
-- **During the refactor** nothing from the `refactor` branch has shipped.
-  Still ask before a breaking change, but write no **BREAKING** changelog
-  entry, migration or compatibility code for it: breaking changes are noted
-  when the new version is released.
 
 ## Changelog
 
@@ -100,10 +96,10 @@ make test-maestro-host  # Maestro MCP suite against a live Agency
 
 ## Workflow
 
-- During the refactor (`refactor/refactor.md`) all work lands on the
-  `refactor` branch. Start worktrees from its tip, land tested work back as
-  soon as it passes, remove the worktree. Commit and push at logical points.
-- `main` stays empty until the refactor is done. Never push to it.
+- All work lands on the `dev/<version>` branch for the version in
+  development. Start worktrees from its tip, land tested work back as soon as
+  it passes, remove the worktree. Commit and push at logical points.
+- `main` holds released code only. Never push to it.
 - Never create, move or delete git tags.
 - When investigating a problem, report findings and wait for approval.
 - Never build to, install to or restart a production instance; test on dev

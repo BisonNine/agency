@@ -46,7 +46,6 @@ var skipFiles = map[string]string{
 	"app/productname_guard_test.go":               "this guard names what it looks for",
 	"web/frontend/src/product-name-guard.test.ts": "the frontend guard, likewise",
 	"channels/device/assets/bip39-english.txt":    `the BIP39 word list; "claw" is one of its words`,
-	"refactor/": "the refactor's history, written under the old name",
 }
 
 // oldNameMarker marks a line of a test that checks an old name is ignored.

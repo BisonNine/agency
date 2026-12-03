@@ -197,8 +197,7 @@ tree:
   name anywhere in a word or a file name, in any case. Allowed are only the
   third-party names that contain it (`thirdPartyNames`: OpenClaw and the
   `openclaw` link, PicoClaw, ClawHub, `clawdbot-gateway`, the Claw to Talk
-  app), the files in `skipFiles` (the two guards, the BIP39 word list,
-  `refactor/` history), the CHANGELOG sections already released, and a line
+  app), the files in `skipFiles` (the two guards, the BIP39 word list), the CHANGELOG sections already released, and a line
   marked `rename-guard:old-name` (a test checking that an old name is
   ignored).
 - `web/frontend/src/product-name-guard.test.ts` does the same for every
@@ -240,7 +239,7 @@ that matches only it, with a comment saying what it names, to
   session token (`SetTurnScope`) like the sub-agent depth; so does the task a turn
   runs in (`hook.TaskID`, the scope's `Task`), so a task a CLI worker starts over MCP is its own; the MCP host
   puts it on the call's scope with the agent's view of the task registry (`WithTaskRegistrar`).
-- **Cancellation** (`refactor/refactor.md` section 5; `agent/session_dispatch.go`,
+- **Cancellation** (`agent/session_dispatch.go`,
   `agent/turn_reply.go`, `agent/cancel_background.go`, `commands/cmd_cancel.go`,
   `tools/agents/tasks.go`, `taskrun.go`, `cancel.go`): a turn, a task and a queue
   are stopped separately. `/cancel` stops the running reply and drops the queue of
@@ -907,7 +906,7 @@ that matches only it, with a comment saying what it names, to
   workspace). `restrict_to_workspace` does not affect it: a command runs with the app
   account's full access. Input sent to a job is not screened (it is audited). An
   invalid pattern builds no shell tools for the agent (ERROR line).
-- **Shell jobs** (`tools/shell`, design `refactor/bash.md`; `manual/agents/shell.md`):
+- **Shell jobs** (`tools/shell`; `manual/agents/shell.md`):
   a thin mount of the SDK's `toolbox/shell` (`shell_exec`, `shell_ctrl`; the
   SDK runs the commands, the jobs and their texts). `shell.Host` (one per process)
   keeps one SDK `Tools` per workspace (`<workspace>/state/shell`,

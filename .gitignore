@@ -15,8 +15,6 @@ private/
 *.test
 *.out
 /agency
-/agency-test
-internal/onboard/workspace/
 test.out
 
 # Agency data directory
@@ -40,11 +38,6 @@ coverage.html
 # macOS AppleDouble resource forks (created when the tree is touched over SMB/AFP)
 ._*
 
-# Ralph workspace
-ralph/
-.ralph/
-tasks/
-
 # Frontend dependencies (managed by pnpm)
 web/frontend/node_modules/
 
@@ -52,8 +45,6 @@ web/frontend/node_modules/
 .vscode/
 .idea/
 
-# Added by goreleaser init:
-dist/
 *.vite/
 
 # Windows Application Icon/Resource
