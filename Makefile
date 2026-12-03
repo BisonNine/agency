@@ -251,12 +251,11 @@ uninstall-all:
 	@echo "Removed: $(AGENCY_HOME)"
 	@echo "Complete uninstallation done!"
 
-## generate: Run go generate (refreshes embedded onboard workspace)
+## generate: Run go generate
 generate:
 	@echo "Run generate..."
 	@mkdir -p $(EMBED_DIR)
 	@touch $(EMBED_DIR)/.gitkeep
-	@rm -r ./internal/onboard/workspace 2>/dev/null || true
 	@$(GO) generate ./...
 	@echo "Run generate complete"
 
