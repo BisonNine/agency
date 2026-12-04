@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"go.bison9.com/agent/toolkit"
+	"go.bison9.com/agent/toolkit/untrusted"
 
 	"go.bison9.com/agency/fileutil"
 	"go.bison9.com/agency/global"
@@ -44,9 +45,11 @@ func isWithinWorkspace(candidate, workspace string) bool {
 }
 
 type ReadFileTool struct {
-	sysFs    fileSystem
-	maxSize  int64
-	lineMode bool // true => file_read_lines (line addressing); false => file_read_bytes
+	sysFs     fileSystem
+	workspace string
+	patterns  []*regexp.Regexp
+	maxSize   int64
+	lineMode  bool // true => file_read_lines (line addressing); false => file_read_bytes
 }
 
 // NewReadFileTool builds the byte-addressed read tool (file_read_bytes).
@@ -87,10 +90,66 @@ func newReadTool(
 	}
 
 	return &ReadFileTool{
-		sysFs:    buildFs(workspace, restrict, patterns),
-		maxSize:  maxSize,
-		lineMode: lineMode,
+		sysFs:     buildFs(workspace, restrict, patterns),
+		workspace: workspace,
+		patterns:  patterns,
+		maxSize:   maxSize,
+		lineMode:  lineMode,
 	}
+}
+
+// isUntrustedReadPath reports whether path resolves to an untrusted staging or
+// external location whose contents should be fenced with untrusted.Wrap:
+// inbound media attachments (<workspace>/tmp/), sub-agent outputs
+// (<workspace>/tasks/), forum transcripts/outputs (<workspace>/forums/), or an
+// external directory outside the workspace (such as allowed_folders) that is
+// not an allow-listed host path (for example the global skills directory).
+// Normal workspace files (files/, skills/, maestro/, classifiers/, state/shell/)
+// are left unwrapped so coding and skill-reading workflows behave unchanged.
+func (t *ReadFileTool) isUntrustedReadPath(path string) bool {
+	if t.workspace == "" {
+		return false
+	}
+	for _, p := range t.patterns {
+		if p.MatchString(path) {
+			return false
+		}
+	}
+	absTarget := filepath.Clean(path)
+	if !filepath.IsAbs(path) {
+		absTarget = filepath.Join(filepath.Clean(t.workspace), path)
+	}
+	resolved := resolveExisting(absTarget)
+	for _, p := range t.patterns {
+		if p.MatchString(resolved) {
+			return false
+		}
+	}
+	if rel, ok := under(t.workspace, resolved); ok {
+		parts := splitPath(rel)
+		if len(parts) == 0 {
+			return false
+		}
+		switch parts[0] {
+		case "tmp", "tasks", "forums":
+			return true
+		default:
+			return false
+		}
+	}
+	if rel, ok := under(t.workspace, absTarget); ok {
+		parts := splitPath(rel)
+		if len(parts) == 0 {
+			return false
+		}
+		switch parts[0] {
+		case "tmp", "tasks", "forums":
+			return true
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func (t *ReadFileTool) Name() string {
@@ -298,7 +357,11 @@ func (t *ReadFileTool) Execute(ctx context.Context, args map[string]any) *toolki
 	// continuation instruction sits at the model's highest-attention position.
 	// A hint buried above a large chunk was being ignored, causing models to
 	// re-read the same front chunk instead of advancing the offset.
-	return toolkit.NewResult(string(data) +
+	content := string(data)
+	if t.isUntrustedReadPath(path) {
+		content = untrusted.Wrap(content)
+	}
+	return toolkit.NewResult(content +
 		byteReadStatus(path, filepath.Base(path), offset, readEnd, length, totalSize, hasMore))
 }
 
@@ -378,7 +441,11 @@ func (t *ReadFileTool) readLines(file io.Reader, path string, startLine, lineCou
 
 	logger.DebugCF("tool", "ReadFileTool line-mode read completed",
 		map[string]any{"path": displayPath, "start_line": startLine, "lines": emitted, "more": moreLines})
-	return toolkit.NewResult(b.String() +
+	content := b.String()
+	if t.isUntrustedReadPath(path) {
+		content = untrusted.Wrap(content)
+	}
+	return toolkit.NewResult(content +
 		lineReadStatus(path, displayPath, startLine, lastLine, bytesCapped || moreLines, bytesCapped))
 }
 

@@ -69,6 +69,15 @@ A sub-agent can spawn sub-agents of its own, up to a limit, so a runaway chain c
 
 Set the limit on the **System** page, in **Agent**, as **Max sub-agent depth** (blank or 0 means the default, 3). It applies to agents on command-line models too.
 
+## Isolating untrusted content
+
+A default self-spawn (`agent_spawn` without `agent_id` or `kind`) clones the calling agent so the worker has the tools and files a real subtask needs. Because it inherits those tools, a self-spawn is for context management, not privilege reduction.
+
+When an agent with sensitive tools (such as `shell_exec` or `msg_send`) needs to summarise or analyse untrusted external text (an email body, a scraped page, an attachment), you have two ways to run that step without giving the model those tools:
+
+- **Call a task model (`kind: "text"`):** runs a single toolless model call and returns the text (see [Task models](../providers/task-models.md#agents-using-task-models)).
+- **Delegate to a restricted agent (`agent_id`):** create a dedicated agent (for example Bob) with only the read-only tools the task needs, allow Alice to reach Bob under **Agent interaction** (`subagents.allow_agents`), and pass `"agent_id": "bob"` to `agent_spawn` (or message Bob with `agent_message`). The sub-agent then runs with Bob's tools, models and folder scope rather than Alice's.
+
 ## Temporary agents
 
 Sub-agents are one kind of **temporary agent**: an agent created while Agency runs, not listed in the configuration. [Forums](../forums/index.md#who-can-take-part) create temporary agents too. In plain terms:

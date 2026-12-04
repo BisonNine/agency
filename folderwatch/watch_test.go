@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"go.bison9.com/agent/toolkit/untrusted"
+
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/global"
@@ -293,9 +295,11 @@ func TestTick_NotifiesNewFileInAllowedFolder(t *testing.T) {
 	if !ok {
 		t.Fatal("no notice published")
 	}
-	want := "New file in Alice's allowed folder " + watched + ": " + file
-	if msg.Content != want || msg.Channel != "telegram" || msg.ChatID != "42" || !msg.Internal {
-		t.Fatalf("notice = %+v, want %q to telegram/42", msg, want)
+	wantHead := "New file in Alice's allowed folder " + watched + ":\n"
+	_, rest, hasHead := strings.Cut(msg.Content, wantHead)
+	body, wrapped := untrusted.Unwrap(rest)
+	if !hasHead || !wrapped || body != file || msg.Channel != "telegram" || msg.ChatID != "42" || !msg.Internal {
+		t.Fatalf("notice = %+v, want fenced %q to telegram/42", msg, file)
 	}
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel2()
@@ -338,12 +342,13 @@ func TestTick_TwoAgentsOnOneFolderBothNotified(t *testing.T) {
 		}
 		got[msg.ChatID] = msg.Content
 	}
-	want := map[string]string{
-		"1": "New file in Alice's allowed folder " + shared + ": " + file,
-		"2": "New file in Bob's allowed folder " + shared + ": " + file,
-	}
-	if got["1"] != want["1"] || got["2"] != want["2"] {
-		t.Fatalf("notices = %v, want %v", got, want)
+	for chatID, who := range map[string]string{"1": "Alice", "2": "Bob"} {
+		head := "New file in " + who + "'s allowed folder " + shared + ":\n"
+		_, rest, ok := strings.Cut(got[chatID], head)
+		body, wrapped := untrusted.Unwrap(rest)
+		if !ok || !wrapped || body != file {
+			t.Fatalf("notice[%s] = %q, want header %q + fenced %q", chatID, got[chatID], head, file)
+		}
 	}
 }
 
@@ -463,8 +468,8 @@ func TestTick_FolderWatchedAgainStartsOver(t *testing.T) {
 			}
 			file := e.add(t, "after.md")
 			e.watcher().tick()
-			if got := e.notices(); len(got) != 1 || !strings.HasSuffix(got[0], file) {
-				t.Fatalf("notices = %v, want one for %s", got, file)
+			if got := e.notices(); len(got) != 1 || !strings.Contains(got[0], file) || !strings.Contains(got[0], "<<<UNTRUSTED_CONTENT id=") {
+				t.Fatalf("notices = %v, want one fenced notice for %s", got, file)
 			}
 		})
 	}
@@ -487,8 +492,8 @@ func TestTick_NewFolderAtRuntimeIgnoresOldList(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.watcher().tick()
-	if got := e.notices(); len(got) != 1 || !strings.HasSuffix(got[0], "old.md") {
-		t.Fatalf("at start: notices = %v, want old.md", got)
+	if got := e.notices(); len(got) != 1 || !strings.Contains(got[0], "old.md") || !strings.Contains(got[0], "<<<UNTRUSTED_CONTENT id=") {
+		t.Fatalf("at start: notices = %v, want fenced old.md", got)
 	}
 
 	// Running, the folder not watched, then added with a stale list on disk

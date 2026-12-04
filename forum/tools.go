@@ -423,7 +423,12 @@ func (t *toolSuite) results(call *toolspec.ToolCall) (*toolspec.Result, error) {
 		if err != nil {
 			return nil, err
 		}
-		return jsonResult(view)
+		res, err := jsonResult(view)
+		if err != nil {
+			return nil, err
+		}
+		res.ForLLM = t.svc.host.wrapUntrusted(res.ForLLM)
+		return res, nil
 	})
 }
 

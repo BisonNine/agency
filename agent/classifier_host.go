@@ -514,6 +514,64 @@ func (h *ClassifierHost) StateFailed(_ context.Context, agentID, path string, er
 // error text (API keys, credentials) replaced, as for a chat or the log.
 func (h *ClassifierHost) Redact(s string) string { return redactSecrets(s) }
 
+// WrapActionArg is classifier.Host.WrapActionArg: untrusted item or fetch text
+// substituted into an LLM-facing action tool (agent_message, agent_spawn,
+// forum_config_*, maestro_*) is fenced with untrusted.Wrap (or neutralised on
+// short label/title fields) so the unwrapped provenance from Call is not lost
+// when the classifier hands item data to an assistant or worker. Non-LLM
+// action tools (such as mail_move) keep bare identifiers untouched.
+func (h *ClassifierHost) WrapActionArg(tool, where, value string) string {
+	if value == "" {
+		return ""
+	}
+	if _, ok := untrusted.Unwrap(value); ok {
+		return value
+	}
+	switch tool {
+	case "agent_message":
+		if where == "args.message" {
+			return untrusted.Wrap(value)
+		}
+	case "agent_spawn":
+		switch where {
+		case "args.task":
+			return untrusted.Wrap(value)
+		case "args.name":
+			return untrusted.Neutralise(value)
+		}
+	case "forum_config_import", "forum_config_update":
+		switch actionArgLeafKey(where) {
+		case "topic", "prompt", "instructions", "description", "notes", "content", "context", "summary":
+			return untrusted.Wrap(value)
+		case "name", "title":
+			return untrusted.Neutralise(value)
+		}
+	default:
+		if strings.HasPrefix(tool, "maestro_") {
+			switch actionArgLeafKey(where) {
+			case "prompt", "instructions", "description", "notes", "context", "entry", "message", "content", "body":
+				return untrusted.Wrap(value)
+			case "title":
+				return untrusted.Neutralise(value)
+			}
+		}
+	}
+	return value
+}
+
+// actionArgLeafKey returns the final key name of a dotted argument path such
+// as "args.changes.layers[0].prompt" ("prompt").
+func actionArgLeafKey(where string) string {
+	key := where
+	if i := strings.LastIndexByte(key, '.'); i >= 0 {
+		key = key[i+1:]
+	}
+	if i := strings.IndexByte(key, '['); i >= 0 {
+		key = key[:i]
+	}
+	return key
+}
+
 // Record implements classifier.Auditor: a definition written is a
 // classifier_write row, an item handled a classification row, both under
 // the owning agent and summarised as <agent>/<classifier>. A change a clone

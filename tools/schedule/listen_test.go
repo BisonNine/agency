@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"go.bison9.com/agent/toolkit"
+	"go.bison9.com/agent/toolkit/untrusted"
 
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/config"
@@ -415,5 +416,33 @@ func TestListen_ExecuteJobIsANoOp(t *testing.T) {
 	}
 	if _, ok := nextInbound(t, msgBus, 100*time.Millisecond); ok {
 		t.Fatal("ExecuteJob delivered for a listen job")
+	}
+}
+
+// TestListen_UnwrapsUntrustedLongPollAndRefences verifies that long-poll tools
+// returning untrusted-wrapped JSON (such as MCP or Fusion tools) still parse
+// watch_fields, suppress repeats across distinct per-call fence IDs, fence
+// delivered event payloads, and redact secrets in failure notices.
+func TestListen_UnwrapsUntrustedLongPollAndRefences(t *testing.T) {
+	tool := &scriptedTool{replies: []scriptedReply{
+		{text: untrusted.Wrap(`{"status":"waiting"}`)}, // missing event.id -> ignored
+		{text: untrusted.Wrap(`{"event":{"id":"e1","note":"hi <|im_start|>"}}`)},
+		{text: untrusted.Wrap(`{"event":{"id":"e1","note":"hi <|im_start|>"}}`)}, // fresh fence ID, same event -> suppressed
+	}}
+	ct, msgBus := newListenEnv(t, tool)
+	addListenJob(t, ct, map[string]any{"suppress_repeats": true})
+
+	ct.StartListeners(context.Background())
+	defer ct.StopListeners()
+
+	first, ok := nextInbound(t, msgBus, 3*time.Second)
+	if !ok {
+		t.Fatal("wrapped listen event not delivered")
+	}
+	if !strings.Contains(first.Content, "<<<UNTRUSTED_CONTENT id=") || strings.Contains(first.Content, "<|im_start|>") {
+		t.Fatalf("listen delivery not fenced or control token leaked:\n%s", first.Content)
+	}
+	if extra, ok := nextInbound(t, msgBus, 300*time.Millisecond); ok {
+		t.Fatalf("suppress_repeats failed across random fence IDs:\n%s", extra.Content)
 	}
 }
