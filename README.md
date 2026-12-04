@@ -1,8 +1,30 @@
 # Agency
-
 **Agency is a self-hosted application for long-running AI assistants: several agents, each with its own models, tools, memory and channels, managed from one web interface.**
 
-Written in Go, the code compiles into a single binary that you can download from Github releases, or you can compile it yourself.
+Written in Go, the code compiles into a single binary that you can download from Github releases, or you can compile it yourself. 
+
+We have also recently added an .deb files and a repo for Debian/Ubuntu users who prefer to use `apt`. Please open a GitHub issue if you experience any installation challenges.
+
+## In a hurry?
+**[Installation instructions](#installation)**
+
+**[Features](#features)**
+
+**[Who wrote this and why?](#who-wrote-this-and-why)**
+
+**[Documentation](#documentation)**
+
+**[File layout](#file-layout)**
+
+**[Develoipment status](#development-status)**
+
+**[Project Origin](#project-origin)**
+
+**[Terms of Use and Compliance](#terms-of-use-and-compliance)**
+
+**[Security Considerations](#security-considerations)**
+
+**[Legal](#copyright-and-license)**
 
 ## Features
 
@@ -92,6 +114,21 @@ The [Check Up](manual/admin/checkup.md) page lists the settings that most need a
 
 Manage agents, providers, models, channels, MCP connections, memory and settings from the web interface, without editing JSON. The user manual is built in: open **Manual** in the sidebar.
 
+## Who wrote this, and why?
+The primary author is Eric Jacksch, who has more than 30 years of cybersecurity experience. He has been assisted by AI and inspired by many other projects. Please indulge us while Eric explains:
+
+"There's an old saying about necessity and invention. I don't know if it's true. I wanted an LLM to perform a series of tasks reliabilty and accurately, and it wouldn't. So I wrote Maestro. I didn't want to main a handfull of MCP servers, so I wrote MCPFusion.
+
+I never no any intention of writing a claw-like app. I tried one out, found a lot of problems, and fixed them. My priority was realiability and core stability so that I could use the application. The upstream maintainers were busy, and seemed to have different priorites. After watching my PRs sit in limbo, I did what geeks do. I forked it.
+
+I found it frustrating that I would instruct AI assistants on a task, get them performing it perfectly, and then a few days later their performance would become abysmal. So I studied the problem and fixed it.
+
+I was writing instructions for a colleage, explaining how to install the app and integrate it with Maestro and MCPFusion, and I realized that it was just too complicated. So again, I did what geeks do: refactor the apps to extract the core as a library, and integrate them.
+
+One agent that was editing a lot of files would fill it's context insanely fast. So I sent Claude on a discovery mission and learned more than I ever wanted to learn about context management. I looked at how other applications dealt with it, and was shocked to find that one of the most popular ships with what it describes as a "legacy" context engine. So I wrote a much better one.
+
+I rely on this application daily, and thus the journey continues. You're invited to join me.""
+
 ## Documentation
 
 The **user manual** covers installing, providers and models, agents, channels, forums, Maestro, MCP, security and administration, and a configuration and command reference:
@@ -107,19 +144,73 @@ Version 0.6.0 represents a significant evolution toward a more secure business-c
 
 ## Installation
 
-The one-line installer installs Agency as a background service, asks for the admin account, and opens the setup wizard:
+### Debian/Ubuntu
+```
+# Ensure apt-transport-https is installed
+sudo apt install apt-transport-https
+
+# Install the repo (script provided by cloudsmith.io)
+curl -1sLf 'https://dl.cloudsmith.io/public/bison9/agency/setup.deb.sh' | sudo -E bash
+
+# Update your apt indexes
+sudo apt update
+
+# Install agency and follow the instructions to configure your admin user
+sudo apt install agency
+```
+
+### If you trust us and bash...
+This one-line installer installs Agency as a background service, asks for the admin account, and opens the setup wizard:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/BisonNine/agency/main/agency-online-install.sh | bash
 ```
-
+### Download binaries from GitHub Releases
 Or download an archive from [GitHub Releases](https://github.com/BisonNine/agency/releases) (Linux and macOS, amd64 and arm64) and run `./agency install` (`sudo ./agency install` for a service that starts at boot; on Linux it runs as its own `agency` account (home `/home/agency`) with data in `/opt/agency`). Then open **http://localhost:18790** and sign in.
 
 Other options (a bare binary with `agency.sh`, an unattended install, a headless or remote host) are in the manual: [Installing Agency](manual/getting-started/install.md), then [Quick start](manual/getting-started/quickstart.md).
 
+### Building from source
+We recommend Go version 1.27.4 or later from [go.dev](https://go.dev/dl/). Many operating system repositories ship ancient versions.
+
+Prerequisites:
+
+- [Go](https://go.dev/dl/) 1.27 or later (the version in `go.mod`)
+- [Node.js](https://nodejs.org/) 20.19+ or 22.12+, for the WebUI and the manual
+- [pnpm](https://pnpm.io/installation) (`npm install -g pnpm`)
+
+We recommend against installing Node.js with `apt`; the packaged version is usually too old. Use the [NodeSource repository](https://github.com/nodesource/distributions) or [nvm](https://github.com/nvm-sh/nvm).
+
+```bash
+git clone https://github.com/BisonNine/agency.git
+cd agency
+make install
+```
+
+The WebUI (`web/frontend`) and the user manual (`manual/`, VitePress) are built and embedded in the one `agency` binary, which serves the agent runtime, the WebUI, its API and the manual from one process.
+
+| Target             | Description                                                  |
+| ------------------ | ------------------------------------------------------------ |
+| `make build`       | Build `agency` for the current platform                      |
+| `make install`     | Build, then run `agency install`                             |
+| `make test`        | The full gate: format check, vet, lint, govulncheck, the Go suite, the frontend checks, the manual build and the MCP integration tests |
+| `make manual`      | Build the user manual                                        |
+| `make check-webui` | The browser regression suite against a running dev instance  |
+| `make clean`       | Remove build artifacts                                       |
+
+`make test` needs `govulncheck` on the PATH (`go install golang.org/x/vuln/cmd/govulncheck@latest`). `b9.yaml` describes releases for our private release management system and is not needed to build or test.
+
+**Tests take a while to execute. We use them as a gate in our pipeline.** 
+
+See [docs/test.md](docs/test.md) for how the suite is organised. Developer notes on protocols and internals are in [`docs/`](docs/).
+
+NOTE: Agency is developed and tested on Linux (Ubuntu) and MacOS. Please open an issue if you encounter any issues. Note that we do **not** currently support compilation or execution on Windows. If you have a requirement please open an insue to discuss.
+
 ## File layout
 
 Everything agency keeps is in one data directory, `~/.agency` unless `AGENCY_HOME` names another. "You" marks what you may edit by hand; "agency" marks what agency manages and you should leave alone.
+
+Note that we have made some different design decisions. For example, agents are not able to modify AGENTS.md, SOUL.md, USER.md, IDENTITY.md, and MEMORY.md. These files are loaded into the context for every request and have the potential to significantly alter agent behaviour, as well as consume a lot of tokens. We recommend keeping them short and to the point. Agents have access to files and a robust memory system and should store information there, not in a static .md file.
 
 | Path | Who edits it | What it is |
 |---|---|---|
@@ -151,37 +242,6 @@ Everything agency keeps is in one data directory, `~/.agency` unless `AGENCY_HOM
 | `cron/` | agency | `jobs.json`, the scheduled jobs. |
 | `backup/` | agency | The nightly backup archives. |
 
-## Building from source
-
-Prerequisites:
-
-- [Go](https://go.dev/dl/) 1.27 or later (the version in `go.mod`)
-- [Node.js](https://nodejs.org/) 20.19+ or 22.12+, for the WebUI and the manual
-- [pnpm](https://pnpm.io/installation) (`npm install -g pnpm`)
-
-Do not install Node.js with `apt`; the packaged version is too old. Use the [NodeSource repository](https://github.com/nodesource/distributions) or [nvm](https://github.com/nvm-sh/nvm).
-
-```bash
-git clone https://github.com/BisonNine/agency.git
-cd agency
-make install
-```
-
-The WebUI (`web/frontend`) and the user manual (`manual/`, VitePress) are built and embedded in the one `agency` binary, which serves the agent runtime, the WebUI, its API and the manual from one process.
-
-| Target | Description |
-|---|---|
-| `make build` | Build `agency` for the current platform |
-| `make install` | Build, then run `agency install` |
-| `make test` | The full gate: format check, vet, lint, govulncheck, the Go suite, the frontend checks, the manual build and the MCP integration tests |
-| `make manual` | Build the user manual |
-| `make check-webui` | The browser regression suite against a running dev instance |
-| `make clean` | Remove build artifacts |
-
-`make test` needs `govulncheck` on the PATH (`go install golang.org/x/vuln/cmd/govulncheck@latest`). `b9.yaml` describes releases for a private release management system and is not needed to build or test.
-
-See [docs/test.md](docs/test.md) for how the suite is organised. Developer notes on protocols and internals are in [`docs/`](docs/).
-
 ### Shared modules
 
 Several parts of Agency are standalone Go modules so they can be reused (e.g. by Maestro) and compiled into one binary without import cycles. The agent SDK, [`go.bison9.com/agent`](https://github.com/BisonNine/agent), is one module with these packages:
@@ -196,7 +256,7 @@ Maestro (`go.bison9.com/maestro`) and MCPFusion (`go.bison9.com/mcpfusion`) are 
 
 Policy (model selection, fallback, cooldown, configuration) remains in Agency.
 
-## Why Agency exists
+## Project Origin
 
 Agency began as a fork of [PicoClaw](https://github.com/sipeed/picoclaw), whose small, easy-to-deploy Go foundation inspired the project and provided a starting point.
 
@@ -214,6 +274,8 @@ Agency is intended to function as a personal or small-team assistant that runs o
 The WebUI requires an admin login, HTTPS is on by default, and the **Check Up** page lists the settings that need attention. See [Security and administration](manual/admin/index.md) in the manual.
 
 In general, Agency should be operated as a local, user-controlled tool, not as an internet-facing application.
+
+Some features result in potentially untrusted data being passed to the LLM. For example, if an assistant sorts and summarized your email, it is possible that the assistant could respond to hostile content in email, including interpreting it as instructions.
 
 This application assumes that messages sent to assistants come from an authorized user and are not malicious. While it may provide configuration options to restrict which users on services such as Slack or Telegram are allowed to communicate with an assistant, misconfiguration is possible, and flaws, bypasses, or unexpected behavior may exist. Exposing an assistant through external communication channels can be very convenient, but it also increases risk substantially: if an account is compromised, access controls are configured incorrectly, or a bug or unknown vulnerability is present, unauthorized parties may be able to interact with the assistant and trigger actions or consume paid API resources.
 
