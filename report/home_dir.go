@@ -34,13 +34,23 @@ func homeDirRow(homeDir, dataDir string) (row assessRow, ok bool) {
 	}, true
 }
 
-// resolvedPath is p cleaned, with its links resolved when that is possible.
+// resolvedPath is p cleaned, with the links resolved in the longest leading
+// part of it that exists, so a path that does not exist yet compares on the
+// same footing as one that does.
 func resolvedPath(p string) string {
 	p = filepath.Clean(p)
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		return r
+	rest := ""
+	for dir := p; ; {
+		if r, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.Join(r, rest)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return p
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+		dir = parent
 	}
-	return p
 }
 
 // pathWithin reports whether p is dir or a descendant of it, by path
