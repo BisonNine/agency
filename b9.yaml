@@ -13,10 +13,6 @@ version:
 go_min:      "1.26"
 govulncheck:
   enabled: true
-  ignore:
-    - id: GO-2026-6911
-      reason: github.com/mark3labs/mcp-go has no fixed release yet
-      until: 20261231
 
 licenses:
   enabled:  true
