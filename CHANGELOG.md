@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.7]
+
+- Completed rebrand to Agency
+
 ## [0.6.6]
 
 ### Added
