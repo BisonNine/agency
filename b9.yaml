@@ -70,6 +70,7 @@ package:
     symlinks:
       - {link: /usr/bin/openclaw, target: agency}
     scripts:     packaging/deb
+    copyright:   packaging/copyright
 
 release:
   tag:   '{version}'
