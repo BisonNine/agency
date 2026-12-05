@@ -1,5 +1,74 @@
 # Changelog
 
+## [0.6.8]
+
+### Security
+
+- **Untrusted-content fencing preserved from classifiers into assistants and
+  workers.** Classifier prompts now strip model control tokens from item field
+  names, values and retry quotes before calling the classifier model. When a
+  classifier's action substitutes `{{item.<path>}}` or `{{fetched.<name>}}`
+  text into an LLM-facing tool (`agent_message`, `agent_spawn`,
+  `forum_config_import`, `forum_config_update` or `maestro_*`), the substituted
+  text is wrapped in `<<<UNTRUSTED_CONTENT id=…>>>` markers (and short
+  task/title labels have control tokens neutralised), while bare identifiers
+  passed to tools such as `mail_move_message` remain unchanged.
+- **External Message API (`POST /api/message/{token}`) and automated inbound
+  hardening.** Webhook bodies delivered by `HandleExternalMessage` are now
+  fenced with `<<<UNTRUSTED_CONTENT id=…>>>` markers and control-token
+  neutralisation after the security prefix. Automated internal messages
+  (webhooks, cron/watch/listen deliveries, `agent_message`, watched-folder
+  notices and background completion notices) no longer run slash commands or
+  `@mention` routing overrides.
+- **Uniform untrusted-content fencing across MCPFusion, MCP errors/metadata,
+  multimodal descriptions, watched folders, `forum_results`, `skill_find` and
+  untrusted file reads.**
+  - MCPFusion (`fusion_*`) tool outputs and upstream error responses, as well
+    as external MCP (`mcp_*`) `IsError` payloads, are now wrapped in
+    `<<<UNTRUSTED_CONTENT id=…>>>` markers, and upstream MCP tool and schema
+    descriptions have control tokens neutralised.
+  - Vision side-model image descriptions (both inbound user images and tool
+    images for text-only primary models), `forum_results`, `skill_find`,
+    watched-folder new-file notices (`allowed_folders` with `notify: true`),
+    and `file_read_lines` / `file_read_bytes` reads from `tmp/`, `tasks/`,
+    `forums/` or external `allowed_folders` now fence untrusted content while
+    keeping normal workspace `files/` and `skills/` reads unchanged.
+  - Voice transcripts have model control tokens neutralised and cannot break
+    out of `[voice: …]` annotations.
+  - Every configured agent's built-in identity rules now explain the
+    `<<<UNTRUSTED_CONTENT id=…>>>` boundary markers directly, even if
+    `AGENTS.md` was customized or predates the current template.
+
+### Added
+
+- **Check Up and full-report flagging for untrusted input combined with
+  sensitive capabilities.** Both the quick-view **Check Up** page (linked to
+  `/agents`) and the PDF/text report (**Security assessment** and each agent's
+  **Settings** table) now flag — without blocking — enabled agents that receive
+  untrusted external input (message API tokens, open `*` channels, `web_fetch`,
+  `web_search`, external MCP or Fusion tools, classifiers, or watched allowed
+  folders) while holding high-impact capabilities (`shell_exec`, CLI providers
+  with **Allow CLI to bypass restrictions**, unconfined file writes,
+  `msg_send`, `msg_send_file`, `skill_install`, `cron_schedule`, or delegation
+  to an agent with `shell_exec`).
+- **Documentation for isolating untrusted content with restricted agents.**
+  Updated `templates/AGENTS.md`, `README.md` and the user manual
+  (`manual/agents/subagents.md`, `manual/agents/classifiers.md`,
+  `manual/admin/checkup.md`) to clarify what self-spawned clones inherit and
+  how to isolate untrusted data by delegating to a dedicated restricted agent
+  (`agent_id` with `subagents.allow_agents`) or a toolless task model
+  (`kind: "text"`).
+
+### Fixed
+
+- **Scheduled `watch` and continuous `listen` jobs on MCP, Fusion and web
+  tools.** `cron_schedule` probes now unwrap `<<<UNTRUSTED_CONTENT …>>>` before
+  extracting JSON `watch_fields` and computing change digests, fixing false
+  positives caused by per-call random fence IDs and broken JSON field
+  extraction on wrapped tool outputs. Delivered watch snapshots and listen
+  events are re-wrapped before reaching the agent, and five-failure notices now
+  redact credentials and fence error text.
+
 ## [0.6.7]
 
 - Completed rebrand to Agency

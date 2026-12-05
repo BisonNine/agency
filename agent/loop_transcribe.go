@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tenebris-tech/alerter"
+	"go.bison9.com/agent/toolkit/untrusted"
 
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/fileutil"
@@ -39,11 +40,20 @@ type voiceTranscript struct {
 }
 
 // annotation is what replaces the audio annotation in the user message.
+// Control tokens are neutralised, line breaks are collapsed so the transcript
+// cannot start a synthetic header or boundary line, and stray closing brackets
+// outside [removed-token] are replaced so nothing breaks out of [voice: ...].
 func (v voiceTranscript) annotation() string {
 	if v.failed {
 		return untranscribedVoiceNote
 	}
-	return "[voice: " + v.text + "]"
+	const sentinel = "\x00removed_token\x00"
+	clean := untrusted.Neutralise(v.text)
+	clean = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(clean)
+	clean = strings.ReplaceAll(clean, untrusted.Placeholder, sentinel)
+	clean = strings.ReplaceAll(clean, "]", ")")
+	clean = strings.ReplaceAll(clean, sentinel, untrusted.Placeholder)
+	return "[voice: " + clean + "]"
 }
 
 // transcribeAudioInMessage resolves audio media refs, transcribes them, and

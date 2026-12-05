@@ -85,12 +85,35 @@ func (s *Service) decide(ctx context.Context, scope Scope, def *Definition, in i
 	return s.classify(ctx, scope, def, in, d)
 }
 
+// neutralisePromptData returns a copy of data whose field names, field values
+// and missing-field names have passed through neutralise, leaving data itself
+// unchanged for activity storage.
+func neutralisePromptData(data itemData, neutralise func(string) string) itemData {
+	out := data
+	if len(data.fields) > 0 {
+		out.fields = make([]Field, len(data.fields))
+		for i, f := range data.fields {
+			f.Name = neutralise(f.Name)
+			f.Value = neutralise(f.Value)
+			out.fields[i] = f
+		}
+	}
+	if len(data.missing) > 0 {
+		out.missing = make([]string, len(data.missing))
+		for i, m := range data.missing {
+			out.missing[i] = neutralise(m)
+		}
+	}
+	return out
+}
+
 // classify asks the model about the item whose data d holds: the category,
 // reason and cited rules (matched against the labels the request sent), or
 // unclassified when neither the reply nor the retry names a category.
 func (s *Service) classify(ctx context.Context, scope Scope, def *Definition, in instructions, d decision) decision {
+	promptData := neutralisePromptData(d.data, s.host.neutralise)
 	delim := newDelimiter()
-	system, user := buildPrompt(def, in, d.data, "", delim)
+	system, user := buildPrompt(def, in, promptData, "", delim)
 	d.system = system
 	reply, model, err := s.host.Model.Complete(ctx, scope.AgentID, def.Billing, system, user)
 	if err != nil {
@@ -100,7 +123,7 @@ func (s *Service) classify(ctx context.Context, scope Scope, def *Definition, in
 	category, reason, ok := parseReply(reply, def)
 	if !ok {
 		first := reply
-		system, user = buildPrompt(def, in, d.data, reply, newDelimiter())
+		system, user = buildPrompt(def, in, promptData, s.host.neutralise(reply), newDelimiter())
 		reply, model, err = s.host.Model.Complete(ctx, scope.AgentID, def.Billing, system, user)
 		if err != nil {
 			return d.modelFailed(model, err)
@@ -168,13 +191,18 @@ func (s *Service) act(ctx context.Context, scope Scope, def *Definition, item li
 		return
 	}
 	d.Action = action.Tool
-	args, err := substitute(action.Args, item.value, d.data.fetched, d.Category)
+	rawArgs, err := substitute(action.Args, item.value, d.data.fetched, d.Category)
 	if err != nil {
 		*d = d.failed(fmt.Errorf("actions.%s.args: %w", d.Category, err))
 		return
 	}
-	if _, err := s.host.Tools.Call(ctx, scope.AgentID, action.Tool, nonNilArgs(args)); err != nil {
-		if text, encErr := encodeArgs(args); encErr == nil {
+	callArgs, err := substituteForTool(action.Tool, action.Args, item.value, d.data.fetched, d.Category, s.host.wrapActionArg)
+	if err != nil {
+		*d = d.failed(fmt.Errorf("actions.%s.args: %w", d.Category, err))
+		return
+	}
+	if _, err := s.host.Tools.Call(ctx, scope.AgentID, action.Tool, nonNilArgs(callArgs)); err != nil {
+		if text, encErr := encodeArgs(rawArgs); encErr == nil {
 			d.ActionArgs = text
 		}
 		*d = d.failed(&toolError{role: roleAction, category: d.Category, tool: action.Tool, err: err})

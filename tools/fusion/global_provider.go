@@ -8,6 +8,7 @@ package fusion
 import (
 	"sort"
 
+	"go.bison9.com/agent/toolkit/untrusted"
 	"go.bison9.com/agent/toolspec"
 
 	"go.bison9.com/agency/config"
@@ -68,16 +69,42 @@ func (globalFusionProvider) RegisterTools(deps toolspec.Deps) []toolspec.ToolDef
 }
 
 // allowedDefs keeps the Fusion tools the agent's mcp_tools entries admit
-// (config.AgentConfig.FusionToolAllowed): Fusion on with no matching entry
-// yields none. A nil agent yields none.
+// (config.AgentConfig.FusionToolAllowed) and wraps each handler's LLM-bound
+// output in untrusted-content markers: Fusion tools return external REST API
+// data (mail, issues, calendar events, documents) just like external MCP
+// servers. Fusion on with no matching entry yields none. A nil agent yields
+// none.
 func allowedDefs(defs []toolspec.ToolDefinition, a *config.AgentConfig) []toolspec.ToolDefinition {
 	var out []toolspec.ToolDefinition
 	for _, d := range defs {
 		if a.FusionToolAllowed(d.Name) {
-			out = append(out, d)
+			out = append(out, wrapFusionDef(d))
 		}
 	}
 	return out
+}
+
+// wrapFusionDef wraps d.Handler idempotently so any non-empty Result.ForLLM
+// (normal output or upstream error text) reaches the model inside
+// untrusted.Wrap markers without touching user-facing or media fields.
+func wrapFusionDef(d toolspec.ToolDefinition) toolspec.ToolDefinition {
+	if d.Handler == nil {
+		return d
+	}
+	orig := d.Handler
+	d.Handler = func(call *toolspec.ToolCall) (*toolspec.Result, error) {
+		res, err := orig(call)
+		if err != nil || res == nil || res.ForLLM == "" {
+			return res, err
+		}
+		if _, already := untrusted.Unwrap(res.ForLLM); already {
+			return res, nil
+		}
+		cp := *res
+		cp.ForLLM = untrusted.Wrap(res.ForLLM)
+		return &cp, nil
+	}
+	return d
 }
 
 // ServiceNames lists the Fusion services defined in the fusion config folder,

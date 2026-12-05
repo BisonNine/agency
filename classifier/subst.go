@@ -180,10 +180,24 @@ type emptyField struct{}
 // unknown fetched name, or no category) or naming an empty fetch field
 // (emptyField) fails with *unresolvedError.
 func substitute(args map[string]any, item any, fetched map[string]any, category string) (map[string]any, error) {
+	return substituteForTool("", args, item, fetched, category, nil)
+}
+
+// substituteForTool is substitute with wrap applied to string values (and
+// string leaves inside objects or arrays) resolved from {{item.<path>}} or
+// {{fetched.<name>}}. Static strings in args and {{category}} are left alone.
+func substituteForTool(
+	tool string,
+	args map[string]any,
+	item any,
+	fetched map[string]any,
+	category string,
+	wrap func(tool, where, value string) string,
+) (map[string]any, error) {
 	if args == nil {
 		return nil, nil
 	}
-	out, err := walkArgs(args, "args", func(_, s string) (any, error) {
+	out, err := walkArgs(args, "args", func(where, s string) (any, error) {
 		p, ok, perr := parsePlaceholder(s)
 		if !ok {
 			return s, nil
@@ -208,7 +222,13 @@ func substitute(args map[string]any, item any, fetched map[string]any, category 
 		if v == nil {
 			return nil, &unresolvedError{placeholder: p.text}
 		}
-		return plainJSON(v), nil
+		plain := plainJSON(v)
+		if wrap != nil && (p.kind == placeholderItem || p.kind == placeholderFetched) {
+			return wrapSubstituted(plain, where, func(at, val string) string {
+				return wrap(tool, at, val)
+			}), nil
+		}
+		return plain, nil
 	})
 	if err != nil {
 		return nil, err
@@ -218,6 +238,29 @@ func substitute(args map[string]any, item any, fetched map[string]any, category 
 		return nil, errors.New("arguments are not an object")
 	}
 	return m, nil
+}
+
+// wrapSubstituted applies fn to every string leaf in v, tracking its key path
+// from where.
+func wrapSubstituted(v any, where string, fn func(where, s string) string) any {
+	switch node := v.(type) {
+	case string:
+		return fn(where, node)
+	case map[string]any:
+		out := make(map[string]any, len(node))
+		for k, e := range node {
+			out[k] = wrapSubstituted(e, where+"."+k, fn)
+		}
+		return out
+	case []any:
+		out := make([]any, len(node))
+		for i, e := range node {
+			out[i] = wrapSubstituted(e, fmt.Sprintf("%s[%d]", where, i), fn)
+		}
+		return out
+	default:
+		return v
+	}
 }
 
 // plainJSON converts json.Number values (the source and fetch results are

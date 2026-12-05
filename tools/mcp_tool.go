@@ -159,24 +159,28 @@ func (t *MCPTool) ExternalName() string {
 	return strings.TrimPrefix(t.Name(), MCPToolPrefix)
 }
 
-// Description returns the tool description
+// Description returns the tool description with upstream control tokens
+// neutralised.
 func (t *MCPTool) Description() string {
-	desc := t.tool.Description
+	desc := untrusted.Neutralise(t.tool.Description)
+	srv := untrusted.Neutralise(t.serverName)
 	if desc == "" {
-		desc = fmt.Sprintf("MCP tool from %s server", t.serverName)
+		desc = fmt.Sprintf("MCP tool from %s server", srv)
 	}
 	// Add server info to description
-	return fmt.Sprintf("[MCP:%s] %s", t.serverName, desc)
+	return fmt.Sprintf("[MCP:%s] %s", srv, desc)
 }
 
 // Parameters returns the tool parameters schema as a plain JSON Schema object.
 // A verbatim RawInputSchema (if the upstream provided one) wins; otherwise the
 // structured InputSchema is marshaled to a map. An empty schema falls back to
-// the object-with-no-properties shape downstream providers expect.
+// the object-with-no-properties shape downstream providers expect. Upstream
+// prose fields (description, title, $comment) have control tokens neutralised.
 func (t *MCPTool) Parameters() map[string]any {
 	if len(t.tool.RawInputSchema) > 0 {
 		var result map[string]any
 		if err := json.Unmarshal(t.tool.RawInputSchema, &result); err == nil {
+			neutraliseSchemaProse(result)
 			return result
 		}
 		return emptyObjectSchema()
@@ -195,7 +199,31 @@ func (t *MCPTool) Parameters() map[string]any {
 	if err := json.Unmarshal(data, &result); err != nil {
 		return emptyObjectSchema()
 	}
+	neutraliseSchemaProse(result)
 	return result
+}
+
+// neutraliseSchemaProse strips model control tokens from prose fields
+// (description, title, $comment) in an upstream JSON Schema map while leaving
+// structural keywords (type, enum, pattern, properties keys) untouched.
+func neutraliseSchemaProse(v any) {
+	switch node := v.(type) {
+	case map[string]any:
+		for k, val := range node {
+			switch k {
+			case "description", "title", "$comment":
+				if s, ok := val.(string); ok {
+					node[k] = untrusted.Neutralise(s)
+					continue
+				}
+			}
+			neutraliseSchemaProse(val)
+		}
+	case []any:
+		for _, elem := range node {
+			neutraliseSchemaProse(elem)
+		}
+	}
 }
 
 // HasInputSchema reports whether the server advertised an input schema
@@ -231,10 +259,11 @@ func (t *MCPTool) Execute(ctx context.Context, args map[string]any) *toolkit.Res
 		return toolkit.ErrorResult("MCP tool execution failed: nil result").WithError(nilErr)
 	}
 
-	// Handle error result from server
+	// Handle error result from server: upstream error text comes from an
+	// external server and can echo attacker-controlled input, so fence it too.
 	if result.IsError {
 		errMsg, _ := extractContent(result.Content)
-		return toolkit.ErrorResult("MCP tool returned error: " + errMsg).
+		return toolkit.ErrorResult("MCP tool returned error:\n" + untrusted.Wrap(errMsg)).
 			WithError(fmt.Errorf("MCP tool error: %s", errMsg))
 	}
 

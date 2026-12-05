@@ -248,6 +248,18 @@ type Host struct {
 	// classifier_test, classifier_rerun) and a source's error in a refusal.
 	// Agency's is untrusted.Wrap. nil: the text is passed as it is (tests).
 	WrapUntrusted func(string) string
+	// Neutralise strips model control tokens from untrusted item field names,
+	// values and retry quotes before they are placed in a classification
+	// prompt. Agency's is untrusted.Neutralise. nil: texts are kept as they
+	// are (tests).
+	Neutralise func(string) string
+	// WrapActionArg fences or sanitises a string value substituted from an
+	// item or a fetch field ({{item.<path>}}, {{fetched.<name>}}) before it
+	// is passed to an action tool (such as agent_message or agent_spawn) at
+	// argument path where (for example "args.message"). Static strings in
+	// action.Args and {{category}} are not passed through it, nor are bare
+	// identifiers on non-LLM tools. nil: values are kept as they are (tests).
+	WrapActionArg func(tool, where, value string) string
 }
 
 func (h *Host) clock() Clock {
@@ -289,6 +301,20 @@ func (h *Host) wrapUntrusted(s string) string {
 		return s
 	}
 	return h.WrapUntrusted(s)
+}
+
+func (h *Host) neutralise(s string) string {
+	if h.Neutralise == nil {
+		return s
+	}
+	return h.Neutralise(s)
+}
+
+func (h *Host) wrapActionArg(tool, where, value string) string {
+	if h.WrapActionArg == nil {
+		return value
+	}
+	return h.WrapActionArg(tool, where, value)
 }
 
 func (h *Host) audit(ev AuditEvent) {

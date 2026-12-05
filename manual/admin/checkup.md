@@ -51,6 +51,7 @@ Behind a proxy, plain HTTP on these listeners is not marked, because the proxy d
 | **Fusion on with no service (agent)** | Fusion is on for an agent but no service is ticked, so it has no Fusion tools. | Tick its services under **Fusion services** on the **Agents** page. See [MCPFusion](../mcpfusion.md#give-an-agent-access). |
 | **Person's chat (name)** | A person's chat is on a channel that is not set up. | Set up that channel, or bind the person to a channel that is. See [Human agents](../agents/human-agents.md). |
 | **Channels accepting any sender** | A messaging channel allows anyone (`*`) to message it. | Limit its allowed senders (**Allow From**) on that channel's page. See [Channels](../channels/index.md). |
+| **Untrusted input with sensitive tools (agent)** | An agent receives untrusted external input (message API tokens, an open `*` channel, `web_fetch`, `web_search`, external MCP or Fusion tools, classifiers, or a watched allowed folder) while holding high-impact capabilities (`shell_exec`, a CLI model with **Allow CLI to bypass restrictions**, unconfined file writes, `msg_send`, `msg_send_file`, `skill_install`, `cron_schedule`, or delegation to an agent with `shell_exec`). | Click the row to open **Agents** and verify the combination is intended, or split untrusted ingestion onto a dedicated restricted agent (see [Sub-agents](../agents/subagents.md#isolating-untrusted-content)). |
 | **Message content in logs** | Message text or full prompts are written to the logs. | Turn off the logging options named in the row unless you need them. See [Logs](./logs.md#logging-options). |
 | **Audit log** | The audit log file is missing. | Restart Agency; it creates the file at start. See [Audit log](./audit.md). |
 
@@ -82,7 +83,7 @@ The PDF has these sections, in order:
 | Providers and models | API and CLI providers, enabled models, and which model does what. |
 | Credentials and tokens | Each credential as set or not set. |
 | Channels | Enabled channels, who may message them, and which agents answer. |
-| Agents | Per agent: its settings (models, memory, sub-agents, suites, **Forum**, **Character card** with a missing or ignored card marked, **Character card tools**, **Allow classifiers**, **Classifier model** with an unusable model marked, **Shell jobs (shell_ctrl)** with the job limits), tools (with `forum_launch` listed when **Allow forum** is on and `shell_ctrl` "with shell_exec"), folder access, MCP access, and its [classifiers](../agents/classifiers.md#check-up) with invalid ones marked. |
+| Agents | Per agent: its settings (models, memory, sub-agents, suites, **Forum**, **Character card** with a missing or ignored card marked, **Character card tools**, **Allow classifiers**, **Classifier model** with an unusable model marked, **Shell jobs (shell_ctrl)** with the job limits, and **Untrusted input exposure** highlighted when untrusted inputs meet sensitive tools), tools (with `forum_launch` listed when **Allow forum** is on and `shell_ctrl` "with shell_exec"), folder access, MCP access, and its [classifiers](../agents/classifiers.md#check-up) with invalid ones marked. |
 | External services | MCP servers and skills. |
 | Devices | Paired devices and pending pairings. |
 | Data | Where the config, logs, conversations, memory, character cards, classifiers, shell job logs and other data are stored. |

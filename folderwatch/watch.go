@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/tenebris-tech/alerter"
+	"go.bison9.com/agent/toolkit/untrusted"
 
 	"go.bison9.com/agency/agentreg"
 	"go.bison9.com/agency/bus"
@@ -351,7 +352,9 @@ func (w *Watcher) writeSeen(agentID, agentName, folder, marker string, paths []s
 }
 
 // notify delivers a single new-file notice to the agent's default channel, the
-// same routing a cron job or a live user message gets.
+// same routing a cron job or a live user message gets. The discovered path is
+// fenced with untrusted.Wrap so adversarial filenames in shared or external
+// folders cannot inject instructions.
 func (w *Watcher) notify(cfg *config.Config, agent *config.AgentConfig, folder, file string) {
 	channel, chatID, peerKind, ok := cfg.CronTarget(agent.ID)
 	if !ok {
@@ -364,7 +367,7 @@ func (w *Watcher) notify(cfg *config.Config, agent *config.AgentConfig, folder, 
 		SenderID: "folder-notify",
 		Internal: true,
 		ChatID:   chatID,
-		Content:  "New file in " + agent.DisplayName() + "'s allowed folder " + folder + ": " + file,
+		Content:  "New file in " + agent.DisplayName() + "'s allowed folder " + folder + ":\n" + untrusted.Wrap(file),
 		Peer:     bus.Peer{Kind: peerKind, ID: chatID},
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

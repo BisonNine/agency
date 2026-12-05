@@ -9,6 +9,8 @@ import (
 	"context"
 	"time"
 
+	"go.bison9.com/agent/toolkit/untrusted"
+
 	"go.bison9.com/agency/agent"
 	"go.bison9.com/agency/app"
 	"go.bison9.com/agency/forum"
@@ -27,16 +29,17 @@ const forumCloseTimeout = 10 * time.Second
 // loop's current configuration at every validation and launch.
 func newForumService(host *agent.ForumHost) *forum.Service {
 	svc := forum.New(forum.Host{
-		ProductName: app.ShortName(),
-		Messenger:   host,
-		Agents:      host,
-		Notifier:    host,
-		Logger:      logger.NewLogger("forum"),
-		Cards:       host,
-		OnStuck:     host.OnStuck,
-		Cooldown:    host.Cooldown,
-		Modes:       host.Modes,
-		StoredPath:  host.StoredPath,
+		ProductName:   app.ShortName(),
+		Messenger:     host,
+		Agents:        host,
+		Notifier:      host,
+		Logger:        logger.NewLogger("forum"),
+		Cards:         host,
+		OnStuck:       host.OnStuck,
+		Cooldown:      host.Cooldown,
+		Modes:         host.Modes,
+		StoredPath:    host.StoredPath,
+		WrapUntrusted: untrusted.Wrap,
 	}, forum.WithCeilings(host.Ceilings))
 	toolsforum.SetService(svc)
 	return svc
