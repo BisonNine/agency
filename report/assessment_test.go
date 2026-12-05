@@ -896,4 +896,49 @@ func TestAssessment_UntrustedInputWithSensitiveTools(t *testing.T) {
 	if r[0] != "*" || !strings.Contains(r[2], "delegation to shell agent") {
 		t.Errorf("shell-delegating Alice row = %v", r)
 	}
+
+	// Verify remaining input sources (rotating message tokens, web_search,
+	// classifiers) and capabilities (unconfined file writes, msg_send,
+	// msg_send_file, skill_install, cron_schedule), plus disabled/person handling.
+	cfg.Agents.Defaults.RestrictToWorkspace = false
+	cfg.Agents.List[0].Message = &config.MessageConfig{WindowMinutes: 15}
+	cfg.Agents.List[0].Classifiers = &config.AgentClassifiersConfig{Enabled: true}
+	cfg.Agents.List[0].Subagents = nil
+	cfg.Agents.List[0].Tools = []string{"web_search", "file_write", "msg_send", "msg_send_file", "skill_install", "cron_schedule"}
+	r = assessmentRow(t, collectAssessment(t.Context(), cfg, env), "Untrusted input with sensitive tools (Alice)")
+	for _, want := range []string{
+		"rotating message tokens", "web_search", "classifiers",
+		"unconfined file writes", "msg_send", "msg_send_file", "skill_install", "cron_schedule",
+	} {
+		contains(t, r[2], want, "Alice expanded untrusted exposure")
+	}
+
+	// Disabled agent gets no Check Up row and is not highlighted in the report.
+	off := false
+	cfg.Agents.List[0].Enabled = &off
+	for _, row := range collectAssessment(t.Context(), cfg, env).Tables[0].Rows {
+		if row[1] == "Untrusted input with sensitive tools (Alice)" {
+			t.Errorf("disabled Alice should not appear on Check Up: %v", row)
+		}
+	}
+	aliceDisabledSettings := findTable(t, agentSub(t, collectAgents(t.Context(), cfg, env), "alice"), "Settings")
+	dIdx, _ := findRow(t, aliceDisabledSettings, "Untrusted input exposure")
+	if isHighlighted(aliceDisabledSettings, dIdx) {
+		t.Error("disabled Alice exposure row should not be highlighted")
+	}
+
+	// Human agent reports n/a (person) and never gets an untrusted-exposure Check Up row.
+	cfg.Providers = append(cfg.Providers, modelspec.Provider{Name: "People", Protocol: config.HumanProtocol})
+	cfg.Models = append(cfg.Models, modelspec.Model{ModelName: "Bob person", Model: "bob", Provider: "People", Enabled: true})
+	cfg.Agents.List[1].Models = []string{"Bob person"}
+	for _, row := range collectAssessment(t.Context(), cfg, env).Tables[0].Rows {
+		if row[1] == "Untrusted input with sensitive tools (Bob)" {
+			t.Errorf("human agent Bob should not appear on Check Up: %v", row)
+		}
+	}
+	bobPersonSettings := findTable(t, agentSub(t, collectAgents(t.Context(), cfg, env), "bob"), "Settings")
+	bIdx, bExp := findRow(t, bobPersonSettings, "Untrusted input exposure")
+	if isHighlighted(bobPersonSettings, bIdx) || bExp[1] != "n/a (person)" {
+		t.Errorf("human agent Bob settings row = %v (highlighted=%v)", bExp, isHighlighted(bobPersonSettings, bIdx))
+	}
 }

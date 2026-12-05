@@ -119,7 +119,7 @@ The primary author is Eric Jacksch, who has more than 30 years of cybersecurity 
 
 "There's an old saying about necessity and invention. I don't know if it's true. I wanted an LLM to perform a series of tasks reliabilty and accurately, and it wouldn't. So I wrote Maestro. I didn't want to main a handfull of MCP servers, so I wrote MCPFusion.
 
-I never no any intention of writing a claw-like app. I tried one out, found a lot of problems, and fixed them. My priority was realiability and core stability so that I could use the application. The upstream maintainers were busy, and seemed to have different priorites. After watching my PRs sit in limbo, I did what geeks do. I forked it.
+I never had any intention of writing a personal assistant app. I tried one out, found a lot of problems, and fixed them. My priority was realiability and core stability so that I could use the application. The upstream maintainers were busy, and seemed to have different priorites. After watching my PRs sit in limbo, I did what geeks do. I forked it.
 
 I found it frustrating that I would instruct AI assistants on a task, get them performing it perfectly, and then a few days later their performance would become abysmal. So I studied the problem and fixed it.
 
