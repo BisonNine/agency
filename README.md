@@ -1,9 +1,11 @@
-# Agency
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) ![Cloudsmith](https://img.shields.io/badge/OSS%20hosting%20by-cloudsmith-blue?logo=cloudsmith&style=flat-square&link=https%3A%2F%2Fcloudsmith.com)
+
+# `Agency`
 **Agency is a self-hosted application for long-running AI assistants: several agents, each with its own models, tools, memory and channels, managed from one web interface.**
 
 Written in Go, the code compiles into a single binary that you can download from Github releases, or you can compile it yourself. 
 
-We have also recently added an .deb files and a repo for Debian/Ubuntu users who prefer to use `apt`. Please open a GitHub issue if you experience any installation challenges.
+We have also recently added .deb files and a repo for Debian/Ubuntu users who prefer to use `apt`. Please open a GitHub issue if you experience any installation challenges.
 
 ## In a hurry?
 **[Installation instructions](#installation)**
@@ -290,6 +292,9 @@ Agency does not attempt to determine whether your deployment is appropriately se
 Users should also carefully consider the financial implications of connecting applications to LLM APIs and other metered services. A bug, a bad configuration, or accidental exposure through channels like Telegram or Slack can potentially result in large numbers of unintended requests and, in turn, unexpectedly large bills. This risk becomes especially serious when assistants are connected to paid APIs, tools, or automated workflows.
 
 To reduce the risk of financial surprises, we strongly recommend using prepaid APIs and/or subscription-based CLIs where possible. You should also ensure that appropriate cost monitoring, usage limits, budget alerts, rate limits, and other containment controls are in place. Choosing to run Agency, expose it through external services, and connect it to paid models or sensitive tools is your decision, and you bear full responsibility for the outcome.
+
+## Deb package repository
+Package repository hosting is graciously provided by [Cloudsmith](https://cloudsmith.com).
 
 ## Copyright and license
 
