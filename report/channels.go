@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"go.bison9.com/agency/config"
+	"go.bison9.com/agency/identity"
 )
 
 // channelInfo is one enabled inbound channel as the report describes it.
@@ -20,6 +21,9 @@ type channelInfo struct {
 	Senders  string // who may talk to it
 	Trigger  string // when it answers in groups
 	AnyOpen  bool   // accepts any sender
+	// Named are the allow_from entries written as a username ("@name") or
+	// carrying one ("id|name"): a name admits nobody.
+	Named []string
 }
 
 func groupTrigger(g config.GroupTriggerConfig) string {
@@ -54,9 +58,17 @@ func senders(allow []string, emptyIsAny bool) (string, bool) {
 // enabledChannels lists every channel the runtime would start.
 func enabledChannels(cfg *config.Config) []channelInfo {
 	var out []channelInfo
-	add := func(name, identity string, allow []string, emptyIsAny bool, trigger string) {
+	add := func(name, id string, allow []string, emptyIsAny bool, trigger string) {
 		s, open := senders(allow, emptyIsAny)
-		out = append(out, channelInfo{Name: name, Identity: identity, Senders: s, Trigger: trigger, AnyOpen: open})
+		var named []string
+		for _, entry := range allow {
+			// A Matrix user id is written "@user:server": only the channel
+			// named "matrix" has those.
+			if identity.NameBased(name, entry) {
+				named = append(named, strings.TrimSpace(entry))
+			}
+		}
+		out = append(out, channelInfo{Name: name, Identity: id, Senders: s, Trigger: trigger, AnyOpen: open, Named: named})
 	}
 	ch := cfg.Channels
 	for _, b := range ch.Telegram {

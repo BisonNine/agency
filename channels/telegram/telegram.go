@@ -25,6 +25,7 @@ import (
 	th "github.com/mymmrac/telego/telegohandler"
 	tu "github.com/mymmrac/telego/telegoutil"
 	"github.com/tenebris-tech/alerter"
+	"go.bison9.com/agent/toolkit/untrusted"
 
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/channels"
@@ -244,6 +245,7 @@ func NewTelegramChannelFromConfig(botCfg config.TelegramBotConfig, b *bus.Messag
 		channels.WithMaxMessageLength(4000),
 		channels.WithGroupTrigger(botCfg.GroupTrigger),
 		channels.WithReasoningChannelID(botCfg.ReasoningChannelID),
+		metadataKeys,
 	)
 	ch := &TelegramChannel{
 		BaseChannel:    base,
@@ -875,6 +877,23 @@ func (c *TelegramChannel) SendMedia(ctx context.Context, msg bus.OutboundMediaMe
 	return nil
 }
 
+// metadataKeys are the metadata keys a Telegram message carries to the agents.
+var metadataKeys = channels.WithMetadataKeys(
+	"user_id", "username", "first_name", "is_group", "parent_peer_kind", "parent_peer_id")
+
+// forwardedFromOther reports whether message is a forward of something its
+// sender (senderID) did not write: a forward of anyone else's message, of a
+// chat's or channel's post, or of a sender who hides their account.
+func forwardedFromOther(message *telego.Message, senderID int64) bool {
+	if message.ForwardOrigin == nil {
+		return false
+	}
+	if o, ok := message.ForwardOrigin.(*telego.MessageOriginUser); ok {
+		return o.SenderUser.ID != senderID
+	}
+	return true
+}
+
 func (c *TelegramChannel) handleMessage(ctx context.Context, message *telego.Message) error {
 	if message == nil {
 		return errors.New("message is nil")
@@ -892,13 +911,11 @@ func (c *TelegramChannel) handleMessage(ctx context.Context, message *telego.Mes
 		CanonicalID: identity.BuildCanonicalID("telegram", platformID),
 		Username:    user.Username,
 		DisplayName: user.FirstName,
+		Bot:         user.IsBot,
 	}
 
 	// check allowlist to avoid downloading attachments for rejected users
-	if !c.IsAllowedSender(sender) {
-		logger.DebugCF("telegram", "Message rejected by allowlist", map[string]any{
-			"user_id": platformID,
-		})
+	if !c.Admit(sender, strconv.FormatInt(message.Chat.ID, 10), message.Chat.Type == "private") {
 		return nil
 	}
 
@@ -935,6 +952,12 @@ func (c *TelegramChannel) handleMessage(ctx context.Context, message *telego.Mes
 			content += "\n"
 		}
 		content += message.Caption
+	}
+
+	// A forwarded message's text was written by someone else, who need not
+	// be allowed here: the agent gets it as data, not as the sender's words.
+	if content != "" && forwardedFromOther(message, user.ID) {
+		content = "[forwarded message]\n" + untrusted.Wrap(content)
 	}
 
 	if len(message.Photo) > 0 {

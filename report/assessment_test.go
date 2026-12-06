@@ -942,3 +942,29 @@ func TestAssessment_UntrustedInputWithSensitiveTools(t *testing.T) {
 		t.Errorf("human agent Bob settings row = %v (highlighted=%v)", bExp, isHighlighted(bobPersonSettings, bIdx))
 	}
 }
+
+// An allow_from entry written as a username is flagged, by channel; ids,
+// "platform:id" entries and Matrix user ids are not.
+func TestAssessment_AllowedSendersListedByName(t *testing.T) {
+	cfg, env := fixtureConfig(t)
+	const item = "Allowed senders listed by name"
+	for i := range cfg.Channels.Telegram {
+		cfg.Channels.Telegram[i].AllowFrom = config.FlexibleStringSlice{"123456", "telegram:7"}
+	}
+	cfg.Channels.Discord.Enabled = false
+	cfg.Channels.Matrix.Enabled = true
+	cfg.Channels.Matrix.AllowFrom = config.FlexibleStringSlice{"@bob:example.org"}
+	s := collectAssessment(t.Context(), cfg, env)
+	if r := assessmentRow(t, s, item); r[0] != "" || !strings.HasPrefix(r[2], "None") {
+		t.Errorf("row with ids only = %v", r)
+	}
+
+	cfg.Channels.Discord.Enabled = true
+	cfg.Channels.Discord.AllowFrom = config.FlexibleStringSlice{"@alice", "42|bob", "99"}
+	s = collectAssessment(t.Context(), cfg, env)
+	r := assessmentRow(t, s, item)
+	if r[0] != "*" || !strings.Contains(r[2], "discord: @alice, 42|bob.") || strings.Contains(r[2], "99") ||
+		strings.Contains(r[2], "example.org") {
+		t.Errorf("row with names = %v", r)
+	}
+}

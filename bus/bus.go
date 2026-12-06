@@ -35,6 +35,11 @@ func NewMessageBus() *MessageBus {
 	}
 }
 
+// PublishInbound publishes a message as it is, with whatever channel, flags
+// and metadata it carries. It is for Agency's own publishers (scheduled
+// jobs, tool results, notices, replays), which mark their messages Internal.
+// A message from outside goes through PublishExternal; the callers of this
+// one are listed in TestInboundPublishers.
 func (mb *MessageBus) PublishInbound(ctx context.Context, msg InboundMessage) error {
 	if mb.closed.Load() {
 		return ErrBusClosed

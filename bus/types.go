@@ -20,6 +20,10 @@ type SenderInfo struct {
 	CanonicalID string `json:"canonical_id,omitempty"` // "platform:id" format
 	Username    string `json:"username,omitempty"`     // username (e.g. @alice)
 	DisplayName string `json:"display_name,omitempty"` // display name
+	// Bot marks a sender that is a program on its platform (a bot account, a
+	// webhook) rather than a person. A bot is allowed only by an allow-list
+	// entry naming its id: "*" does not admit it.
+	Bot bool `json:"bot,omitempty"`
 }
 
 type InboundMessage struct {

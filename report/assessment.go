@@ -385,6 +385,18 @@ func collectAssessment(ctx context.Context, cfg *config.Config, env Environment)
 	add(len(open) > 0, "Channels accepting any sender",
 		ifStr(len(open) == 0, "None: every messaging channel restricts senders.", strings.Join(open, ", ")+" (allow_from contains *)."))
 
+	// An allow_from entry that names a username admits nobody: senders are
+	// matched by the id their platform gave them, which they cannot change.
+	var named []string
+	for _, c := range enabledChannels(cfg) {
+		if len(c.Named) > 0 {
+			named = append(named, c.Name+": "+strings.Join(c.Named, ", "))
+		}
+	}
+	add(len(named) > 0, "Allowed senders listed by name",
+		ifStr(len(named) == 0, "None: every allow_from entry is a sender id.",
+			strings.Join(named, "; ")+". A username admits nobody (\"id|name\" still admits the id); list the sender's id."))
+
 	// Flag (never block) any agent that combines untrusted external input with
 	// high-impact tools or CLI bypass so the operator sees it on both Check Up
 	// and the PDF report.

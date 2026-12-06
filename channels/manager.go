@@ -26,6 +26,7 @@ import (
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/constants"
 	"go.bison9.com/agency/health"
+	"go.bison9.com/agency/identity"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/media"
 )
@@ -486,6 +487,7 @@ func (m *Manager) buildChannel(s channelSpec) Channel {
 	logger.DebugCF("channels", "Attempting to initialize channel", map[string]any{"channel": s.display})
 	if s.checkAllowFrom {
 		warnEmptyAllowFrom(s.display, s.allowFrom)
+		warnNamedAllowFrom(s.display, s.platform, s.allowFrom)
 	}
 	ch, err := s.build()
 	if err != nil {
@@ -613,6 +615,18 @@ func (m *Manager) discoveryFailed(name string, failing bool) bool {
 		delete(m.discoveryFailing, name)
 	}
 	return failing && !was
+}
+
+// warnNamedAllowFrom logs a warning for each allow_from entry written as a
+// username ("@name") or carrying one ("id|name"): a sender is admitted by id
+// only, so the name admits nobody.
+func warnNamedAllowFrom(displayName, platform string, allowFrom []string) {
+	for _, entry := range allowFrom {
+		if identity.NameBased(platform, entry) {
+			logger.WarnCF("channels", "allow_from entry names a username, which admits nobody: senders are matched by id. List the sender's id (a refused sender's id is in the log).",
+				map[string]any{"channel": displayName, "entry": strings.TrimSpace(entry)})
+		}
+	}
 }
 
 // warnEmptyAllowFrom logs a warning when a channel is enabled with an empty allow_from list.

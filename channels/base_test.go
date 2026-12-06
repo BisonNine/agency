@@ -38,10 +38,22 @@ func TestBaseChannelIsAllowed(t *testing.T) {
 			want:      true,
 		},
 		{
-			name:      "compound sender matches username allowlist",
+			name:      "a username entry admits nobody",
 			allowList: []string{"@alice"},
 			senderID:  "123456|alice",
-			want:      true,
+			want:      false,
+		},
+		{
+			name:      "a sender's name is not an id",
+			allowList: []string{"alice"},
+			senderID:  "123456|alice",
+			want:      false,
+		},
+		{
+			name:      "the label of a compound entry admits nobody",
+			allowList: []string{"999|alice"},
+			senderID:  "alice",
+			want:      false,
 		},
 		{
 			name:      "numeric sender matches legacy compound allowlist",
@@ -238,7 +250,7 @@ func TestIsAllowedSender(t *testing.T) {
 			want: false,
 		},
 		{
-			name:      "@username matches",
+			name:      "@username admits nobody",
 			allowList: []string{"@alice"},
 			sender: bus.SenderInfo{
 				Platform:    "telegram",
@@ -246,7 +258,19 @@ func TestIsAllowedSender(t *testing.T) {
 				CanonicalID: "telegram:123456",
 				Username:    "alice",
 			},
-			want: true,
+			want: false,
+		},
+		{
+			name:      "a bot is not admitted by the wildcard",
+			allowList: []string{"*"},
+			sender:    bus.SenderInfo{Platform: "discord", PlatformID: "77", CanonicalID: "discord:77", Bot: true},
+			want:      false,
+		},
+		{
+			name:      "a bot is admitted by its id",
+			allowList: []string{"*", "discord:77"},
+			sender:    bus.SenderInfo{Platform: "discord", PlatformID: "77", CanonicalID: "discord:77", Bot: true},
+			want:      true,
 		},
 		{
 			name:      "compound id|username matches by ID",

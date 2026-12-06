@@ -19,8 +19,9 @@ Connect a Discord bot so people can talk to your agents in direct messages and o
 3. Paste the token into **Bot Token**.
 4. In **Allow From**, enter the Discord user IDs of the people who may write,
    separated by commas. (In Discord, turn on Developer Mode, then right-click a
-   user and copy the user ID.) An empty list lets nobody in; `*` lets anyone
-   in.
+   user and copy the user ID.) An empty list lets nobody in; `*` lets any
+   person in. A username lets nobody in: list the ID. Another bot or a
+   webhook is let in only by its ID, never by `*`.
 5. Optional: turn on **Mention Only** so the bot answers on servers only when
    it is mentioned.
 6. Optional: set **HTTP Proxy** if Agency reaches Discord through a proxy.

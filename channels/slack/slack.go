@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -54,6 +55,13 @@ type slackMessageRef struct {
 	Timestamp string
 }
 
+// metadataKeys are the metadata keys a Slack message carries to the agents.
+var metadataKeys = channels.WithMetadataKeys("message_ts", "channel_id", "thread_ts", "team_id", "is_mention")
+
+// fileHostAllowed decides whether a file's download URL may be fetched with
+// the bot token (isSlackHost; replaced in tests).
+var fileHostAllowed = isSlackHost
+
 func NewSlackChannel(cfg config.SlackConfig, messageBus *bus.MessageBus) (*SlackChannel, error) {
 	if cfg.BotToken == "" || cfg.AppToken == "" {
 		return nil, errors.New("slack bot_token and app_token are required")
@@ -70,6 +78,7 @@ func NewSlackChannel(cfg config.SlackConfig, messageBus *bus.MessageBus) (*Slack
 		channels.WithMaxMessageLength(40000),
 		channels.WithGroupTrigger(cfg.GroupTrigger),
 		channels.WithReasoningChannelID(cfg.ReasoningChannelID),
+		metadataKeys,
 	)
 
 	return &SlackChannel{
@@ -633,10 +642,9 @@ func (c *SlackChannel) handleMessageEvent(ev *slackevents.MessageEvent) {
 		PlatformID:  ev.User,
 		CanonicalID: identity.BuildCanonicalID("slack", ev.User),
 	}
-	if !c.IsAllowedSender(sender) {
-		logger.DebugCF("slack", "Message rejected by allowlist", map[string]any{
-			"user_id": ev.User,
-		})
+	// A message in a shared channel from someone else is room traffic, not
+	// one addressed to the agent (a mention arrives as its own event).
+	if !c.Admit(sender, ev.Channel, strings.HasPrefix(ev.Channel, "D")) {
 		return
 	}
 	sender = c.withSenderName(c.ctx, sender)
@@ -694,7 +702,7 @@ func (c *SlackChannel) handleMessageEvent(ev *slackevents.MessageEvent) {
 				continue
 			}
 			mediaPaths = append(mediaPaths, storeMedia(localPath, file.Name))
-			fmt.Fprintf(&contentSb414, "\n[file: %s]", file.Name)
+			fmt.Fprintf(&contentSb414, "\n[file: %s]", channels.CleanLabel(file.Name))
 		}
 		content += contentSb414.String()
 	}
@@ -735,10 +743,7 @@ func (c *SlackChannel) handleAppMention(ev *slackevents.AppMentionEvent) {
 		PlatformID:  senderID,
 		CanonicalID: identity.BuildCanonicalID("slack", senderID),
 	}
-	if !c.IsAllowedSender(mentionSender) {
-		logger.DebugCF("slack", "Mention rejected by allowlist", map[string]any{
-			"user_id": ev.User,
-		})
+	if !c.Admit(mentionSender, ev.Channel, true) {
 		return
 	}
 	mentionSender = c.withSenderName(c.ctx, mentionSender)
@@ -849,10 +854,7 @@ func (c *SlackChannel) handleSlashCommand(event socketmode.Event) {
 		PlatformID:  cmd.UserID,
 		CanonicalID: identity.BuildCanonicalID("slack", cmd.UserID),
 	}
-	if !c.IsAllowedSender(cmdSender) {
-		logger.DebugCF("slack", "Slash command rejected by allowlist", map[string]any{
-			"user_id": cmd.UserID,
-		})
+	if !c.Admit(cmdSender, cmd.ChannelID, true) {
 		return
 	}
 	cmdSender = c.withSenderName(c.ctx, cmdSender)
@@ -933,6 +935,12 @@ func (c *SlackChannel) downloadSlackFile(file slack.File) string {
 		logger.ErrorCF("slack", "No download URL for file", map[string]any{"file_id": file.ID})
 		return ""
 	}
+	// The download carries the bot token, so it goes to Slack only: a file
+	// hosted elsewhere (an external file a user attached by link) is skipped.
+	if !fileHostAllowed(downloadURL) {
+		logger.WarnCF("slack", "File skipped: its download URL is not on slack.com", map[string]any{"file_id": file.ID})
+		return ""
+	}
 
 	return utils.DownloadFile(downloadURL, file.Name, utils.DownloadOptions{
 		LoggerPrefix: "slack",
@@ -940,6 +948,17 @@ func (c *SlackChannel) downloadSlackFile(file slack.File) string {
 			"Authorization": "Bearer " + c.config.BotToken,
 		},
 	})
+}
+
+// isSlackHost reports whether rawURL is an https URL on slack.com or one of
+// its subdomains (files.slack.com, <workspace>.slack.com).
+func isSlackHost(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Scheme != "https" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "slack.com" || strings.HasSuffix(host, ".slack.com")
 }
 
 func (c *SlackChannel) stripBotMention(text string) string {

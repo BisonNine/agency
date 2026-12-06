@@ -102,12 +102,21 @@ func TestMatchAllowed(t *testing.T) {
 			allowed: "654321",
 			want:    false,
 		},
-		// Username matching
+		// A username never matches: the sender chooses it.
 		{
-			name:    "@username matches Username",
+			name:    "@username does not match Username",
 			sender:  telegramSender,
 			allowed: "@alice",
-			want:    true,
+			want:    false,
+		},
+		{
+			name: "@name does not match an id of that name",
+			sender: bus.SenderInfo{
+				Platform:   "telegram",
+				PlatformID: "alice",
+			},
+			allowed: "@alice",
+			want:    false,
 		},
 		{
 			name: "plain entry does not match username",
@@ -133,10 +142,10 @@ func TestMatchAllowed(t *testing.T) {
 			want:    true,
 		},
 		{
-			name:    "compound matches by username",
+			name:    "compound does not match by username",
 			sender:  telegramSender,
 			allowed: "999|alice",
-			want:    true,
+			want:    false,
 		},
 		{
 			name: "compound matches by ID when username differs",
@@ -291,7 +300,9 @@ func TestMatchAllowedAcrossChannels(t *testing.T) {
 		{"matrix id under another platform", matrix, "telegram:@bob:example.org", false},
 
 		{"telegram numeric id", telegram, "123456", true},
-		{"telegram @username", telegram, "@alice", true},
+		{"telegram @username", telegram, "@alice", false},
+		{"telegram label alone", telegram, "999|alice", false},
+		{"telegram canonical with label", telegram, "telegram:123456|alice", true},
 		{"telegram canonical", telegram, "telegram:123456", true},
 		{"telegram compound", telegram, "123456|alice", true},
 		{"telegram other @username", telegram, "@bob", false},
@@ -303,7 +314,7 @@ func TestMatchAllowedAcrossChannels(t *testing.T) {
 
 		{"discord user id", discord, "98765432", true},
 		{"discord canonical", discord, "discord:98765432", true},
-		{"discord @username", discord, "@bob", true},
+		{"discord @username", discord, "@bob", false},
 		{"discord other platform", discord, "telegram:98765432", false},
 
 		{"secmsg phone number", secmsg, "+15551234567", true},
@@ -342,6 +353,29 @@ func TestIsNumeric(t *testing.T) {
 		got := isNumeric(tt.input)
 		if got != tt.want {
 			t.Errorf("isNumeric(%q) = %v, want %v", tt.input, got, tt.want)
+		}
+	}
+}
+
+func TestNameBased(t *testing.T) {
+	tests := []struct {
+		platform, allowed string
+		want              bool
+	}{
+		{"telegram", "@alice", true},
+		{"telegram", "123456|alice", true},
+		{"telegram", "123456", false},
+		{"telegram", "telegram:123456", false},
+		{"telegram", "*", false},
+		{"discord", " @bob ", true},
+		{"matrix", "@bob:example.org", false},
+		{"matrix", "@bob:example.org|bob", true},
+		{"slack", "U123ABC", false},
+		{"telegram", "123456|", false},
+	}
+	for _, tt := range tests {
+		if got := NameBased(tt.platform, tt.allowed); got != tt.want {
+			t.Errorf("NameBased(%q, %q) = %v, want %v", tt.platform, tt.allowed, got, tt.want)
 		}
 	}
 }

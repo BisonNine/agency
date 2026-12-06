@@ -368,7 +368,7 @@ func TestSend_WithForumThreadID(t *testing.T) {
 func TestHandleMessage_ForumTopic_SetsMetadata(t *testing.T) {
 	messageBus := bus.NewMessageBus()
 	ch := &TelegramChannel{
-		BaseChannel: channels.NewBaseChannel("telegram", nil, messageBus, []string{"*"}),
+		BaseChannel: channels.NewBaseChannel("telegram", nil, messageBus, []string{"*"}, metadataKeys),
 		chatIDs:     make(map[string]int64),
 		ctx:         context.Background(),
 	}

@@ -198,7 +198,7 @@ func newFakeChannel(t *testing.T, cfg config.DiscordConfig) (*DiscordChannel, *b
 		allow = []string{"*"}
 	}
 	c := &DiscordChannel{
-		BaseChannel: channels.NewBaseChannel("discord", cfg, mb, allow,
+		BaseChannel: channels.NewBaseChannel("discord", cfg, mb, allow, metadataKeys,
 			channels.WithGroupTrigger(cfg.GroupTrigger)),
 		session:    session,
 		config:     cfg,

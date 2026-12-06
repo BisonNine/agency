@@ -118,6 +118,7 @@ func NewFromConfig(daemon config.SecMsgConfig, account config.SecMsgAccountConfi
 		account.AllowFrom,
 		channels.WithMaxMessageLength(maxMessageLen),
 		channels.WithGroupTrigger(account.GroupTrigger),
+		metadataKeys,
 	)
 	c := &SecMsgChannel{BaseChannel: base, addr: daemon.Address, wantAccount: account.Account}
 	base.SetOwner(c)
@@ -285,6 +286,9 @@ func (c *SecMsgChannel) handleEnvelope(env *schema.Envelope) {
 // handleMessage maps an inbound secmsg message onto the bus. Sync copies of our
 // own sends (From.Self) and non-text events (edits, reactions, receipts) are
 // ignored so the agent only ever sees genuine remote text.
+// metadataKeys are the metadata keys a secmsg message carries to the agents.
+var metadataKeys = channels.WithMetadataKeys("service", "account", "is_group")
+
 func (c *SecMsgChannel) handleMessage(m schema.MessageParams) {
 	if m.From.Self {
 		return
@@ -303,27 +307,21 @@ func (c *SecMsgChannel) handleMessage(m schema.MessageParams) {
 		CanonicalID: identity.BuildCanonicalID(platform, m.From.ID),
 		DisplayName: m.From.Name,
 	}
-	// Reject before materializing attachments so disallowed senders cost nothing.
-	// Logged at WARN with the copy-paste-ready canonical ID so an operator can
-	// discover a sender's identifier (services differ: UUID, phone, …) simply by
-	// messaging the account once and reading this line, then adding it to
-	// allow_from.
-	if !c.IsAllowedSender(sender) {
-		logger.WarnCF("secmsg", "Message from unauthorized sender — add to allow_from to permit", map[string]any{
-			"channel":      c.Name(),
-			"allow_from":   sender.CanonicalID,
-			"platform_id":  sender.PlatformID,
-			"display_name": sender.DisplayName,
-		})
-		return
-	}
-
 	// 1:1 messages address our own account (To.Self); a group message addresses
 	// the group itself, whose hex ID is the reply target.
 	isGroup := !m.To.Self && m.To.ID != ""
 	peerKind, peerID, chatID := "direct", m.From.ID, m.From.ID
 	if isGroup {
 		peerKind, peerID, chatID = "group", m.To.ID, groupChatPrefix+m.To.ID
+	}
+
+	// Refuse before materializing attachments so disallowed senders cost
+	// nothing. The refusal of a direct message is logged with the sender's
+	// canonical id, so an operator can discover a sender's identifier
+	// (services differ: UUID, phone, …) simply by messaging the account once
+	// and reading that line, then adding it to allow_from.
+	if !c.Admit(sender, chatID, !isGroup) {
+		return
 	}
 
 	messageID := strconv.FormatUint(m.Timestamp, 10)
@@ -351,7 +349,7 @@ func (c *SecMsgChannel) handleMessage(m schema.MessageParams) {
 		if a.Caption != "" {
 			content = appendLine(content, a.Caption)
 		}
-		content = appendLine(content, "[attachment: "+attachmentLabel(a)+"]")
+		content = appendLine(content, "[attachment: "+channels.CleanLabel(attachmentLabel(a))+"]")
 	}
 
 	// secmsg carries no mention metadata, so group gating is prefix/permissive

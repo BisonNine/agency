@@ -4,8 +4,8 @@
  ******************************************************************************/
 
 // Package identity provides unified user identity utilities for Agency.
-// It introduces a canonical "platform:id" format and matching logic
-// that is backward-compatible with all legacy allow-list formats.
+// It introduces a canonical "platform:id" format and the allow-list
+// matching logic, which matches platform ids only.
 package identity
 
 import (
@@ -36,17 +36,24 @@ func ParseCanonicalID(canonical string) (platform, id string, ok bool) {
 	return canonical[:idx], canonical[idx+1:], true
 }
 
-// MatchAllowed checks whether the given sender matches a single allow-list entry.
-// It is backward-compatible with all legacy formats:
+// MatchAllowed checks whether the given sender matches a single allow-list
+// entry. An entry names a sender by its platform id, which the platform
+// assigns and the sender cannot change; a username or display name never
+// matches, because the sender chooses those and another account can take one
+// that was given up. The forms:
 //
-//   - "123456"              → matches sender.PlatformID
-//   - "@alice"              → matches sender.Username
-//   - "123456|alice"        → matches PlatformID or Username
-//   - "telegram:123456"     → exact match on sender.CanonicalID
-//   - "@bob:example.org"    → matches sender.PlatformID as written (Matrix user ids)
+//   - "123456"              → sender.PlatformID
+//   - "telegram:123456"     → sender.CanonicalID ("platform:id")
+//   - "123456|alice"        → the entry "123456"; "alice" is a label for the
+//     operator and matches nothing
+//   - "@bob:example.org"    → sender.PlatformID as written (Matrix user ids)
 func MatchAllowed(sender bus.SenderInfo, allowed string) bool {
 	allowed = strings.TrimSpace(allowed)
-	if allowed == "" {
+	// "id|label": the id alone decides.
+	if id, _, ok := strings.Cut(allowed, "|"); ok {
+		allowed = strings.TrimSpace(id)
+	}
+	if allowed == "" || sender.PlatformID == "" && sender.CanonicalID == "" {
 		return false
 	}
 
@@ -57,7 +64,7 @@ func MatchAllowed(sender bus.SenderInfo, allowed string) bool {
 		return true
 	}
 
-	// Try canonical match first: "platform:id" format
+	// "platform:id"
 	if platform, id, ok := ParseCanonicalID(allowed); ok {
 		// Only treat as canonical if the platform portion looks like a platform
 		// name: not a pure-numeric string (which could be a compound ID) and not
@@ -73,39 +80,22 @@ func MatchAllowed(sender bus.SenderInfo, allowed string) bool {
 		}
 	}
 
-	// Keep track of explicit username format
-	isAtUsername := strings.HasPrefix(allowed, "@")
-
-	// Strip leading "@" for username matching
-	trimmed := strings.TrimPrefix(allowed, "@")
-
-	// Split compound "id|username" format
-	allowedID := trimmed
-	allowedUser := ""
-	if idx := strings.Index(trimmed, "|"); idx > 0 {
-		allowedID = trimmed[:idx]
-		allowedUser = trimmed[idx+1:]
-	}
-
-	// Match against PlatformID
-	if sender.PlatformID != "" && sender.PlatformID == allowedID {
-		return true
-	}
-
-	// Match against Username only when explicitly requested via "@username"
-	if isAtUsername && sender.Username != "" && sender.Username == trimmed {
-		return true
-	}
-
-	// Match compound sender format against allowed parts
-	if allowedUser != "" && sender.PlatformID != "" && sender.PlatformID == allowedID {
-		return true
-	}
-	if allowedUser != "" && sender.Username != "" && sender.Username == allowedUser {
-		return true
-	}
-
 	return false
+}
+
+// NameBased reports whether an allow-list entry for platform relies on a
+// name: it is written "@name" or "id|name". Such an entry admits nobody by
+// its name ("id|name" still matches the id). Matrix user ids are written
+// "@user:server" and are ids, not names.
+func NameBased(platform, allowed string) bool {
+	allowed = strings.TrimSpace(allowed)
+	if _, label, ok := strings.Cut(allowed, "|"); ok && label != "" {
+		return true
+	}
+	if !strings.HasPrefix(allowed, "@") {
+		return false
+	}
+	return !strings.EqualFold(platform, "matrix")
 }
 
 // isNumeric returns true if s consists entirely of digits.

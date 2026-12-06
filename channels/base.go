@@ -17,8 +17,10 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/tenebris-tech/alerter"
+	"go.bison9.com/agent/toolkit/untrusted"
 
 	"go.bison9.com/agency/alerts"
 	"go.bison9.com/agency/bus"
@@ -129,6 +131,19 @@ func WithReasoningChannelID(id string) BaseChannelOption {
 	return func(c *BaseChannel) { c.reasoningChannelID = id }
 }
 
+// WithMetadataKeys declares the metadata keys the channel sets on the
+// messages it receives. They are the only ones that reach the agents: the
+// gate (DeliverMessage) drops every other key, so nothing a channel copies
+// from a platform event can land on a key that steers a turn. "platform" is
+// always allowed.
+func WithMetadataKeys(keys ...string) BaseChannelOption {
+	return func(c *BaseChannel) {
+		for _, k := range keys {
+			c.metaKeys[k] = struct{}{}
+		}
+	}
+}
+
 // MessageLengthProvider is an opt-in interface that channels implement
 // to advertise their maximum message length. The Manager uses this via
 // type assertion to decide whether to split outbound messages.
@@ -175,6 +190,11 @@ type BaseChannel struct {
 	outages *connAggregator
 	// seen drops redelivered inbound messages; see inboundDedupe.
 	seen *inboundDedupe
+	// metaKeys are the metadata keys the channel may set; see WithMetadataKeys.
+	metaKeys map[string]struct{}
+	// refused holds the alert about senders the allow-list refused to one
+	// and one a day; see Admit.
+	refused alerts.Incidents
 }
 
 func NewBaseChannel(
@@ -191,6 +211,7 @@ func NewBaseChannel(
 		allowList: allowList,
 		seen:      newInboundDedupe(),
 		outages:   connOutages,
+		metaKeys:  map[string]struct{}{"platform": {}},
 	}
 	for _, opt := range opts {
 		opt(bc)
@@ -256,66 +277,115 @@ func (c *BaseChannel) IsRunning() bool {
 	return c.running.Load()
 }
 
+// IsAllowed checks a bare sender id against the allow-list, for a sender the
+// channel has no SenderInfo for. Only the id matches: of a compound
+// "id|name", on either side, the name is a label.
 func (c *BaseChannel) IsAllowed(senderID string) bool {
-	if len(c.allowList) == 0 {
+	id, _, _ := strings.Cut(senderID, "|")
+	if id = strings.TrimSpace(id); id == "" {
 		return false
 	}
-
-	// Extract parts from compound senderID like "123456|username"
-	idPart := senderID
-	userPart := ""
-	if idx := strings.Index(senderID, "|"); idx > 0 {
-		idPart = senderID[:idx]
-		userPart = senderID[idx+1:]
-	}
-
-	for _, allowed := range c.allowList {
-		if allowed == "*" {
-			return true
-		}
-		// Strip leading "@" from allowed value for username matching
-		trimmed := strings.TrimPrefix(allowed, "@")
-		allowedID := trimmed
-		allowedUser := ""
-		if idx := strings.Index(trimmed, "|"); idx > 0 {
-			allowedID = trimmed[:idx]
-			allowedUser = trimmed[idx+1:]
-		}
-
-		// Support either side using "id|username" compound form.
-		// This keeps backward compatibility with legacy Telegram allowlist entries.
-		if senderID == allowed ||
-			idPart == allowed ||
-			senderID == trimmed ||
-			idPart == trimmed ||
-			idPart == allowedID ||
-			(allowedUser != "" && senderID == allowedUser) ||
-			(userPart != "" && (userPart == allowed || userPart == trimmed || userPart == allowedUser)) {
-			return true
-		}
-	}
-
-	return false
+	return c.IsAllowedSender(bus.SenderInfo{PlatformID: id})
 }
 
-// IsAllowedSender checks whether a structured SenderInfo is permitted by the allow-list.
-// It delegates to identity.MatchAllowed for each entry, providing unified matching
-// across all legacy formats and the new canonical "platform:id" format.
+// IsAllowedSender checks whether a structured SenderInfo is permitted by the
+// allow-list: "*" admits every person, and any other entry the sender whose
+// platform id it names (identity.MatchAllowed; a username never matches). A
+// bot or webhook (sender.Bot) is admitted only by an entry naming its id.
 func (c *BaseChannel) IsAllowedSender(sender bus.SenderInfo) bool {
-	if len(c.allowList) == 0 {
-		return false
-	}
-
 	for _, allowed := range c.allowList {
 		if allowed == "*" {
-			return true
+			if !sender.Bot {
+				return true
+			}
+			continue
 		}
 		if identity.MatchAllowed(sender, allowed) {
 			return true
 		}
 	}
-
 	return false
+}
+
+// Admit is the allow-list check of the inbound gate: IsAllowedSender, with
+// a record of every sender it refuses. Channels call it before they fetch
+// anything for a message (attachments, names), and DeliverMessage calls it
+// again, so a message cannot reach the agents without it.
+//
+// directed says the refused message was addressed to the agent (a direct
+// chat, a mention, a command) rather than overheard in a shared room. A
+// directed one is logged at WARN with the sender's id (canonical_id is the
+// value to put in allow_from to admit them) and raises the "Sender not
+// allowed" alert (once, then daily, per channel); an overheard one is
+// ordinary room traffic and is logged at DEBUG.
+func (c *BaseChannel) Admit(sender bus.SenderInfo, chatID string, directed bool) bool {
+	if c.IsAllowedSender(sender) {
+		return true
+	}
+	fields := map[string]any{
+		"channel":      c.name,
+		"chat_id":      chatID,
+		"sender_id":    sender.PlatformID,
+		"canonical_id": sender.CanonicalID,
+		"username":     cleanLabel(sender.Username),
+		"display_name": cleanLabel(sender.DisplayName),
+		"bot":          sender.Bot,
+	}
+	if !directed {
+		logger.DebugCF("channels", "Inbound message refused: sender not in allow_from", fields)
+		return false
+	}
+	logger.WarnCF("channels", "Inbound message refused: sender not in allow_from", fields)
+	if o := c.refused.Report("refused", c.conn.clk().Now()); o.Alert {
+		who := sender.PlatformID
+		if who == "" {
+			who = sender.CanonicalID
+		}
+		if name := cleanLabel(sender.DisplayName); name != "" {
+			who += " (" + name + ")"
+		}
+		desc := "A sender who is not in this channel's allow_from wrote to the agent and was refused: " + who +
+			". Nothing they sent reached an agent. If this is someone you expect, add their id to allow_from."
+		if sender.Bot {
+			desc += " The sender is a bot or webhook: those are admitted only by their id, never by \"*\"."
+		}
+		c.Alert(alerter.Alert{
+			Title:       "Sender not allowed",
+			Description: desc + o.Note(),
+			EventID:     c.name + "-refused",
+			Details:     "channel " + c.name + ", sender " + sender.CanonicalID + ", chat " + chatID,
+		})
+	}
+	return false
+}
+
+// maxLabelRunes bounds a sender's name as the agent and the logs see it.
+const maxLabelRunes = 80
+
+// CleanLabel makes a short text someone outside chose (a sender's name, a
+// file name, a room title) safe to show to the agent beside a message; see
+// cleanLabel.
+func CleanLabel(s string) string { return cleanLabel(s) }
+
+// cleanLabel makes a name a sender chose safe to show beside their message:
+// one line, without control characters, model control tokens or the brackets
+// that could close the label it is shown in, and of bounded length.
+func cleanLabel(s string) string {
+	s = untrusted.Neutralise(s)
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r == '[' || r == ']' || r == '<' || r == '>':
+			return -1
+		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029':
+			return ' '
+		}
+		return r
+	}, s)
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > maxLabelRunes {
+		s = string(r[:maxLabelRunes])
+	}
+	return s
 }
 
 // HandleMessage hands an inbound message to the agents (see DeliverMessage);
@@ -349,27 +419,24 @@ func (c *BaseChannel) DeliverMessage(
 	metadata map[string]string,
 	senderOpts ...bus.SenderInfo,
 ) error {
-	// Use SenderInfo-based allow check when available, else fall back to string
+	// The gate. A message reaches the agents only from a sender the
+	// allow-list admits, under the names the gate cleaned, with the metadata
+	// keys the channel declared (bus.PublishExternal).
 	var sender bus.SenderInfo
 	if len(senderOpts) > 0 {
 		sender = senderOpts[0]
 	}
-	if sender.CanonicalID != "" || sender.PlatformID != "" {
-		if !c.IsAllowedSender(sender) {
-			logger.DebugCF("channels", "inbound rejected by allow-list", map[string]any{
-				"channel": c.name, "chat_id": chatID, "canonical_id": sender.CanonicalID,
-				"platform_id": sender.PlatformID, "allow_list_len": len(c.allowList),
-			})
-			return nil
-		}
-	} else {
-		if !c.IsAllowed(senderID) {
-			logger.DebugCF("channels", "inbound rejected by allow-list", map[string]any{
-				"channel": c.name, "chat_id": chatID, "sender_id": senderID, "allow_list_len": len(c.allowList),
-			})
-			return nil
-		}
+	who := sender
+	if who.CanonicalID == "" && who.PlatformID == "" {
+		// A channel without structured sender info: the bare id decides.
+		id, _, _ := strings.Cut(senderID, "|")
+		who.PlatformID = strings.TrimSpace(id)
 	}
+	if !c.Admit(who, chatID, peer.Kind == "direct") {
+		return nil
+	}
+	sender.Username = cleanLabel(sender.Username)
+	sender.DisplayName = cleanLabel(sender.DisplayName)
 
 	// Platforms number messages per chat, so the id is only unique with the chat.
 	if messageID != "" && c.seen.duplicate(chatID+"\x00"+messageID) {
@@ -399,12 +466,11 @@ func (c *BaseChannel) DeliverMessage(
 		MediaScope: scope,
 		Metadata:   metadata,
 	}
-	// A channel may pin the conversation session explicitly (the device gateway
-	// uses this to select the agent and to align with the session a client reads
-	// history from). The agent loop resolves it to that agent's main session.
-	if sk := metadata["session_key"]; sk != "" {
-		msg.SessionKey = sk
-	}
+	// A channel that declared bus.MetaSessionKey may pin the conversation
+	// session (the device gateway uses this to select the agent and to align
+	// with the session a client reads history from): PublishExternal takes it
+	// from the metadata. The agent loop resolves it to that agent's main
+	// session.
 
 	// Auto-trigger typing indicator, message reaction, and placeholder before publishing.
 	// Each capability is independent — all three may fire for the same message.
@@ -434,7 +500,7 @@ func (c *BaseChannel) DeliverMessage(
 		}
 	}
 
-	return c.bus.PublishInbound(ctx, msg)
+	return c.bus.PublishExternal(ctx, msg, c.metaKeys)
 }
 
 // SetRunning records whether the channel is running. Stopping ends any

@@ -7,9 +7,11 @@ package agent
 
 import (
 	"fmt"
+	"strings"
 
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/channels"
+	"go.bison9.com/agency/constants"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/routing"
 )
@@ -156,6 +158,24 @@ func prependSenderLabel(content string, s bus.SenderInfo) string {
 		return content
 	}
 	return "[From: " + label + "]\n" + content
+}
+
+// attributeInbound is prependSenderLabel for an inbound message. It keeps
+// one thing true of what a person wrote: its first line is either Agency's
+// label or not a bracketed line at all. A sender the channel knows no name
+// for gets no label, so text of theirs that opens with a bracket (a typed
+// "[From: Alice]" or "[System: cron] ...") is given one with their id:
+// nothing a sender types can stand where the label of another sender, or the
+// "[System: ...]" of a notice, would (messageAuthorityRule tells the model
+// so). A message Agency published itself (Internal, or on an internal
+// channel, which the gate lets nothing from outside onto) is labelled only
+// when it names a sender.
+func attributeInbound(msg bus.InboundMessage) string {
+	if msg.Internal || constants.IsInternalChannel(msg.Channel) || senderLabel(msg.Sender) != "" ||
+		msg.SenderID == "" || !strings.HasPrefix(strings.TrimSpace(msg.Content), "[") {
+		return prependSenderLabel(msg.Content, msg.Sender)
+	}
+	return "[From: " + msg.SenderID + "]\n" + msg.Content
 }
 
 // senderSource returns a human-readable source string for message archiving.

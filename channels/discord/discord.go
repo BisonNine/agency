@@ -20,6 +20,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/gorilla/websocket"
+	"go.bison9.com/agent/toolkit/untrusted"
 
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/channels"
@@ -95,6 +96,7 @@ func NewDiscordChannel(cfg config.DiscordConfig, bus *bus.MessageBus) (*DiscordC
 		channels.WithMaxMessageLength(2000),
 		channels.WithGroupTrigger(cfg.GroupTrigger),
 		channels.WithReasoningChannelID(cfg.ReasoningChannelID),
+		metadataKeys,
 	)
 
 	return &DiscordChannel{
@@ -397,6 +399,9 @@ func appendContent(content, suffix string) string {
 	return content + "\n" + suffix
 }
 
+// metadataKeys are the metadata keys a Discord message carries to the agents.
+var metadataKeys = channels.WithMetadataKeys("user_id", "username", "display_name", "guild_id", "channel_id", "is_dm")
+
 func (c *DiscordChannel) handleMessage(s *discordgo.Session, m *discordgo.MessageCreate) {
 	if m == nil || m.Author == nil {
 		return
@@ -412,6 +417,9 @@ func (c *DiscordChannel) handleMessage(s *discordgo.Session, m *discordgo.Messag
 		PlatformID:  m.Author.ID,
 		CanonicalID: identity.BuildCanonicalID("discord", m.Author.ID),
 		Username:    m.Author.Username,
+		// A webhook's message names any author it likes: it is a program,
+		// whatever name it carries.
+		Bot: m.Author.Bot || m.WebhookID != "",
 	}
 	// Build display name
 	displayName := m.Author.Username
@@ -420,10 +428,14 @@ func (c *DiscordChannel) handleMessage(s *discordgo.Session, m *discordgo.Messag
 	}
 	sender.DisplayName = displayName
 
-	if !c.IsAllowedSender(sender) {
-		logger.DebugCF("discord", "Message rejected by allowlist", map[string]any{
-			"user_id": m.Author.ID,
-		})
+	isMentioned := false
+	for _, mention := range m.Mentions {
+		if mention != nil && mention.ID == c.botUserID {
+			isMentioned = true
+			break
+		}
+	}
+	if !c.Admit(sender, m.ChannelID, m.GuildID == "" || isMentioned) {
 		return
 	}
 
@@ -432,13 +444,6 @@ func (c *DiscordChannel) handleMessage(s *discordgo.Session, m *discordgo.Messag
 	// In guild (group) channels, apply unified group trigger filtering
 	// DMs (GuildID is empty) always get a response
 	if m.GuildID != "" {
-		isMentioned := false
-		for _, mention := range m.Mentions {
-			if mention.ID == c.botUserID {
-				isMentioned = true
-				break
-			}
-		}
 		content = c.stripBotMention(content)
 		respond, cleaned := c.ShouldRespondInGroup(isMentioned, content)
 		if !respond {
@@ -457,7 +462,10 @@ func (c *DiscordChannel) handleMessage(s *discordgo.Session, m *discordgo.Messag
 	// double-expanding links that appear in the referenced message.
 	content = c.resolveDiscordRefs(s, content, m.GuildID)
 
-	// Prepend referenced (quoted) message content if this is a reply
+	// Prepend referenced (quoted) message content if this is a reply. The
+	// quoted message is whoever's the sender replied to, so the agent gets
+	// it as fenced data, and the links in it are not followed: its author
+	// need not be allowed here, and must not choose what the agent reads.
 	if m.MessageReference != nil && m.ReferencedMessage != nil {
 		refContent := m.ReferencedMessage.Content
 		if refContent != "" {
@@ -465,9 +473,9 @@ func (c *DiscordChannel) handleMessage(s *discordgo.Session, m *discordgo.Messag
 			if m.ReferencedMessage.Author != nil {
 				refAuthor = m.ReferencedMessage.Author.Username
 			}
-			refContent = c.resolveDiscordRefs(s, refContent, m.GuildID)
-			content = fmt.Sprintf("[quoted message from %s]: %s\n\n%s",
-				refAuthor, refContent, content)
+			refContent = c.resolveChannelRefs(s, refContent)
+			content = fmt.Sprintf("[quoted message from %s]\n%s\n\n%s",
+				channels.CleanLabel(refAuthor), untrusted.Wrap(refContent), content)
 		}
 	}
 
@@ -498,7 +506,7 @@ func (c *DiscordChannel) handleMessage(s *discordgo.Session, m *discordgo.Messag
 			localPath := c.downloadAttachment(attachment.URL, attachment.Filename)
 			if localPath != "" {
 				mediaPaths = append(mediaPaths, storeMedia(localPath, attachment.Filename))
-				content = appendContent(content, fmt.Sprintf("[audio: %s]", attachment.Filename))
+				content = appendContent(content, fmt.Sprintf("[audio: %s]", channels.CleanLabel(attachment.Filename)))
 			} else {
 				logger.WarnCF("discord", "Failed to download audio attachment", map[string]any{
 					"url":      attachment.URL,
@@ -640,22 +648,12 @@ func applyDiscordProxy(session *discordgo.Session, proxyAddr string) error {
 // resolveDiscordRefs resolves channel references (<#id> → #channel-name) and
 // expands Discord message links to show the linked message content.
 // Only links pointing to the same guild are expanded to prevent cross-guild leakage.
+//
+// A linked message is someone's text the sender pointed at, so it is fenced
+// as untrusted data.
 func (c *DiscordChannel) resolveDiscordRefs(s *discordgo.Session, text string, guildID string) string {
 	// 1. Resolve channel references: <#id> → #channel-name
-	text = channelRefRe.ReplaceAllStringFunc(text, func(match string) string {
-		parts := channelRefRe.FindStringSubmatch(match)
-		if len(parts) < 2 {
-			return match
-		}
-		// Prefer session state cache to avoid API calls
-		if ch, err := s.State.Channel(parts[1]); err == nil {
-			return "#" + ch.Name
-		}
-		if ch, err := s.Channel(parts[1]); err == nil {
-			return "#" + ch.Name
-		}
-		return match
-	})
+	text = c.resolveChannelRefs(s, text)
 
 	// 2. Expand Discord message links (max 3, same guild only)
 	matches := msgLinkRe.FindAllStringSubmatch(text, 3)
@@ -677,11 +675,30 @@ func (c *DiscordChannel) resolveDiscordRefs(s *discordgo.Session, text string, g
 		if msg.Author != nil {
 			author = msg.Author.Username
 		}
-		fmt.Fprintf(&textSb581, "\n[linked message from %s]: %s", author, msg.Content)
+		fmt.Fprintf(&textSb581, "\n[linked message from %s]\n%s", channels.CleanLabel(author), untrusted.Wrap(msg.Content))
 	}
 	text += textSb581.String()
 
 	return text
+}
+
+// resolveChannelRefs replaces channel references (<#id>) in text with the
+// channel's name (#channel-name).
+func (c *DiscordChannel) resolveChannelRefs(s *discordgo.Session, text string) string {
+	return channelRefRe.ReplaceAllStringFunc(text, func(match string) string {
+		parts := channelRefRe.FindStringSubmatch(match)
+		if len(parts) < 2 {
+			return match
+		}
+		// Prefer session state cache to avoid API calls
+		if ch, err := s.State.Channel(parts[1]); err == nil {
+			return "#" + channels.CleanLabel(ch.Name)
+		}
+		if ch, err := s.Channel(parts[1]); err == nil {
+			return "#" + channels.CleanLabel(ch.Name)
+		}
+		return match
+	})
 }
 
 // stripBotMention removes the bot mention from the message content.

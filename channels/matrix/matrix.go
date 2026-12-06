@@ -25,6 +25,7 @@ import (
 	mdhtml "github.com/gomarkdown/markdown/html"
 	"github.com/gomarkdown/markdown/parser"
 	"github.com/tenebris-tech/alerter"
+	"go.bison9.com/agent/toolkit/untrusted"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -243,6 +244,7 @@ func NewMatrixChannel(cfg config.MatrixConfig, messageBus *bus.MessageBus) (*Mat
 		channels.WithMaxMessageLength(65536),
 		channels.WithGroupTrigger(cfg.GroupTrigger),
 		channels.WithReasoningChannelID(cfg.ReasoningChannelID),
+		metadataKeys,
 	)
 
 	ch := &MatrixChannel{
@@ -688,6 +690,13 @@ func (c *MatrixChannel) handleMessageEvent(ctx context.Context, evt *event.Event
 	if !ok {
 		return
 	}
+	// A reply may open with the message it answers, quoted by the sender's
+	// client. That is someone else's text: it is set apart here, so the
+	// rules below see what the sender wrote, and handed on as fenced data.
+	var quoted string
+	if msgEvt.RelatesTo.GetReplyTo() != "" && (msgEvt.MsgType == event.MsgText || msgEvt.MsgType == event.MsgNotice) {
+		quoted, content = splitReplyFallback(content)
+	}
 	content = strings.TrimSpace(content)
 	if content == "" {
 		return
@@ -703,9 +712,9 @@ func (c *MatrixChannel) handleMessageEvent(ctx context.Context, evt *event.Event
 	}
 
 	if !c.IsAllowedSender(sender) {
-		logger.DebugCF("matrix", "Message rejected by allowlist", map[string]any{
-			"sender_id": senderID,
-		})
+		// Whether the room is a direct chat is only looked up for the
+		// refusal's record: nothing else is done for a refused sender.
+		c.Admit(sender, roomID, !c.isGroupRoom(ctx, evt.RoomID) || c.isBotMentioned(msgEvt))
 		return
 	}
 
@@ -733,6 +742,9 @@ func (c *MatrixChannel) handleMessageEvent(ctx context.Context, evt *event.Event
 	content = strings.TrimSpace(content)
 	if content == "" {
 		return
+	}
+	if quoted != "" {
+		content = "[quoted message]\n" + untrusted.Wrap(quoted) + "\n\n" + content
 	}
 
 	peerKind := "direct"
@@ -787,6 +799,26 @@ func (c *MatrixChannel) handleMessageEvent(ctx context.Context, evt *event.Event
 	}
 }
 
+// metadataKeys are the metadata keys a Matrix message carries to the agents.
+var metadataKeys = channels.WithMetadataKeys("room_id", "timestamp", "is_group", "sender_raw", "reply_to_msg_id")
+
+// splitReplyFallback splits the body of a reply into the quoted message its
+// client put first (the "> <@user:server> text" lines of the reply fallback,
+// without their "> ") and what the sender wrote. A body without the fallback
+// is all the sender's.
+func splitReplyFallback(body string) (quoted, text string) {
+	if !strings.HasPrefix(body, "> <") && !strings.HasPrefix(body, "> * <") {
+		return "", body
+	}
+	lines := strings.Split(body, "\n")
+	n := 0
+	for n < len(lines) && (strings.HasPrefix(lines[n], "> ") || lines[n] == ">") {
+		lines[n] = strings.TrimPrefix(strings.TrimPrefix(lines[n], ">"), " ")
+		n++
+	}
+	return strings.TrimSpace(strings.Join(lines[:n], "\n")), strings.TrimSpace(strings.Join(lines[n:], "\n"))
+}
+
 // inboundText returns the text of a supported message: its body, or for an
 // attachment its caption and a "[kind: name]" marker. ok is false for a
 // message type the channel does not handle.
@@ -796,7 +828,7 @@ func inboundText(msgEvt *event.MessageEventContent) (string, bool) {
 		return msgEvt.Body, true
 	case event.MsgImage, event.MsgAudio, event.MsgVideo, event.MsgFile:
 		mediaKind := matrixMediaKind(msgEvt.MsgType)
-		content := fmt.Sprintf("[%s: %s]", mediaKind, matrixMediaLabel(msgEvt, mediaKind))
+		content := fmt.Sprintf("[%s: %s]", mediaKind, channels.CleanLabel(matrixMediaLabel(msgEvt, mediaKind)))
 		if caption := strings.TrimSpace(msgEvt.GetCaption()); caption != "" {
 			content = caption + "\n" + content
 		}

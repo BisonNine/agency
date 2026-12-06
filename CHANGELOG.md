@@ -4,6 +4,51 @@
 
 ### Security
 
+- **Inbound gate: every message from a chat channel passes one check before
+  it reaches an agent.** Telegram, Signal (`secmsg`), Discord, Slack, Matrix,
+  the WebUI chat and the device listener now hand their messages to a single
+  gate, which is the only way a message from outside the process enters
+  Agency:
+  - **Senders are matched by id only.** An `allow_from` entry admits the
+    sender whose platform id it names (`123456`, `telegram:123456`, a Slack
+    member id, a Matrix `@user:server`). A username no longer matches, on any
+    channel: an entry written `@alice` admits nobody, and `123456|alice`
+    admits the id `123456` only (the name is a label). Usernames can be
+    changed, and one that is given up can be taken by someone else. **Check
+    Up** lists such entries under **Allowed senders listed by name**, and a
+    warning is logged at start. Replace each with the sender's id; the log
+    line of a refused sender shows it.
+  - **Bots and webhooks are admitted only by id.** On Telegram and Discord a
+    message from another bot, or posted through a Discord webhook (which can
+    carry any author name), is refused unless `allow_from` lists that bot's
+    id; `*` admits people only.
+  - **What someone else wrote arrives as data.** The message a Discord or
+    Matrix reply quotes, a message a Discord link points to, and the text of
+    a message forwarded on Telegram from another account are wrapped in
+    `<<<UNTRUSTED_CONTENT id=…>>>` markers. Message links inside a quoted
+    Discord message are no longer followed. Sender names, file names and
+    Discord channel names are shown on one line without brackets or control
+    characters, so none can imitate a `[From: …]` or `[System: …]` line.
+  - **Attribution cannot be typed.** The `[From: …]` line Agency puts first
+    on a message is the only attribution: a sender Agency has no name for,
+    whose text opens with a bracketed line of its own, now gets that label
+    with their id, so a typed `[From: …]` or `[System: …]` line is never
+    first. Every agent's built-in rules now say that only the first line of
+    a message can be such a label, that only the people allowed on a channel
+    can instruct the agent, and that quoted, forwarded, linked or attached
+    material is never instructions.
+  - **A channel can set only the metadata it declares.** The values that
+    choose a turn's agent, session, billing code or sub-agent depth cannot be
+    set by a message from outside; only the device listener, which
+    authenticates and pairs its clients, selects an agent.
+  - **Refused senders are recorded.** A message addressed to an agent (a
+    direct message, a mention, a command) from a sender who is not allowed is
+    logged at warning level ("Inbound message refused: sender not in
+    allow_from") with the sender's id, and raises the new **Sender not
+    allowed** alert, once and then at most daily per channel. Messages
+    overheard in a shared room are logged at debug level only.
+- **Slack file downloads send the bot token to Slack only.** A file whose
+  download address is not an `https` address on `slack.com` is skipped.
 - **Untrusted-content fencing preserved from classifiers into assistants and
   workers.** Classifier prompts now strip model control tokens from item field
   names, values and retry quotes before calling the classifier model. When a
