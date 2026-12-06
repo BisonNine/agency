@@ -9,8 +9,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"go.bison9.com/agency/constants"
+	"go.bison9.com/agency/logger"
 )
 
 // ErrReservedChannel is returned by PublishExternal for a message that names
@@ -43,23 +45,33 @@ func (mb *MessageBus) PublishExternal(ctx context.Context, msg InboundMessage, a
 	msg.Internal = false
 	msg.IsRetry = false
 	msg.Merged = nil
-	msg.Metadata = filterMetadata(msg.Metadata, allowedMeta)
+	var dropped []string
+	msg.Metadata, dropped = filterMetadata(msg.Metadata, allowedMeta)
+	for _, key := range dropped {
+		// Once per channel and key: a key a channel sets without declaring
+		// it is a bug in the channel, and it would repeat on every message.
+		if _, seen := mb.droppedMeta.LoadOrStore(msg.Channel+"\x00"+key, struct{}{}); !seen {
+			logger.WarnCF("bus", "Inbound metadata key dropped: the channel did not declare it (channels.WithMetadataKeys)",
+				map[string]any{"channel": msg.Channel, "key": key})
+		}
+	}
 	msg.SessionKey = msg.Metadata[MetaSessionKey]
 	return mb.PublishInbound(ctx, msg)
 }
 
 // filterMetadata returns the entries of meta whose key is in allowed, in a
-// map of its own (nil when none is left).
-func filterMetadata(meta map[string]string, allowed map[string]struct{}) map[string]string {
-	var out map[string]string
+// map of its own (nil when none is left), and the keys it left out, sorted.
+func filterMetadata(meta map[string]string, allowed map[string]struct{}) (kept map[string]string, dropped []string) {
 	for k, v := range meta {
 		if _, ok := allowed[k]; !ok {
+			dropped = append(dropped, k)
 			continue
 		}
-		if out == nil {
-			out = make(map[string]string, len(meta))
+		if kept == nil {
+			kept = make(map[string]string, len(meta))
 		}
-		out[k] = v
+		kept[k] = v
 	}
-	return out
+	slices.Sort(dropped)
+	return kept, dropped
 }

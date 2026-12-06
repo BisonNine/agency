@@ -958,6 +958,9 @@ func (c *TelegramChannel) handleMessage(ctx context.Context, message *telego.Mes
 	// be allowed here: the agent gets it as data, not as the sender's words.
 	if content != "" && forwardedFromOther(message, user.ID) {
 		content = "[forwarded message]\n" + untrusted.Wrap(content)
+		logger.DebugCF("telegram", "Forwarded message handed on as untrusted content", map[string]any{
+			"user_id": platformID, "message_id": message.MessageID,
+		})
 	}
 
 	if len(message.Photo) > 0 {

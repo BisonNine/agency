@@ -6,6 +6,7 @@
 package bus
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
@@ -15,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go.bison9.com/agency/logger"
 )
 
 func consume(t *testing.T, mb *MessageBus) (InboundMessage, bool) {
@@ -152,5 +155,30 @@ func TestInboundPublishers(t *testing.T) {
 		if strings.HasPrefix(f, "channels/") {
 			t.Errorf("%s: a channel publishes through the gate, never with PublishInbound", f)
 		}
+	}
+}
+
+// A metadata key a channel sets without declaring it is dropped with a
+// warning naming the channel and the key, once, so a channel that stops
+// working for that reason says why in the log.
+func TestPublishExternal_LogsDroppedKeyOnce(t *testing.T) {
+	var buf bytes.Buffer
+	t.Cleanup(logger.RedirectForTest(&buf))
+	mb := NewMessageBus()
+	defer mb.Close()
+
+	in := InboundMessage{Channel: "slack", Content: "hi", Metadata: map[string]string{"room": "r1", "stray": "x"}}
+	for range 3 {
+		if err := mb.PublishExternal(context.Background(), in, map[string]struct{}{"room": {}}); err != nil {
+			t.Fatal(err)
+		}
+		consume(t, mb)
+	}
+	log := buf.String()
+	if n := strings.Count(log, "Inbound metadata key dropped"); n != 1 {
+		t.Fatalf("dropped-key warnings = %d, want 1:\n%s", n, log)
+	}
+	if !strings.Contains(log, `"key":"stray"`) || !strings.Contains(log, `"channel":"slack"`) || strings.Contains(log, `"key":"room"`) {
+		t.Errorf("warning does not name the channel and the dropped key:\n%s", log)
 	}
 }

@@ -745,6 +745,9 @@ func (c *MatrixChannel) handleMessageEvent(ctx context.Context, evt *event.Event
 	}
 	if quoted != "" {
 		content = "[quoted message]\n" + untrusted.Wrap(quoted) + "\n\n" + content
+		logger.DebugCF("matrix", "Quoted message handed on as untrusted content", map[string]any{
+			"room_id": roomID, "event_id": evt.ID.String(), "quoted_chars": len(quoted),
+		})
 	}
 
 	peerKind := "direct"

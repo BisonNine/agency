@@ -8,6 +8,7 @@ package bus
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 
 	"go.bison9.com/agency/logger"
@@ -24,6 +25,9 @@ type MessageBus struct {
 	outboundMedia chan OutboundMediaMessage
 	done          chan struct{}
 	closed        atomic.Bool
+	// droppedMeta remembers the channel and metadata key pairs
+	// PublishExternal has warned about, so each is logged once.
+	droppedMeta sync.Map
 }
 
 func NewMessageBus() *MessageBus {
