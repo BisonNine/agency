@@ -16,9 +16,11 @@ import (
 	"time"
 
 	"go.bison9.com/agent/toolkit"
+	"go.bison9.com/agent/toolkit/untrusted"
 
 	"go.bison9.com/agency/cron"
 	"go.bison9.com/agency/internal/dotpath"
+	"go.bison9.com/agency/internal/secretredact"
 	"go.bison9.com/agency/logger"
 )
 
@@ -154,15 +156,16 @@ func (t *CronTool) runWatch(ctx context.Context, job *cron.CronJob) watchOutcome
 		if serr := t.cronService.UpdateWatchState(job.ID, state.WatchDigest, failures); serr != nil {
 			logger.WarnCF("cron", "watch: could not persist failure count", map[string]any{"id": job.ID, "error": serr.Error()})
 		}
+		redacted := secretredact.Redact(err.Error())
 		logger.WarnCF("cron", "watch probe failed", map[string]any{
-			"id": job.ID, "tool": w.Tool, "failures": failures, "error": err.Error(),
+			"id": job.ID, "tool": w.Tool, "failures": failures, "error": redacted,
 		})
 		if failures == watchFailureNotifyThreshold {
 			return watchOutcome{
 				Changed: true,
 				Message: fmt.Sprintf(
-					"Watch %q has failed %d times in a row calling %q and cannot tell whether anything changed. Last error: %v",
-					job.Name, failures, w.Tool, err),
+					"Watch %q has failed %d times in a row calling %q and cannot tell whether anything changed. Last error:\n%s",
+					job.Name, failures, w.Tool, untrusted.Wrap(redacted)),
 			}
 		}
 		return watchOutcome{}
@@ -203,7 +206,7 @@ func (t *CronTool) runWatch(ctx context.Context, job *cron.CronJob) watchOutcome
 
 	return watchOutcome{
 		Changed: true,
-		Message: fmt.Sprintf("%s\n\nWatched fields now read:\n%s", job.Payload.Message, snap.describe()),
+		Message: fmt.Sprintf("%s\n\nWatched fields now read:\n%s", job.Payload.Message, untrusted.Wrap(snap.describe())),
 	}
 }
 
@@ -234,6 +237,15 @@ func (t *CronTool) probeWithContext(ctx context.Context, agentID string, w *cron
 		return "", fmt.Errorf("tool %q is not available to agent %q", w.Tool, agentID)
 	case errors.Is(err, toolkit.ErrToolSessionScoped):
 		return "", fmt.Errorf("tool %q is session-scoped and cannot be used as a watch probe", w.Tool)
+	}
+	if err == nil {
+		// Strip untrusted-content wrappers (MCP, Fusion, web_fetch) so JSON
+		// field extraction and SHA-256 change digests inspect the payload itself
+		// rather than the per-call random fence ID; runWatch and runListener
+		// re-wrap before delivering any text to an agent.
+		if content, ok := untrusted.Unwrap(out); ok {
+			out = content
+		}
 	}
 	return out, err
 }

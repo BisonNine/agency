@@ -385,6 +385,13 @@ func collectAssessment(ctx context.Context, cfg *config.Config, env Environment)
 	add(len(open) > 0, "Channels accepting any sender",
 		ifStr(len(open) == 0, "None: every messaging channel restricts senders.", strings.Join(open, ", ")+" (allow_from contains *)."))
 
+	// Flag (never block) any agent that combines untrusted external input with
+	// high-impact tools or CLI bypass so the operator sees it on both Check Up
+	// and the PDF report.
+	for _, r := range untrustedExposureRows(cfg, dd) {
+		add(r.action, r.item, r.status)
+	}
+
 	lg := cfg.Logging
 	var flags []string
 	if lg.LogMessageContent {

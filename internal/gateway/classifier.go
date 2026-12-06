@@ -42,6 +42,8 @@ func newClassifierService(host *agent.ClassifierHost) *classifier.Service {
 		Scopes:        host.Scopes,
 		Redact:        host.Redact,
 		WrapUntrusted: untrusted.Wrap,
+		Neutralise:    untrusted.Neutralise,
+		WrapActionArg: host.WrapActionArg,
 	})
 	toolsclassifier.SetService(svc)
 	return svc

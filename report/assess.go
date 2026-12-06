@@ -43,10 +43,13 @@ var assessmentLinks = map[string]string{
 	itemHomeDir:         homeDirLink,
 }
 
-// rowLink is the WebUI location of a row: assessmentLinks, else the tool
-// server rows' own.
+// rowLink is the WebUI location of a row: assessmentLinks, else the untrusted
+// exposure rows' or tool server rows' own.
 func rowLink(item, status string) string {
 	if link, ok := assessmentLinks[item]; ok {
+		return link
+	}
+	if link := untrustedRowLink(item); link != "" {
 		return link
 	}
 	return toolServerLink(item, status)

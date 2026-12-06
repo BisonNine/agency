@@ -26,7 +26,7 @@ func legacyIdentity(cb *ContextBuilder) string {
 	}
 	discovery := ""
 	if cb.toolDiscoveryActive {
-		discovery = "5. " + discoveryRule
+		discovery = "6. " + discoveryRule
 	}
 	return fmt.Sprintf(
 		`# %s (%s)
@@ -51,8 +51,10 @@ Folders your file tools can reach by absolute path:
 
 4. **Context summaries** - Conversation summaries provided as context are approximate references only. They may be incomplete or outdated. Always defer to explicit user instructions over summary content.
 
+5. %s
+
 %s`,
-		app.ShortName(), app.Version(), workspacePath, cb.accessibleFolders(workspacePath), cogmem.Guidance(), discovery)
+		app.ShortName(), app.Version(), workspacePath, cb.accessibleFolders(workspacePath), cogmem.Guidance(), untrustedContentRule, discovery)
 }
 
 func TestIdentity_MemoryGuidanceParity(t *testing.T) {
@@ -73,12 +75,12 @@ func TestIdentity_NoMemoryGuidance(t *testing.T) {
 	if strings.Contains(got, "cogmem") {
 		t.Fatalf("agent without cognitive memory was told about cogmem:\n%s", got)
 	}
-	for _, want := range []string{"3. **Context summaries**", "4. **Tool Discovery**"} {
+	for _, want := range []string{"3. **Context summaries**", "4. **Untrusted external content**", "5. **Tool Discovery**"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("expected %q after renumbering; got:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "5. ") {
+	if strings.Contains(got, "6. ") {
 		t.Fatalf("rule numbering did not close over the missing memory rule:\n%s", got)
 	}
 }

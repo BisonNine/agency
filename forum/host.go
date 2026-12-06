@@ -314,4 +314,16 @@ type Host struct {
 	// records (the snapshot's base directory), so the host can keep its
 	// data directory movable. Unset writes the path as it is.
 	StoredPath func(path string) string
+	// WrapUntrusted, when set, marks forum_results output (which embeds
+	// participant prose and external source extracts) as untrusted data, not
+	// instructions, before it reaches the calling agent. Agency's is
+	// untrusted.Wrap. nil: the JSON is passed as it is (tests).
+	WrapUntrusted func(string) string
+}
+
+func (h *Host) wrapUntrusted(s string) string {
+	if h.WrapUntrusted == nil {
+		return s
+	}
+	return h.WrapUntrusted(s)
 }

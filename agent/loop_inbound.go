@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 
+	"go.bison9.com/agent/toolkit/untrusted"
+
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/global"
@@ -33,10 +35,11 @@ var errAgentGone = errors.New("addressed agent does not exist")
 // Returns ErrNoDefaultChannel (wrapped) when the agent has no default channel
 // binding, so the HTTP layer can report a precondition (4xx) rather than a 500.
 //
-// The body is wrapped with the security prefix (so the model treats external
-// input with caution) but the raw text is preserved intact. Delivery mirrors cron
-// exactly: same CronTarget resolution and a fixed SenderID so downstream routing
-// and dedupe treat it as a system-originated event.
+// The body is preceded by the security prefix and fenced with untrusted.Wrap
+// (per-call random boundary markers plus control-token neutralisation) so the
+// model treats external webhook input strictly as untrusted data. Delivery
+// mirrors cron: same CronTarget resolution and a fixed SenderID so downstream
+// routing and dedupe treat it as a system-originated event.
 func (al *AgentLoop) HandleExternalMessage(ctx context.Context, agentID, body string) error {
 	cfg := al.GetConfig()
 	if cfg == nil {
@@ -59,7 +62,7 @@ func (al *AgentLoop) HandleExternalMessage(ctx context.Context, agentID, body st
 		Channel:  channel,
 		SenderID: "webhook",
 		ChatID:   chatID,
-		Content:  prefix + body,
+		Content:  prefix + untrusted.Wrap(body),
 		Peer:     bus.Peer{Kind: peerKind, ID: chatID},
 		Internal: true,
 	}
@@ -157,8 +160,15 @@ func (al *AgentLoop) processMessageOutcome(ctx context.Context, msg bus.InboundM
 		return al.processSystemMessage(ctx, msg, outcome)
 	}
 
+	// Automated internal deliveries (webhooks, cron/watch/listen, agent_message,
+	// folder watch, background notices) never run user slash commands or @mention
+	// routing overrides; interactive CLI turns ("cli") still may.
+	automated := msg.Internal && msg.Channel != "cli"
+
 	// Extract agent mention from trigger prefix (e.g. "@alice do X" → routes to alice with "do X")
-	al.extractMention(&msg)
+	if !automated {
+		al.extractMention(&msg)
+	}
 
 	route, agent, routeErr := al.resolveMessageRoute(msg)
 	if routeErr != nil {
@@ -187,13 +197,15 @@ func (al *AgentLoop) processMessageOutcome(ctx context.Context, msg bus.InboundM
 
 	// context-dependent commands check their own Runtime fields and report
 	// "unavailable" when the required capability is nil.
-	if response, handled := al.handleCommand(ctx, msg, agent, &opts); handled {
-		if agent.Spec.SingleShot() {
-			// Whatever the command opened or wrote (a /compact, a session
-			// reset) is not kept by an agent that keeps nothing.
-			al.discardConversation(context.WithoutCancel(ctx), agent, sessionKey)
+	if !automated {
+		if response, handled := al.handleCommand(ctx, msg, agent, &opts); handled {
+			if agent.Spec.SingleShot() {
+				// Whatever the command opened or wrote (a /compact, a session
+				// reset) is not kept by an agent that keeps nothing.
+				al.discardConversation(context.WithoutCancel(ctx), agent, sessionKey)
+			}
+			return response, nil
 		}
-		return response, nil
 	}
 
 	response, err := al.runMeteredTurn(ctx, agent, opts)

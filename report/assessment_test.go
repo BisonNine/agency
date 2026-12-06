@@ -19,6 +19,7 @@ import (
 	"go.bison9.com/agency/app"
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/internal/perms"
+	"go.bison9.com/agency/msgtoken"
 )
 
 // TestAssessment_BypassCLIRestrictions: one unmarked awareness row per CLI
@@ -813,4 +814,131 @@ func TestAssessment_EncryptedMatrixRooms(t *testing.T) {
 
 	cfg.Channels.Matrix.Enabled = false
 	noRow("channel off")
+}
+
+// TestAssessment_UntrustedInputWithSensitiveTools: an agent that receives
+// untrusted external input (message tokens, open channels, web tools, MCP,
+// Fusion, classifiers, watched folders) while holding high-impact capabilities
+// (shell_exec, CLI bypass, unconfined writes, msg_send, skill_install,
+// cron_schedule, or delegation to a shell agent) earns a marked row on both
+// Check Up (linked to /agents) and the full report, and highlights the agent's
+// subsection row; isolating untrusted ingestion on a restricted agent clears
+// the mark without preventing either configuration.
+func TestAssessment_UntrustedInputWithSensitiveTools(t *testing.T) {
+	cfg, env := fixtureConfig(t)
+
+	// Issue a named integration token for Bob as well (its secret must never
+	// appear in the assessment or report).
+	store, err := msgtoken.NewNamedStore(msgtoken.NamedTokenPath(env.DataDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	issued, err := store.Create("bob", "pagerduty")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assessed := Assess(t.Context(), cfg, env)
+	var bobRow, aliceRow *AssessmentRow
+	for i := range assessed.Assessment {
+		switch assessed.Assessment[i].Item {
+		case "Untrusted input with sensitive tools (Bob)":
+			bobRow = &assessed.Assessment[i]
+		case "Untrusted input with sensitive tools (Alice)":
+			aliceRow = &assessed.Assessment[i]
+		}
+	}
+	if bobRow == nil || !bobRow.Action || bobRow.Link != "/agents" {
+		t.Fatalf("Bob row = %+v, want marked with /agents link", bobRow)
+	}
+	for _, want := range []string{"integration tokens (1)", "open channel telegram-bob", "watched allowed folder", "shell_exec", "CLI bypass (Claude CLI)"} {
+		contains(t, bobRow.Status, want, "Bob untrusted exposure status")
+	}
+	if strings.Contains(bobRow.Status, issued.Token) {
+		t.Fatal("integration token value leaked into Check Up status")
+	}
+	if aliceRow == nil || !aliceRow.Action || aliceRow.Link != "/agents" {
+		t.Fatalf("Alice row = %+v, want marked (MCP + default Claude CLI bypass)", aliceRow)
+	}
+	contains(t, aliceRow.Status, "MCP (fusion)", "Alice untrusted input")
+	contains(t, aliceRow.Status, "CLI bypass (Claude CLI)", "Alice capability")
+
+	// Per-agent subsection in the full report also carries and highlights the row.
+	agentsSec := collectAgents(t.Context(), cfg, env)
+	bobSettings := findTable(t, agentSub(t, agentsSec, "bob"), "Settings")
+	idx, expRow := findRow(t, bobSettings, "Untrusted input exposure")
+	if !isHighlighted(bobSettings, idx) || !strings.Contains(expRow[1], "shell_exec") {
+		t.Errorf("Bob settings exposure row = %v (highlighted=%v)", expRow, isHighlighted(bobSettings, idx))
+	}
+
+	// Isolating Alice to an API model ("GPT", no CLI bypass) and read-only tools
+	// clears her Check Up mark even while she keeps MCP, Fusion and web_fetch.
+	cfg.Agents.List[0].Models = []string{"GPT"}
+	cfg.Agents.List[0].Fusion = true
+	cfg.Agents.List[0].Tools = []string{"web_fetch", "file_read_lines"}
+	cfg.Channels.Telegram[0].AllowFrom = []string{"1001"} // no longer open to *
+	for _, row := range collectAssessment(t.Context(), cfg, env).Tables[0].Rows {
+		if row[1] == "Untrusted input with sensitive tools (Alice)" {
+			t.Errorf("isolated Alice should not be marked: %v", row)
+		}
+	}
+	aliceSettings := findTable(t, agentSub(t, collectAgents(t.Context(), cfg, env), "alice"), "Settings")
+	aIdx, aExp := findRow(t, aliceSettings, "Untrusted input exposure")
+	if isHighlighted(aliceSettings, aIdx) || !strings.Contains(aExp[1], "no high-impact tools") {
+		t.Errorf("isolated Alice settings row = %v (highlighted=%v)", aExp, isHighlighted(aliceSettings, aIdx))
+	}
+
+	// Giving Alice agent_spawn with Bob (who has shell_exec) in allow_agents
+	// re-marks Alice via shell delegation.
+	cfg.Agents.List[0].Tools = []string{"web_fetch", "agent_spawn"}
+	cfg.Agents.List[0].Subagents = &config.SubagentsConfig{AllowAgents: []string{"bob"}}
+	r := assessmentRow(t, collectAssessment(t.Context(), cfg, env), "Untrusted input with sensitive tools (Alice)")
+	if r[0] != "*" || !strings.Contains(r[2], "delegation to shell agent") {
+		t.Errorf("shell-delegating Alice row = %v", r)
+	}
+
+	// Verify remaining input sources (rotating message tokens, web_search,
+	// classifiers) and capabilities (unconfined file writes, msg_send,
+	// msg_send_file, skill_install, cron_schedule), plus disabled/person handling.
+	cfg.Agents.Defaults.RestrictToWorkspace = false
+	cfg.Agents.List[0].Message = &config.MessageConfig{WindowMinutes: 15}
+	cfg.Agents.List[0].Classifiers = &config.AgentClassifiersConfig{Enabled: true}
+	cfg.Agents.List[0].Subagents = nil
+	cfg.Agents.List[0].Tools = []string{"web_search", "file_write", "msg_send", "msg_send_file", "skill_install", "cron_schedule"}
+	r = assessmentRow(t, collectAssessment(t.Context(), cfg, env), "Untrusted input with sensitive tools (Alice)")
+	for _, want := range []string{
+		"rotating message tokens", "web_search", "classifiers",
+		"unconfined file writes", "msg_send", "msg_send_file", "skill_install", "cron_schedule",
+	} {
+		contains(t, r[2], want, "Alice expanded untrusted exposure")
+	}
+
+	// Disabled agent gets no Check Up row and is not highlighted in the report.
+	off := false
+	cfg.Agents.List[0].Enabled = &off
+	for _, row := range collectAssessment(t.Context(), cfg, env).Tables[0].Rows {
+		if row[1] == "Untrusted input with sensitive tools (Alice)" {
+			t.Errorf("disabled Alice should not appear on Check Up: %v", row)
+		}
+	}
+	aliceDisabledSettings := findTable(t, agentSub(t, collectAgents(t.Context(), cfg, env), "alice"), "Settings")
+	dIdx, _ := findRow(t, aliceDisabledSettings, "Untrusted input exposure")
+	if isHighlighted(aliceDisabledSettings, dIdx) {
+		t.Error("disabled Alice exposure row should not be highlighted")
+	}
+
+	// Human agent reports n/a (person) and never gets an untrusted-exposure Check Up row.
+	cfg.Providers = append(cfg.Providers, modelspec.Provider{Name: "People", Protocol: config.HumanProtocol})
+	cfg.Models = append(cfg.Models, modelspec.Model{ModelName: "Bob person", Model: "bob", Provider: "People", Enabled: true})
+	cfg.Agents.List[1].Models = []string{"Bob person"}
+	for _, row := range collectAssessment(t.Context(), cfg, env).Tables[0].Rows {
+		if row[1] == "Untrusted input with sensitive tools (Bob)" {
+			t.Errorf("human agent Bob should not appear on Check Up: %v", row)
+		}
+	}
+	bobPersonSettings := findTable(t, agentSub(t, collectAgents(t.Context(), cfg, env), "bob"), "Settings")
+	bIdx, bExp := findRow(t, bobPersonSettings, "Untrusted input exposure")
+	if isHighlighted(bobPersonSettings, bIdx) || bExp[1] != "n/a (person)" {
+		t.Errorf("human agent Bob settings row = %v (highlighted=%v)", bExp, isHighlighted(bobPersonSettings, bIdx))
+	}
 }

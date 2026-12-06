@@ -14,6 +14,7 @@ import (
 	"go.bison9.com/agent/models"
 	"go.bison9.com/agent/modelspec"
 	"go.bison9.com/agent/spawnllm"
+	"go.bison9.com/agent/toolkit/untrusted"
 
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/logger"
@@ -265,7 +266,7 @@ func (al *AgentLoop) describeInboundMedia(ctx context.Context, agent *AgentInsta
 	if base != "" {
 		base += "\n\n"
 	}
-	userMsg.Content = base + "[Image(s) the user shared, described for you: " + desc + "]"
+	userMsg.Content = base + "[Image(s) the user shared, described for you:]\n" + untrusted.Wrap(desc)
 	userMsg.Media = nil
 	logger.InfoCF("agent", "described inbound image(s) for non-vision model", map[string]any{
 		"agent_id": agent.ID,
