@@ -21,7 +21,7 @@ import (
 // service so canonical IDs are deterministic ("signal:<id>").
 func newTestChannel(b *bus.MessageBus, allow []string) *SecMsgChannel {
 	c := &SecMsgChannel{
-		BaseChannel: channels.NewBaseChannel("signal", nil, b, allow),
+		BaseChannel: channels.NewBaseChannel("signal", nil, b, allow, metadataKeys),
 		service:     "signal",
 		account:     "acct",
 		ctx:         context.Background(),

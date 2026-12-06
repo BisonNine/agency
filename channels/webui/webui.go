@@ -176,13 +176,16 @@ func originAllowed(r *http.Request) bool {
 	return strings.EqualFold(u.Host, r.Host)
 }
 
+// metadataKeys are the metadata keys a WebUI message carries to the agents.
+var metadataKeys = channels.WithMetadataKeys("session_id", "conn_id")
+
 // NewWebUIChannel creates a new WebUI channel.
 func NewWebUIChannel(cfg config.WebUIConfig, messageBus *bus.MessageBus) (*WebUIChannel, error) {
 	if cfg.Token == "" {
 		return nil, errors.New("webui token is required")
 	}
 
-	base := channels.NewBaseChannel("webui", cfg, messageBus, cfg.AllowFrom)
+	base := channels.NewBaseChannel("webui", cfg, messageBus, cfg.AllowFrom, metadataKeys)
 
 	return &WebUIChannel{
 		BaseChannel: base,
@@ -594,7 +597,7 @@ func (c *WebUIChannel) handleMessageSend(pc *webuiConn, msg WebUIMessage) {
 		DisplayName: c.senderName(pc),
 	}
 
-	if !c.IsAllowedSender(sender) {
+	if !c.Admit(sender, chatID, true) {
 		return
 	}
 

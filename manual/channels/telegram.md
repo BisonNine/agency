@@ -71,11 +71,19 @@ knows the username, so always fill it in. An empty list lets nobody in.
 Accepted entries:
 
 - a numeric Telegram user ID, such as `123456789`;
-- a username with `@`, such as `@alice_example`;
-- `*` to let anyone in (not recommended).
+- `*` to let any person in (not recommended).
 
-A username is the easiest to enter: it is shown on the person's Telegram
-profile. A numeric ID keeps working if the person changes their username.
+A person is listed by their numeric ID, never by their username: a username
+can be changed, and once given up it can be taken by someone else. An entry
+written `@alice_example` lets nobody in, and Check Up lists it under **Allowed
+senders listed by name**. You may write `123456789|alice` to remember whose ID
+it is; only the ID counts.
+
+To find a person's ID, have them send the bot a private message: the refusal
+is written to the log ("Inbound message refused: sender not in allow_from")
+with their `sender_id`.
+
+Another bot is let in only by its ID: `*` does not admit bots.
 
 Messages from anyone else are ignored without a reply.
 
@@ -124,8 +132,9 @@ group's chat ID (see [Routing and bindings](./routing.md#bind-one-chat-to-an-age
 
 ## When the bot does not answer
 
-- **The sender is not in Allow From**: the message is ignored without a reply
-  and without a warning in the log. Add the person's username or ID.
+- **The sender is not in Allow From**: the message is ignored without a reply.
+  A private message is recorded in the log with the sender's ID and raises the
+  **Sender not allowed** alert. Add the person's ID.
 - **The bot is switched off**: check the switch on its card.
 - **A group message is not answered**: see [Groups](#groups); with Group
   Privacy on, Telegram never delivers ordinary group messages.

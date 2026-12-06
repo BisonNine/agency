@@ -417,12 +417,13 @@ func (h *host) install(host string, port int, allowedCIDRs, targetUser, customBi
 		exePath = resolved
 	}
 
-	binDir, err := h.resolveBinDir(tu, customBinDir, existing)
-	if err != nil {
-		return err
-	}
+	// A binary the package manager installed stays where it is, so no other
+	// bin directory is chosen or created for it.
+	var binDir string
 	if customBinDir == "" && (existing == nil || (existing.BinaryPath == "" && existing.AgencyHome == "")) && isPackageManagedBinDir(h.goos, filepath.Dir(exePath)) {
 		binDir = filepath.Dir(exePath)
+	} else if binDir, err = h.resolveBinDir(tu, customBinDir, existing); err != nil {
+		return err
 	}
 	if binDir == optAgencyBinDir {
 		fixOwnership(binDir, tu)

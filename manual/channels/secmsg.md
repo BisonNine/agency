@@ -105,10 +105,10 @@ Enter each person by the ID the daemon reports for them. For Signal this is
 usually a long account ID rather than a phone number, so the easiest way to
 find it is:
 
-1. Have the person send the account a message. It is ignored.
-2. Open the **Logs** page and find the warning "Message from unauthorized
-   sender — add to allow_from to permit".
-3. Copy the `allow_from` value from that line, for example
+1. Have the person send the account a direct message. It is refused.
+2. Open the **Logs** page and find the warning "Inbound message refused:
+   sender not in allow_from".
+3. Copy the `canonical_id` value from that line, for example
    `signal:1a2b3c4d-…`, into **Allow From**.
 
 Both forms work: with the service in front (`signal:1a2b3c4d-…`) or the bare
@@ -194,8 +194,8 @@ Commands such as `/status` work here. Start them with `/` or `!`. See
 
 ## When something goes wrong
 
-- **No answer at all**: check the **Logs** page for "Message from unauthorized
-  sender" and add that ID to **Allow From**. In a group, check
+- **No answer at all**: check the **Logs** page for "Inbound message refused:
+  sender not in allow_from" and add that ID to **Allow From**. In a group, check
   [Groups](#groups).
 - **The card says "daemon unreachable"**: the daemon is not running or the
   **Daemon Address** is wrong.

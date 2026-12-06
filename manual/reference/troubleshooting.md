@@ -128,6 +128,7 @@ Common marked rows and what they mean:
 | File confinement | Agents may read or write outside their workspace. | Turn on **Restrict to workspace** on the **System** page, under **Agent**. |
 | Shell access | Agents may run shell commands without the built-in deny patterns. | Turn deny patterns back on (`tools.exec.enable_deny_patterns`), or untick `shell_exec` for the agents listed. |
 | Channels accepting any sender | A channel's allowed senders contain `*`. | List the allowed users instead. |
+| Allowed senders listed by name | An `allow_from` entry is a username, which admits nobody. | List the sender's ID instead. |
 | Message content in logs | Logging options write message text to disk. | Turn off the listed `logging` options if you do not want that. |
 | Fusion on with no service (…) | The agent has Fusion on but no service ticked. | Tick its services under **Fusion services**. |
 

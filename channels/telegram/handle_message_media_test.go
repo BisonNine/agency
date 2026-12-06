@@ -279,7 +279,6 @@ func TestHandleMessage_RejectsBeforeDownloading(t *testing.T) {
 
 	requireNoInbound(t, mb)
 	assert.Empty(t, fb.getFileCalls())
-	assert.Empty(t, ch.chatIDs)
 }
 
 // With message content logging on, the received-message log carries a

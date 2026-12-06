@@ -114,7 +114,11 @@ func NewDeviceChannel(cfg config.DeviceChannelConfig, dataDir string, logMessage
 		allowFrom = []string{"*"}
 	}
 	dc := &DeviceChannel{
-		BaseChannel:  channels.NewBaseChannel("device", cfg, b, allowFrom),
+		// A device chooses its agent: the server resolves that choice to an
+		// agent the device may talk to (sessionScopeKeyFor), and the channel
+		// hands it on under the two keys that pin a turn's agent and session.
+		BaseChannel: channels.NewBaseChannel("device", cfg, b, allowFrom,
+			channels.WithMetadataKeys("device_id", bus.MetaSessionKey, "preresolved_agent_id")),
 		server:       srv,
 		store:        store,
 		host:         host,
@@ -144,7 +148,7 @@ func NewDeviceChannel(cfg config.DeviceChannelConfig, dataDir string, logMessage
 		// which sessionScopeKeyFor has already resolved to an existing agent; the
 		// loop drops a turn preresolved to an agent that is gone.
 		if sessionKey != "" {
-			metadata["session_key"] = sessionKey
+			metadata[bus.MetaSessionKey] = sessionKey
 			if agentID := routing.AgentIDFromSessionKey(sessionKey); agentID != "" {
 				metadata["preresolved_agent_id"] = agentID
 			}

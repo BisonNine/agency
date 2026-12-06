@@ -8,6 +8,7 @@ package bus
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 
 	"go.bison9.com/agency/logger"
@@ -24,6 +25,9 @@ type MessageBus struct {
 	outboundMedia chan OutboundMediaMessage
 	done          chan struct{}
 	closed        atomic.Bool
+	// droppedMeta remembers the channel and metadata key pairs
+	// PublishExternal has warned about, so each is logged once.
+	droppedMeta sync.Map
 }
 
 func NewMessageBus() *MessageBus {
@@ -35,6 +39,11 @@ func NewMessageBus() *MessageBus {
 	}
 }
 
+// PublishInbound publishes a message as it is, with whatever channel, flags
+// and metadata it carries. It is for Agency's own publishers (scheduled
+// jobs, tool results, notices, replays), which mark their messages Internal.
+// A message from outside goes through PublishExternal; the callers of this
+// one are listed in TestInboundPublishers.
 func (mb *MessageBus) PublishInbound(ctx context.Context, msg InboundMessage) error {
 	if mb.closed.Load() {
 		return ErrBusClosed

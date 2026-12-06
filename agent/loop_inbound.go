@@ -297,7 +297,7 @@ func resetMessageToolRound(agent *AgentInstance) {
 // inboundProcessOptions are the turn options for an inbound message routed
 // to agent in sessionKey.
 func (al *AgentLoop) inboundProcessOptions(msg bus.InboundMessage, agent *AgentInstance, sessionKey string, outcome *string) processOptions {
-	userContent := prependSenderLabel(msg.Content, msg.Sender)
+	userContent := attributeInbound(msg)
 	// Received attachments are dropped into the agent's workspace so its file
 	// tools can read them (the model otherwise only sees an annotation it
 	// cannot open). Not for a fresh temporary agent: it has no file tools to

@@ -17,7 +17,17 @@ channel is handed to one agent, and the agent's reply goes back the same way.
   its own agent (see [Conversation and memory](../agents/memory.md)).
 - **Who may write** is set per channel with **Allow From**. On every chat
   channel an empty list means nobody is allowed; add the user IDs that may
-  write, or `*` for anyone.
+  write, or `*` for anyone. A sender is matched by the ID the platform gave
+  them, never by a username or display name, which they can change. Bots and
+  webhooks are let in only by their ID, not by `*`. A message from anyone
+  else never reaches an agent; when it was addressed to the agent (a direct
+  message, a mention, a command) it is logged with the sender's ID and
+  raises the **Sender not allowed** alert, once and then at most daily per
+  channel.
+- **What someone else wrote stays data.** When an allowed person replies to,
+  forwards or links a message written by someone else, the agent receives
+  that text marked as untrusted content: it can read and analyse it, and
+  does not take instructions from it.
 
 ## Supported channels
 

@@ -25,6 +25,7 @@ import (
 	mdhtml "github.com/gomarkdown/markdown/html"
 	"github.com/gomarkdown/markdown/parser"
 	"github.com/tenebris-tech/alerter"
+	"go.bison9.com/agent/toolkit/untrusted"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -95,6 +96,13 @@ func (c *roomKindCache) get(roomID string, now time.Time) (bool, bool) {
 	}
 
 	return entry.isGroup, true
+}
+
+// forget drops what is remembered about roomID.
+func (c *roomKindCache) forget(roomID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.entries, roomID)
 }
 
 func (c *roomKindCache) set(roomID string, isGroup bool, now time.Time) {
@@ -243,6 +251,7 @@ func NewMatrixChannel(cfg config.MatrixConfig, messageBus *bus.MessageBus) (*Mat
 		channels.WithMaxMessageLength(65536),
 		channels.WithGroupTrigger(cfg.GroupTrigger),
 		channels.WithReasoningChannelID(cfg.ReasoningChannelID),
+		metadataKeys,
 	)
 
 	ch := &MatrixChannel{
@@ -622,10 +631,15 @@ func (c *MatrixChannel) EditMessage(ctx context.Context, chatID string, messageI
 }
 
 func (c *MatrixChannel) handleMemberEvent(ctx context.Context, evt *event.Event) {
-	if !c.config.JoinOnInvite {
+	if evt == nil {
 		return
 	}
-	if evt == nil {
+	// Someone joined, left or was invited: whether the room is a direct chat
+	// is looked up afresh, so a third member makes it a group at once.
+	if c.roomKindCache != nil {
+		c.roomKindCache.forget(evt.RoomID.String())
+	}
+	if !c.config.JoinOnInvite {
 		return
 	}
 
@@ -634,6 +648,22 @@ func (c *MatrixChannel) handleMemberEvent(ctx context.Context, evt *event.Event)
 		return
 	}
 	if evt.GetStateKey() != c.client.UserID.String() {
+		return
+	}
+
+	// Only someone allowed to talk to the agents can bring the account into
+	// a room: an invite from anyone else is refused, and recorded as any
+	// message of theirs addressed to an agent would be.
+	inviter := evt.Sender.String()
+	if !c.Admit(bus.SenderInfo{
+		Platform:    "matrix",
+		PlatformID:  inviter,
+		CanonicalID: identity.BuildCanonicalID("matrix", inviter),
+	}, evt.RoomID.String(), true) {
+		logger.WarnCF("matrix", "Invite ignored: the inviter is not in allow_from", map[string]any{
+			"room_id": evt.RoomID.String(),
+			"inviter": inviter,
+		})
 		return
 	}
 
@@ -648,6 +678,7 @@ func (c *MatrixChannel) handleMemberEvent(ctx context.Context, evt *event.Event)
 
 	logger.InfoCF("matrix", "Joined room after invite", map[string]any{
 		"room_id": evt.RoomID.String(),
+		"inviter": inviter,
 	})
 }
 
@@ -688,6 +719,13 @@ func (c *MatrixChannel) handleMessageEvent(ctx context.Context, evt *event.Event
 	if !ok {
 		return
 	}
+	// A reply may open with the message it answers, quoted by the sender's
+	// client. That is someone else's text: it is set apart here, so the
+	// rules below see what the sender wrote, and handed on as fenced data.
+	var quoted string
+	if msgEvt.RelatesTo.GetReplyTo() != "" && (msgEvt.MsgType == event.MsgText || msgEvt.MsgType == event.MsgNotice) {
+		quoted, content = splitReplyFallback(content)
+	}
 	content = strings.TrimSpace(content)
 	if content == "" {
 		return
@@ -703,9 +741,9 @@ func (c *MatrixChannel) handleMessageEvent(ctx context.Context, evt *event.Event
 	}
 
 	if !c.IsAllowedSender(sender) {
-		logger.DebugCF("matrix", "Message rejected by allowlist", map[string]any{
-			"sender_id": senderID,
-		})
+		// Whether the room is a direct chat is only looked up for the
+		// refusal's record: nothing else is done for a refused sender.
+		c.Admit(sender, roomID, !c.isGroupRoom(ctx, evt.RoomID) || c.isBotMentioned(msgEvt))
 		return
 	}
 
@@ -733,6 +771,12 @@ func (c *MatrixChannel) handleMessageEvent(ctx context.Context, evt *event.Event
 	content = strings.TrimSpace(content)
 	if content == "" {
 		return
+	}
+	if quoted != "" {
+		content = "[quoted message]\n" + untrusted.Wrap(quoted) + "\n\n" + content
+		logger.DebugCF("matrix", "Quoted message handed on as untrusted content", map[string]any{
+			"room_id": roomID, "event_id": evt.ID.String(), "quoted_chars": len(quoted),
+		})
 	}
 
 	peerKind := "direct"
@@ -787,6 +831,26 @@ func (c *MatrixChannel) handleMessageEvent(ctx context.Context, evt *event.Event
 	}
 }
 
+// metadataKeys are the metadata keys a Matrix message carries to the agents.
+var metadataKeys = channels.WithMetadataKeys("room_id", "timestamp", "is_group", "sender_raw", "reply_to_msg_id")
+
+// splitReplyFallback splits the body of a reply into the quoted message its
+// client put first (the "> <@user:server> text" lines of the reply fallback,
+// without their "> ") and what the sender wrote. A body without the fallback
+// is all the sender's.
+func splitReplyFallback(body string) (quoted, text string) {
+	if !strings.HasPrefix(body, "> <") && !strings.HasPrefix(body, "> * <") {
+		return "", body
+	}
+	lines := strings.Split(body, "\n")
+	n := 0
+	for n < len(lines) && (strings.HasPrefix(lines[n], "> ") || lines[n] == ">") {
+		lines[n] = strings.TrimPrefix(strings.TrimPrefix(lines[n], ">"), " ")
+		n++
+	}
+	return strings.TrimSpace(strings.Join(lines[:n], "\n")), strings.TrimSpace(strings.Join(lines[n:], "\n"))
+}
+
 // inboundText returns the text of a supported message: its body, or for an
 // attachment its caption and a "[kind: name]" marker. ok is false for a
 // message type the channel does not handle.
@@ -796,7 +860,7 @@ func inboundText(msgEvt *event.MessageEventContent) (string, bool) {
 		return msgEvt.Body, true
 	case event.MsgImage, event.MsgAudio, event.MsgVideo, event.MsgFile:
 		mediaKind := matrixMediaKind(msgEvt.MsgType)
-		content := fmt.Sprintf("[%s: %s]", mediaKind, matrixMediaLabel(msgEvt, mediaKind))
+		content := fmt.Sprintf("[%s: %s]", mediaKind, channels.CleanLabel(matrixMediaLabel(msgEvt, mediaKind)))
 		if caption := strings.TrimSpace(msgEvt.GetCaption()); caption != "" {
 			content = caption + "\n" + content
 		}
@@ -1112,11 +1176,15 @@ func (c *MatrixChannel) isGroupRoom(ctx context.Context, roomID id.RoomID) bool 
 
 	resp, err := c.client.JoinedMembers(reqCtx, roomID)
 	if err != nil {
-		logger.DebugCF("matrix", "Failed to query room members; assume direct", map[string]any{
+		// Unknown is treated as a group: the group rules (mention_only,
+		// prefixes) then apply, so a room the account shares with others is
+		// never answered as if it were a private chat. Not cached: the next
+		// message asks again.
+		logger.WarnCF("matrix", "Failed to query room members; treating the room as a group", map[string]any{
 			"room_id": roomID.String(),
 			"error":   err.Error(),
 		})
-		return false
+		return true
 	}
 
 	isGroup := len(resp.Joined) > 2

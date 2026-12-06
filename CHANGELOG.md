@@ -4,6 +4,59 @@
 
 ### Security
 
+- **Inbound gate: every message from a chat channel passes one check before
+  it reaches an agent.** Telegram, Signal (`secmsg`), Discord, Slack, Matrix,
+  the WebUI chat and the device listener now hand their messages to a single
+  gate, which is the only way a message from outside the process enters
+  Agency:
+  - **Senders are matched by id only.** An `allow_from` entry admits the
+    sender whose platform id it names (`123456`, `telegram:123456`, a Slack
+    member id, a Matrix `@user:server`). A username no longer matches, on any
+    channel: an entry written `@alice` admits nobody, and `123456|alice`
+    admits the id `123456` only (the name is a label). Usernames can be
+    changed, and one that is given up can be taken by someone else. **Check
+    Up** lists such entries under **Allowed senders listed by name**, and a
+    warning is logged at start. Replace each with the sender's id; the log
+    line of a refused sender shows it.
+  - **Bots and webhooks are admitted only by id.** On Telegram and Discord a
+    message from another bot, or posted through a Discord webhook (which can
+    carry any author name), is refused unless `allow_from` lists that bot's
+    id; `*` admits people only.
+  - **What someone else wrote arrives as data.** The message a Discord or
+    Matrix reply quotes, a message a Discord link points to, and the text of
+    a message forwarded on Telegram from another account are wrapped in
+    `<<<UNTRUSTED_CONTENT id=…>>>` markers. Message links inside a quoted
+    Discord message are no longer followed. Sender names, file names and
+    Discord channel names are shown on one line without brackets or control
+    characters, so none can imitate a `[From: …]` or `[System: …]` line.
+  - **Attribution cannot be typed.** The `[From: …]` line Agency puts first
+    on a message is the only attribution: a sender Agency has no name for,
+    whose text opens with a bracketed line of its own, now gets that label
+    with their id, so a typed `[From: …]` or `[System: …]` line is never
+    first. Every agent's built-in rules now say that only the first line of
+    a message can be such a label, that only the people allowed on a channel
+    can instruct the agent, and that quoted, forwarded, linked or attached
+    material is never instructions.
+  - **A channel can set only the metadata it declares.** The values that
+    choose a turn's agent, session, billing code or sub-agent depth cannot be
+    set by a message from outside; only the device listener, which
+    authenticates and pairs its clients, selects an agent.
+  - **Refused senders are recorded.** A message addressed to an agent (a
+    direct message, a mention, a command) from a sender who is not allowed is
+    logged at warning level ("Inbound message refused: sender not in
+    allow_from") with the sender's id, and raises the new **Sender not
+    allowed** alert, once and then at most daily per channel. Messages
+    overheard in a shared room are logged at debug level only.
+- **Matrix: invites and room kind follow the allow-list and fail closed.**
+  With `join_on_invite` on, the account now joins a room only when the
+  inviter is in `allow_from`; an invite from anyone else is ignored, logged
+  ("Invite ignored: the inviter is not in allow_from") and raises the
+  **Sender not allowed** alert. A room whose members cannot be listed is
+  treated as a group room, not a direct chat, so `group_trigger`
+  (`mention_only`, `prefixes`) applies to it, and a change of membership is
+  taken into account at once instead of after up to five minutes.
+- **Slack file downloads send the bot token to Slack only.** A file whose
+  download address is not an `https` address on `slack.com` is skipped.
 - **Untrusted-content fencing preserved from classifiers into assistants and
   workers.** Classifier prompts now strip model control tokens from item field
   names, values and retry quotes before calling the classifier model. When a
@@ -61,6 +114,9 @@
 
 ### Fixed
 
+- **Telegram: an unguarded map is removed.** A map written on every message,
+  and read by nothing, was shared between message handlers without a lock,
+  which could stop Agency if two messages were handled at the same moment.
 - **Scheduled `watch` and continuous `listen` jobs on MCP, Fusion and web
   tools.** `cron_schedule` probes now unwrap `<<<UNTRUSTED_CONTENT …>>>` before
   extracting JSON `watch_fields` and computing change digests, fixing false
@@ -68,6 +124,10 @@
   extraction on wrapped tool outputs. Delivered watch snapshots and listen
   events are re-wrapped before reaching the agent, and five-failure notices now
   redact credentials and fence error text.
+- **`agency install` from the Debian package no longer creates an unused bin
+  directory.** When the binary is the packaged `/usr/bin/agency`, the installer
+  leaves it in place without first creating `/usr/local/bin` (system mode) or
+  `~/.local/bin` (user mode).
 
 ## [0.6.7]
 

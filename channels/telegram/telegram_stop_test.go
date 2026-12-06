@@ -34,7 +34,6 @@ func TestStopBlocksUntilLongPollExits(t *testing.T) {
 		ctx:         context.Background(),
 		cancel:      cancel,
 		pollDone:    pollDone,
-		chatIDs:     map[string]int64{},
 	}
 
 	returned := make(chan struct{})
@@ -74,7 +73,6 @@ func TestStopHonoursTimeout(t *testing.T) {
 		ctx:         context.Background(),
 		cancel:      cancel,
 		pollDone:    make(chan struct{}), // never closed
-		chatIDs:     map[string]int64{},
 	}
 
 	start := time.Now()
@@ -103,7 +101,6 @@ func TestStopIsIdempotent(t *testing.T) {
 		ctx:         context.Background(),
 		cancel:      cancel,
 		pollDone:    pollDone,
-		chatIDs:     map[string]int64{},
 	}
 
 	for i := range 3 {
@@ -190,7 +187,6 @@ func TestStopBoundedByContext(t *testing.T) {
 		cancel:         cancel,
 		pollDone:       make(chan struct{}), // never closed
 		commandRegDone: make(chan struct{}), // never closed
-		chatIDs:        map[string]int64{},
 	}
 
 	ctx, stop := context.WithTimeout(context.Background(), 50*time.Millisecond)

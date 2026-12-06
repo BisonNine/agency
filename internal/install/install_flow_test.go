@@ -482,9 +482,9 @@ func TestInstall_LinuxAptBinaryInPlace(t *testing.T) {
 			if len(e.register) != 1 || e.register[0] != "/usr/bin/agency" {
 				t.Fatalf("registered binary = %v, want [/usr/bin/agency]", e.register)
 			}
-			localCopy := filepath.Join(e.tu.HomeDir, ".local", "bin", "agency")
-			if _, serr := os.Stat(localCopy); !errors.Is(serr, os.ErrNotExist) {
-				t.Errorf("unexpected copy written to %s", localCopy)
+			localBin := filepath.Join(e.tu.HomeDir, ".local", "bin")
+			if _, serr := os.Stat(localBin); !errors.Is(serr, os.ErrNotExist) {
+				t.Errorf("unexpected bin directory created at %s", localBin)
 			}
 		})
 	}

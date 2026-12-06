@@ -4,7 +4,7 @@ Agency raises an alert when something needs a person rather than a retry, and de
 
 ## What alerts are for
 
-Alerts are for failures and outages: a model whose key was revoked, a channel that cannot connect, a backup that did not run. A setting that is off or ignored is not an alert; it shows on the [Check Up](./checkup.md) page.
+Alerts are for failures and outages: a model whose key was revoked, a channel that cannot connect, a backup that did not run. One alert is about people rather than faults: **Sender not allowed**, raised when someone who is not in a channel's **Allow From** writes to an agent (they are refused; the alert tells you it happened). A setting that is off or ignored is not an alert; it shows on the [Check Up](./checkup.md) page.
 
 Every Agency alert is sent at normal priority.
 
