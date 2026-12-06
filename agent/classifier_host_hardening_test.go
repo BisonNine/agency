@@ -170,7 +170,7 @@ func TestClassifierHost_WrapActionArg(t *testing.T) {
 		tool, where string
 	}{
 		{"agent_message", "args.message"},
-		{"forum_config_import", "args.config"},
+		{"forum_config_import", "args.config.topic"},
 		{"maestro_entry_add", "args.body"},
 	} {
 		fenced := h.WrapActionArg(route.tool, route.where, adversarial)

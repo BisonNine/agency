@@ -771,6 +771,16 @@ EOF
                     sleep 0.25
                 done
 
+                # The port opens a moment before the gateway reports ready, so
+                # give /ready a short time to answer 200. The probe suite checks
+                # it once and fails if it never does.
+                if $READY; then
+                    for _ in $(seq 1 20); do
+                        [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$GATEWAY_PORT/ready" 2>/dev/null)" = "200" ] && break
+                        sleep 0.25
+                    done
+                fi
+
                 if ! $READY; then
                     echo "${RED}ERROR: MCP server did not start on 127.0.0.1:$MCP_PORT within 10s${NC}"
                     echo "${DIM}--- gateway log (tail) ---${NC}"

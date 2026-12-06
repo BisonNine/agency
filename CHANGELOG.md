@@ -68,6 +68,10 @@
   extraction on wrapped tool outputs. Delivered watch snapshots and listen
   events are re-wrapped before reaching the agent, and five-failure notices now
   redact credentials and fence error text.
+- **`agency install` from the Debian package no longer creates an unused bin
+  directory.** When the binary is the packaged `/usr/bin/agency`, the installer
+  leaves it in place without first creating `/usr/local/bin` (system mode) or
+  `~/.local/bin` (user mode).
 
 ## [0.6.7]
 
