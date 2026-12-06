@@ -43,8 +43,8 @@ session out later revokes the token, and Agency stops receiving messages.
      leave the field blank to keep it.
 4. In **Allow From**, enter who may write, separated by commas (see
    [Who may write](#who-may-write)).
-5. Leave **Join On Invite** on if the account should join every room it is
-   invited to.
+5. Leave **Join On Invite** on if the account should join the rooms that
+   people in **Allow From** invite it to.
 6. Open [Bindings](./routing.md) and bind the channel `matrix` to the agent
    that should answer. Without a binding, the
    [default agent](../agents/creating.md#the-default-agent-and-default-models)
@@ -92,14 +92,19 @@ short form `@bob` does not work.
 rooms: in a room, only listed people get an answer. Messages from anyone else
 are ignored without a reply.
 
-**Join On Invite** does not check **Allow From**: the account joins a room
-whoever invites it, but still answers only listed people there.
+**Join On Invite** checks **Allow From**: the account joins a room only when
+the person who invites it is listed. An invite from anyone else is ignored,
+logged as a warning ("Invite ignored: the inviter is not in allow_from") and
+raises the **Sender not allowed** alert. In a room it has joined, the account
+still answers only listed people.
 
 ## Direct chats and rooms
 
 Agency treats a room with two members (the agent's account and one person) as
 a direct chat, and a room with more members as a group room. A direct chat is
-always answered.
+always answered. When Agency cannot ask the homeserver who is in a room, it
+treats the room as a group room until it can (logged as a warning), so the
+rules below apply; a change of membership is taken into account at once.
 
 ### Rooms
 
@@ -182,8 +187,10 @@ Matrix apps treat `/` themselves, so use `!status` there. See
   From**, that the room is not encrypted, and, in a room with more than two
   members, that the message mentions the account (or turn off **Group Mention
   Only**).
-- **The account does not join**: turn on **Join On Invite**, or join the room
-  as the account yourself. A failed join is logged as a warning.
+- **The account does not join**: turn on **Join On Invite** and check that
+  the person inviting it is in **Allow From**, or join the room as the
+  account yourself. A failed join and an ignored invite are logged as
+  warnings.
 - **Another agent answers**: check the `matrix` binding on the **Bindings**
   page.
 - **Channel credentials rejected** ([alert](../admin/alerts.md)): the

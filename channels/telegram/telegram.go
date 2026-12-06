@@ -161,7 +161,6 @@ type TelegramChannel struct {
 	placeholderCfg config.PlaceholderConfig
 	coalesceCfg    config.CoalesceConfig
 	coalescer      *messageCoalescer
-	chatIDs        map[string]int64
 	ctx            context.Context
 	cancel         context.CancelFunc
 
@@ -251,7 +250,6 @@ func NewTelegramChannelFromConfig(botCfg config.TelegramBotConfig, b *bus.Messag
 		BaseChannel:    base,
 		placeholderCfg: botCfg.Placeholder,
 		coalesceCfg:    botCfg.Coalesce,
-		chatIDs:        make(map[string]int64),
 	}
 
 	opts = append(opts, telego.WithLogger(telegoLogger{
@@ -920,7 +918,6 @@ func (c *TelegramChannel) handleMessage(ctx context.Context, message *telego.Mes
 	}
 
 	chatID := message.Chat.ID
-	c.chatIDs[platformID] = chatID
 
 	content := ""
 	mediaPaths := []string{}

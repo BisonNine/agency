@@ -98,6 +98,13 @@ func (c *roomKindCache) get(roomID string, now time.Time) (bool, bool) {
 	return entry.isGroup, true
 }
 
+// forget drops what is remembered about roomID.
+func (c *roomKindCache) forget(roomID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.entries, roomID)
+}
+
 func (c *roomKindCache) set(roomID string, isGroup bool, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -624,10 +631,15 @@ func (c *MatrixChannel) EditMessage(ctx context.Context, chatID string, messageI
 }
 
 func (c *MatrixChannel) handleMemberEvent(ctx context.Context, evt *event.Event) {
-	if !c.config.JoinOnInvite {
+	if evt == nil {
 		return
 	}
-	if evt == nil {
+	// Someone joined, left or was invited: whether the room is a direct chat
+	// is looked up afresh, so a third member makes it a group at once.
+	if c.roomKindCache != nil {
+		c.roomKindCache.forget(evt.RoomID.String())
+	}
+	if !c.config.JoinOnInvite {
 		return
 	}
 
@@ -636,6 +648,22 @@ func (c *MatrixChannel) handleMemberEvent(ctx context.Context, evt *event.Event)
 		return
 	}
 	if evt.GetStateKey() != c.client.UserID.String() {
+		return
+	}
+
+	// Only someone allowed to talk to the agents can bring the account into
+	// a room: an invite from anyone else is refused, and recorded as any
+	// message of theirs addressed to an agent would be.
+	inviter := evt.Sender.String()
+	if !c.Admit(bus.SenderInfo{
+		Platform:    "matrix",
+		PlatformID:  inviter,
+		CanonicalID: identity.BuildCanonicalID("matrix", inviter),
+	}, evt.RoomID.String(), true) {
+		logger.WarnCF("matrix", "Invite ignored: the inviter is not in allow_from", map[string]any{
+			"room_id": evt.RoomID.String(),
+			"inviter": inviter,
+		})
 		return
 	}
 
@@ -650,6 +678,7 @@ func (c *MatrixChannel) handleMemberEvent(ctx context.Context, evt *event.Event)
 
 	logger.InfoCF("matrix", "Joined room after invite", map[string]any{
 		"room_id": evt.RoomID.String(),
+		"inviter": inviter,
 	})
 }
 
@@ -1147,11 +1176,15 @@ func (c *MatrixChannel) isGroupRoom(ctx context.Context, roomID id.RoomID) bool 
 
 	resp, err := c.client.JoinedMembers(reqCtx, roomID)
 	if err != nil {
-		logger.DebugCF("matrix", "Failed to query room members; assume direct", map[string]any{
+		// Unknown is treated as a group: the group rules (mention_only,
+		// prefixes) then apply, so a room the account shares with others is
+		// never answered as if it were a private chat. Not cached: the next
+		// message asks again.
+		logger.WarnCF("matrix", "Failed to query room members; treating the room as a group", map[string]any{
 			"room_id": roomID.String(),
 			"error":   err.Error(),
 		})
-		return false
+		return true
 	}
 
 	isGroup := len(resp.Joined) > 2

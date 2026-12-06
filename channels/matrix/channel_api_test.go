@@ -543,6 +543,34 @@ func TestHandleMemberEvent(t *testing.T) {
 		}
 	})
 
+	// Only someone in allow_from can bring the account into a room.
+	t.Run("inviter not allowed", func(t *testing.T) {
+		hs := newStubHomeserver(t)
+		c := stubChannel(t, hs, nil, func(cfg *config.MatrixConfig) {
+			cfg.JoinOnInvite = true
+			cfg.AllowFrom = config.FlexibleStringSlice{"@alice:matrix.test"}
+		})
+		invite := memberEvent(event.MembershipInvite, stubUser)
+		invite.Sender = "@eve:matrix.test"
+		c.handleMemberEvent(ctx, invite)
+		hs.none(t)
+
+		invite.Sender = "@alice:matrix.test"
+		c.handleMemberEvent(ctx, invite)
+		hs.next(t, "/join")
+	})
+
+	// A change of membership makes the room's kind be looked up afresh.
+	t.Run("forgets the room kind", func(t *testing.T) {
+		hs := newStubHomeserver(t)
+		c := stubChannel(t, hs, nil, nil)
+		c.roomKindCache.set(stubRoom, false, time.Now())
+		c.handleMemberEvent(ctx, memberEvent(event.MembershipJoin, "@carol:matrix.test"))
+		if _, ok := c.roomKindCache.get(stubRoom, time.Now()); ok {
+			t.Fatal("the room is still remembered as a direct chat after someone joined")
+		}
+	})
+
 	t.Run("join refused", func(t *testing.T) {
 		hs := newStubHomeserver(t)
 		c := stubChannel(t, hs, nil, func(cfg *config.MatrixConfig) { cfg.JoinOnInvite = true })
@@ -699,14 +727,16 @@ func TestHandleMessageEvent_GroupRoom(t *testing.T) {
 	}
 }
 
-// A room whose members cannot be listed is taken as a direct chat.
-func TestIsGroupRoom_LookupFailureIsDirect(t *testing.T) {
+// A room whose members cannot be listed is taken as a group, so the group
+// rules apply to it: a room shared with others is never answered as a
+// private chat because the lookup failed.
+func TestIsGroupRoom_LookupFailureIsGroup(t *testing.T) {
 	hs := newStubHomeserver(t)
-	hs.members = 5
+	hs.members = 2
 	hs.setFail("/joined_members", http.StatusForbidden)
 	c := stubChannel(t, hs, nil, nil)
-	if c.isGroupRoom(context.Background(), stubRoom) {
-		t.Fatal("a failed lookup was taken as a group")
+	if !c.isGroupRoom(context.Background(), stubRoom) {
+		t.Fatal("a failed lookup was taken as a direct chat")
 	}
 	if _, ok := c.roomKindCache.get(stubRoom, time.Now()); ok {
 		t.Fatal("a failed lookup was cached")

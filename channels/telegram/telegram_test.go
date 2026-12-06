@@ -82,7 +82,6 @@ func newTestChannel(t *testing.T, caller *stubCaller) *TelegramChannel {
 	return &TelegramChannel{
 		BaseChannel: base,
 		bot:         bot,
-		chatIDs:     make(map[string]int64),
 	}
 }
 
@@ -369,7 +368,6 @@ func TestHandleMessage_ForumTopic_SetsMetadata(t *testing.T) {
 	messageBus := bus.NewMessageBus()
 	ch := &TelegramChannel{
 		BaseChannel: channels.NewBaseChannel("telegram", nil, messageBus, []string{"*"}, metadataKeys),
-		chatIDs:     make(map[string]int64),
 		ctx:         context.Background(),
 	}
 
@@ -413,7 +411,6 @@ func TestHandleMessage_NoForum_NoThreadMetadata(t *testing.T) {
 	messageBus := bus.NewMessageBus()
 	ch := &TelegramChannel{
 		BaseChannel: channels.NewBaseChannel("telegram", nil, messageBus, []string{"*"}),
-		chatIDs:     make(map[string]int64),
 		ctx:         context.Background(),
 	}
 
@@ -455,7 +452,6 @@ func TestHandleMessage_ReplyThread_NonForum_NoIsolation(t *testing.T) {
 	messageBus := bus.NewMessageBus()
 	ch := &TelegramChannel{
 		BaseChannel: channels.NewBaseChannel("telegram", nil, messageBus, []string{"*"}),
-		chatIDs:     make(map[string]int64),
 		ctx:         context.Background(),
 	}
 

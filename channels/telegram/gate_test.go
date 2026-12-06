@@ -22,7 +22,6 @@ func gateChannel(allow ...string) (*TelegramChannel, *bus.MessageBus) {
 	mb := bus.NewMessageBus()
 	return &TelegramChannel{
 		BaseChannel: channels.NewBaseChannel("telegram", nil, mb, allow, metadataKeys),
-		chatIDs:     make(map[string]int64),
 		ctx:         context.Background(),
 	}, mb
 }

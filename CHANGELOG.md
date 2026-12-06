@@ -47,6 +47,14 @@
     allow_from") with the sender's id, and raises the new **Sender not
     allowed** alert, once and then at most daily per channel. Messages
     overheard in a shared room are logged at debug level only.
+- **Matrix: invites and room kind follow the allow-list and fail closed.**
+  With `join_on_invite` on, the account now joins a room only when the
+  inviter is in `allow_from`; an invite from anyone else is ignored, logged
+  ("Invite ignored: the inviter is not in allow_from") and raises the
+  **Sender not allowed** alert. A room whose members cannot be listed is
+  treated as a group room, not a direct chat, so `group_trigger`
+  (`mention_only`, `prefixes`) applies to it, and a change of membership is
+  taken into account at once instead of after up to five minutes.
 - **Slack file downloads send the bot token to Slack only.** A file whose
   download address is not an `https` address on `slack.com` is skipped.
 - **Untrusted-content fencing preserved from classifiers into assistants and
@@ -106,6 +114,9 @@
 
 ### Fixed
 
+- **Telegram: an unguarded map is removed.** A map written on every message,
+  and read by nothing, was shared between message handlers without a lock,
+  which could stop Agency if two messages were handled at the same moment.
 - **Scheduled `watch` and continuous `listen` jobs on MCP, Fusion and web
   tools.** `cron_schedule` probes now unwrap `<<<UNTRUSTED_CONTENT …>>>` before
   extracting JSON `watch_fields` and computing change digests, fixing false

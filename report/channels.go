@@ -103,7 +103,7 @@ func enabledChannels(cfg *config.Config) []channelInfo {
 	if ch.Matrix.Enabled {
 		id := ch.Matrix.Homeserver + " as " + orValue(ch.Matrix.UserID, unknown)
 		if ch.Matrix.JoinOnInvite {
-			id += ", joins rooms on invite"
+			id += ", joins rooms on invite from allowed senders"
 		}
 		add("matrix", id, ch.Matrix.AllowFrom, false, groupTrigger(ch.Matrix.GroupTrigger))
 	}
