@@ -577,11 +577,11 @@ func TestMCPTool_SanitizesErrorAndMetadata(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected sql property map, got %T", props["sql"])
 	}
-	if d, ok := sqlProp["description"].(string); !ok || strings.Contains(d, "<|im_start|>") || !strings.Contains(d, untrusted.Placeholder) {
+	if d, isStr := sqlProp["description"].(string); !isStr || strings.Contains(d, "<|im_start|>") || !strings.Contains(d, untrusted.Placeholder) {
 		t.Errorf("schema description not neutralised: %v", sqlProp["description"])
 	}
 	// Structural enum values stay untouched.
-	if enum, ok := sqlProp["enum"].([]any); !ok || len(enum) != 1 || enum[0] != "<|im_start|>" {
+	if enum, isList := sqlProp["enum"].([]any); !isList || len(enum) != 1 || enum[0] != "<|im_start|>" {
 		t.Errorf("structural enum altered: %v", sqlProp["enum"])
 	}
 
