@@ -382,22 +382,6 @@ func fetchRelease(version string) (*GitHubRelease, error) {
 	}
 	defer closeBody(resp)
 
-	// Fallback without "v" prefix if 404 when querying specific version
-	if resp.StatusCode == http.StatusNotFound && version != "" && strings.HasPrefix(url, apiBaseURL+"/releases/tags/v") {
-		bareURL := apiBaseURL + "/releases/tags/" + strings.TrimPrefix(version, "v")
-		if bareReq, bErr := http.NewRequest(http.MethodGet, bareURL, nil); bErr == nil {
-			bareReq.Header.Set("Accept", "application/vnd.github.v3+json")
-			bareReq.Header.Set("User-Agent", req.Header.Get("User-Agent"))
-			if bareResp, brErr := client.Do(bareReq); brErr == nil && bareResp.StatusCode == http.StatusOK {
-				defer closeBody(bareResp)
-				var rel GitHubRelease
-				if decErr := json.NewDecoder(bareResp.Body).Decode(&rel); decErr == nil {
-					return &rel, nil
-				}
-			}
-		}
-	}
-
 	if resp.StatusCode != http.StatusOK {
 		body, readErr := io.ReadAll(resp.Body)
 		if readErr != nil {

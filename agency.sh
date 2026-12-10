@@ -10,7 +10,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/BisonNine/agency/main/agency.sh | sh
 #
 # Environment overrides:
-#   AGENCY_VERSION       release tag to install (e.g. 0.6.6); default: latest
+#   AGENCY_VERSION       release to install (e.g. v0.6.10); default: latest
 #   AGENCY_INSTALL_DIR   directory to install the binary into; default:
 #                        /usr/local/bin (falls back to ~/.local/bin if unwritable)
 #
@@ -52,7 +52,7 @@ rel_url() { # $1 = asset filename → full release download URL
 	if [ "$VERSION" = "latest" ]; then
 		printf 'https://github.com/%s/releases/latest/download/%s' "$REPO" "$1"
 	else
-		printf 'https://github.com/%s/releases/download/%s/%s' "$REPO" "$VERSION" "$1"
+		printf 'https://github.com/%s/releases/download/v%s/%s' "$REPO" "${VERSION#v}" "$1"
 	fi
 }
 

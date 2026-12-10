@@ -57,7 +57,7 @@ package:
     enabled: false
   deb:
     # CONTRACT: uploaded to the APT repository and GitHub releases.
-    - asset:       'agency_{tag}_{deb_arch}.deb'
+    - asset:       'agency_{version}_{deb_arch}.deb'
       package:     agency
       maintainer:  'Bison9 <support@bison9.com>'
       description: 'Agency — Personal AI Assistant'
@@ -73,6 +73,6 @@ package:
 
 release:
   deb:   true
-  tag:   '{version}'
-  title: 'v{tag}'
+  tag:   'v{version}'
+  title: '{tag}'
   notes: 'Linux and macOS binaries and Debian/Ubuntu packages (macOS binaries are signed)'

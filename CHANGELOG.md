@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.10]
+
+### Changed
+
+- **Release tags are now `v`-prefixed (`v0.6.10`).** The install scripts
+  (`AGENCY_VERSION`) and `agency upgrade --version` accept a version with or
+  without the `v` and always fetch the `v` tag. `agency upgrade --version` no
+  longer falls back to a tag without the `v`, so releases 0.6.9 and earlier
+  cannot be installed by version this way.
+
 ## [0.6.8]
 
 ### Security
