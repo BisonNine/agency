@@ -24,7 +24,7 @@ For a system service, end the line with `sudo bash` instead of `bash`.
 
 When it finishes, it opens the WebUI in your browser if it can, or prints the addresses to open.
 
-To install a specific release, set `AGENCY_VERSION` (for example `AGENCY_VERSION=0.6.0`) before the command.
+To install a specific release, set `AGENCY_VERSION` (for example `AGENCY_VERSION=v0.6.10`) before the command.
 
 ## Option 2: a release archive
 

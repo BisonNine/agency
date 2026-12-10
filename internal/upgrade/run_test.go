@@ -63,14 +63,13 @@ type fakeGitHub struct {
 	srv    *httptest.Server
 	signer *testSigner
 
-	mu      sync.Mutex
-	tag     string            // the release's tag
-	bareTag bool              // the release is found only under its tag without "v"
-	assets  map[string][]byte // asset name -> body
-	status  map[string]int    // request path -> forced status
-	body    map[string]string // request path -> forced body
-	paths   []string          // every request path, in order
-	short   bool              // the archive download ends early
+	mu     sync.Mutex
+	tag    string            // the release's tag
+	assets map[string][]byte // asset name -> body
+	status map[string]int    // request path -> forced status
+	body   map[string]string // request path -> forced body
+	paths  []string          // every request path, in order
+	short  bool              // the archive download ends early
 }
 
 func newFakeGitHub(t *testing.T, tag string, archive []byte) *fakeGitHub {
@@ -124,11 +123,7 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 			f.t.Error(cerr)
 		}
 	case strings.HasPrefix(r.URL.Path, "/releases/tags/"):
-		want := f.tag
-		if f.bareTag {
-			want = strings.TrimPrefix(f.tag, "v")
-		}
-		if strings.TrimPrefix(r.URL.Path, "/releases/tags/") != want {
+		if strings.TrimPrefix(r.URL.Path, "/releases/tags/") != f.tag {
 			http.NotFound(w, r)
 			return
 		}
@@ -450,21 +445,17 @@ func TestRunUpgrade_Confirmation(t *testing.T) {
 	}
 }
 
-// TestRunUpgrade_SpecificVersion: --version fetches that tag (adding the "v"),
-// falls back to the bare tag when GitHub has no "v" tag, and installs it even
-// when it is older than the running version.
+// TestRunUpgrade_SpecificVersion: --version fetches that tag (adding the "v")
+// and installs it even when it is older than the running version.
 func TestRunUpgrade_SpecificVersion(t *testing.T) {
 	for _, tc := range []struct {
 		name, version string
-		bare          bool
 	}{
-		{"v tag", "0.0.1", false},
-		{"v tag given with v", "v0.0.1", false},
-		{"bare tag", "0.0.1", true},
+		{"given without v", "0.0.1"},
+		{"given with v", "v0.0.1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newUpgradeEnv(t, "v0.0.1")
-			e.gh.bareTag = tc.bare
 			var err error
 			captureStdout(t, func() { err = runUpgrade(false, false, tc.version, true) })
 			if err != nil {
@@ -476,9 +467,6 @@ func TestRunUpgrade_SpecificVersion(t *testing.T) {
 			paths := e.gh.requested()
 			if paths[0] != "/releases/tags/v0.0.1" {
 				t.Errorf("first request %q, want the v tag", paths[0])
-			}
-			if tc.bare && paths[1] != "/releases/tags/0.0.1" {
-				t.Errorf("second request %q, want the bare tag", paths[1])
 			}
 		})
 	}
@@ -633,12 +621,15 @@ func TestRunUpgrade_Errors(t *testing.T) {
 	}
 }
 
-// TestFetchRelease_SpecificVersionMissing: a tag found neither with nor
-// without "v" reports GitHub's 404.
+// TestFetchRelease_SpecificVersionMissing: a missing "v" tag reports GitHub's
+// 404, and the tag without "v" is never asked for.
 func TestFetchRelease_SpecificVersionMissing(t *testing.T) {
-	newUpgradeEnv(t, newerTag)
+	e := newUpgradeEnv(t, newerTag)
 	if _, err := fetchRelease("1.2.3"); err == nil || !strings.Contains(err.Error(), "HTTP 404") {
 		t.Fatalf("fetchRelease = %v, want a 404", err)
+	}
+	if paths := e.gh.requested(); len(paths) != 1 || paths[0] != "/releases/tags/v1.2.3" {
+		t.Errorf("requests = %v, want only the v tag", paths)
 	}
 }
 

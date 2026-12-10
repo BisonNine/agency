@@ -13,7 +13,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/BisonNine/agency/main/agency-online-install.sh | bash -s -- --host 0.0.0.0 --allowed-cidrs 192.168.1.0/24
 #
 # Environment variables:
-#   AGENCY_VERSION   Version/tag to install (e.g. 0.5.4); default: latest
+#   AGENCY_VERSION   Release to install (e.g. v0.6.10); default: latest
 #   AGENCY_PACKAGE   Path to a local tar.gz archive (for offline/test use)
 #
 # Admin account:
@@ -91,9 +91,9 @@ if [ "$VERSION" = "latest" ]; then
     asset_url="https://github.com/${REPO}/releases/latest/download/${asset}"
     checksum_url="https://github.com/${REPO}/releases/latest/download/${checksum_asset}"
 else
-    clean_version="${VERSION#v}"
-    asset_url="https://github.com/${REPO}/releases/download/${clean_version}/${asset}"
-    checksum_url="https://github.com/${REPO}/releases/download/${clean_version}/${checksum_asset}"
+    tag="v${VERSION#v}"
+    asset_url="https://github.com/${REPO}/releases/download/${tag}/${asset}"
+    checksum_url="https://github.com/${REPO}/releases/download/${tag}/${checksum_asset}"
 fi
 
 # --- setup temporary workspace ---
