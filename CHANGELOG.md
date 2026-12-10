@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.11]
+
+### Added
+
+- **Fusion command groups can be granted per agent.** A command group (a
+  `commands` object in a file in the `fusion/` folder) is now listed under
+  **Fusion services** on the Agents page and in `fusion_services` of
+  `GET /api/agents/tools`, and is granted like a service: the Fusion switch
+  plus the group's key in the agent's `mcp_tools`. Its tools are named
+  `<group>_<id>` (for example `weather_weather`), a naming that comes from
+  MCPFusion 0.4.17.
+
 ## [0.6.10]
 
 ### Changed

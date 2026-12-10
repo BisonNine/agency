@@ -27,6 +27,12 @@ The service's name is its key in the file's `services` object, such as
 `microsoft365` or `wxca`. Its tools are named after it:
 `microsoft365_calendar_read_summary`, `wxca_city_current`.
 
+A file may also define command groups in a `commands` object. A command
+group is listed under **Fusion services** and granted the same way as a
+service. Its tools are named `<group>_<id>`, after the group's key in the
+`commands` object and each command's `id`: a group `weather` with a command
+`weather` gives the tool `weather_weather`.
+
 The [Check Up](admin/checkup.md) report lists the `fusion/` folder and the token store under
 Data.
 

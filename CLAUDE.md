@@ -105,6 +105,6 @@ make test-maestro-host  # Maestro MCP suite against a live Agency
 - Never build to, install to or restart a production instance; test on dev
   (machine details in `CLAUDE.local.md`).
 - **Finishing:** the committed work must be at the tip of the current branch
-  in `~/source/b9/agency` (always written with `~/`) and built there. Say the
-  branch and commit and that it is ready to test.
+  in the repository's main checkout and built there. Say the branch and
+  commit and that it is ready to test.
 - Use Alice and Bob as example agent names.

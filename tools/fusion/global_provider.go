@@ -6,6 +6,7 @@
 package fusion
 
 import (
+	"slices"
 	"sort"
 
 	"go.bison9.com/agent/toolkit/untrusted"
@@ -107,15 +108,19 @@ func wrapFusionDef(d toolspec.ToolDefinition) toolspec.ToolDefinition {
 	return d
 }
 
-// ServiceNames lists the Fusion services defined in the fusion config folder,
-// sorted, for the per-agent access list. Nil when the engine could not be
-// built or no service is defined.
+// ServiceNames lists the Fusion services and command groups defined in the
+// fusion config folder, sorted and without duplicates (a service and a command
+// group may share a key), for the per-agent access list. Nil when the engine
+// could not be built or nothing is defined.
 func ServiceNames(c *config.Config) []string {
 	eng := sharedEngine(c)
 	if eng == nil {
 		return nil
 	}
-	names := eng.ServiceNames()
+	names := append(eng.ServiceNames(), eng.CommandGroupNames()...)
+	if len(names) == 0 {
+		return nil
+	}
 	sort.Strings(names)
-	return names
+	return slices.Compact(names)
 }
