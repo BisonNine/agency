@@ -6,6 +6,11 @@ allowBuilds:
   esbuild: true
   msw: false
 
+# @tanstack/router-plugin ships agent skills; the build does not use them.
+permissions:
+  "@tanstack/router-plugin":
+    skills: false
+
 overrides:
   # vite 8 pulls tsx, which pins an esbuild in the range affected by
   # GHSA-g7r4-m6w7-qqqr (arbitrary file read from the dev server, Windows only).

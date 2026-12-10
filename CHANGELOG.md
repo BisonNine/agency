@@ -18,7 +18,9 @@
   WebUI (`web/frontend`) and the manual (`manual`) no longer pin pnpm 10 in
   `packageManager`, and their build-script settings in `pnpm-workspace.yaml`
   moved from `onlyBuiltDependencies`/`ignoredBuiltDependencies` to
-  `allowBuilds`, the key current pnpm reads. Install the latest pnpm
+  `allowBuilds`, the key current pnpm reads, and the WebUI declines the
+  agent skills `@tanstack/router-plugin` offers, so `pnpm install` no
+  longer asks to run `pnpm approve`. Install the latest pnpm
   (`npm install -g pnpm`, or corepack) before building.
 
 ## [0.6.10]
