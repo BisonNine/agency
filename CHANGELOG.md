@@ -12,6 +12,15 @@
   `<group>_<id>` (for example `weather_weather`), a naming that comes from
   MCPFusion 0.4.17.
 
+### Changed
+
+- **Building from source uses the current pnpm, not a pinned one.** The
+  WebUI (`web/frontend`) and the manual (`manual`) no longer pin pnpm 10 in
+  `packageManager`, and their build-script settings in `pnpm-workspace.yaml`
+  moved from `onlyBuiltDependencies`/`ignoredBuiltDependencies` to
+  `allowBuilds`, the key current pnpm reads. Install the latest pnpm
+  (`npm install -g pnpm`, or corepack) before building.
+
 ## [0.6.10]
 
 ### Changed
