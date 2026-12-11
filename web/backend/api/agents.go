@@ -30,9 +30,9 @@ type agentMCPServer struct {
 type agentToolCatalogResponse struct {
 	Tools      []agentToolEntry `json:"tools"`
 	MCPServers []agentMCPServer `json:"mcp_servers,omitempty"`
-	// FusionServices are the Fusion services defined in the fusion config
-	// folder; an mcp_tools entry naming one grants the agent that service's
-	// tools when its Fusion switch is on.
+	// FusionServices are the Fusion services and command groups defined in
+	// the fusion config folder; an mcp_tools entry naming one grants the agent
+	// that service's or group's tools when its Fusion switch is on.
 	FusionServices []string `json:"fusion_services,omitempty"`
 	// DefaultTools is the standard set the Agents page's "Default tools"
 	// button writes into an agent's list; an agent has only what it lists.

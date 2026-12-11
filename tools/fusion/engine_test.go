@@ -9,6 +9,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -121,5 +122,63 @@ func TestDataStore_Failures(t *testing.T) {
 	}
 	if err := ds.Delete(ctx, "c", "k"); err == nil || !strings.HasPrefix(err.Error(), "fusion datastore: delete: ") {
 		t.Errorf("delete: %v", err)
+	}
+}
+
+// writeFusionFile writes one Fusion config file into the config's fusion folder.
+func writeFusionFile(t *testing.T, cfg *config.Config, name, body string) {
+	t.Helper()
+	if err := os.MkdirAll(cfg.FusionPath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg.FusionPath(), name), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// commandGroupFile defines one command group under key with one command id.
+func commandGroupFile(key, id string) string {
+	return `{"services": {}, "commands": {"` + key + `": {"name": "Group", "description": "test group",
+  "commands": [{"id": "` + id + `", "name": "Command", "description": "test command",
+    "parameters": [{"name": "command", "description": "fixed", "type": "string", "required": false, "location": "argument", "default": "true"}]}]}}}`
+}
+
+// A command group in the fusion folder is listed by ServiceNames beside the
+// services (once when a service shares its key, sorted), and its tools
+// (<group>_<id>) are granted only to an agent whose mcp_tools names the group.
+func TestCommandGroups_ListedAndGranted(t *testing.T) {
+	freshEngine(t)
+	cfg := fusionConfig(t)
+	cfg.Agents.List = []config.AgentConfig{
+		{ID: "alice", Fusion: true, MCPTools: []string{"weather"}},
+		{ID: "bob", Fusion: true, MCPTools: []string{"wxca"}},
+	}
+	service, err := os.ReadFile(filepath.Join("..", "..", "tests", "capabilities", "testdata", "fusion", "wxca.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFusionFile(t, cfg, "wxca.json", string(service))
+	writeFusionFile(t, cfg, "weather.json", commandGroupFile("weather", "weather"))
+	writeFusionFile(t, cfg, "wxca_commands.json", commandGroupFile("wxca", "uv"))
+
+	if got, want := ServiceNames(cfg), []string{"weather", "wxca"}; !slices.Equal(got, want) {
+		t.Errorf("ServiceNames = %v, want %v", got, want)
+	}
+
+	toolNames := func(agentID string) []string {
+		defs := GlobalProvider.RegisterTools(toolspec.Deps{Cfg: cfg, AgentID: agentID})
+		out := make([]string, 0, len(defs))
+		for _, d := range defs {
+			out = append(out, d.Name)
+		}
+		return out
+	}
+	alice := toolNames("alice")
+	if !slices.Equal(alice, []string{"weather_weather"}) {
+		t.Errorf("alice (weather) tools = %v, want [weather_weather]", alice)
+	}
+	bob := toolNames("bob")
+	if slices.Contains(bob, "weather_weather") || !slices.Contains(bob, "wxca_uv") {
+		t.Errorf("bob (wxca) tools = %v, want wxca_uv and no weather_weather", bob)
 	}
 }

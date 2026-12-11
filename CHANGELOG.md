@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.6.11]
+
+### Added
+
+- **Fusion command groups can be granted per agent.** A command group (a
+  `commands` object in a file in the `fusion/` folder) is now listed under
+  **Fusion services** on the Agents page and in `fusion_services` of
+  `GET /api/agents/tools`, and is granted like a service: the Fusion switch
+  plus the group's key in the agent's `mcp_tools`. Its tools are named
+  `<group>_<id>` (for example `weather_weather`), a naming that comes from
+  MCPFusion 0.4.17.
+
+### Changed
+
+- **Building from source uses the current pnpm, not a pinned one.** The
+  WebUI (`web/frontend`) and the manual (`manual`) no longer pin pnpm 10 in
+  `packageManager`, and their build-script settings in `pnpm-workspace.yaml`
+  moved from `onlyBuiltDependencies`/`ignoredBuiltDependencies` to
+  `allowBuilds`, the key current pnpm reads, and the WebUI declines the
+  agent skills `@tanstack/router-plugin` offers, so `pnpm install` no
+  longer asks to run `pnpm approve`. Install the latest pnpm
+  (`npm install -g pnpm`, or corepack) before building.
+
 ## [0.6.10]
 
 ### Changed
