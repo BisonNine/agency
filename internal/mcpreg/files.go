@@ -114,7 +114,7 @@ type member struct {
 // setJSONMember returns the JSON object doc with the member at keys set to
 // value, every other member kept in its place.
 func setJSONMember(doc []byte, keys []string, value json.RawMessage) ([]byte, error) {
-	if len(keys) == 0 {
+	if len(keys) < 1 { // not == 0: gosec G602 reads only this form as a bounds guard for keys[0]
 		return nil, errors.New("no member named")
 	}
 	members, err := objectMembers(doc)
