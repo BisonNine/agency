@@ -170,7 +170,7 @@ Or download an archive from [GitHub Releases](https://github.com/BisonNine/agenc
 Other options (a bare binary with `agency.sh`, an unattended install, a headless or remote host) are in the manual: [Installing Agency](manual/getting-started/install.md), then [Quick start](manual/getting-started/quickstart.md).
 
 ### Building from source
-We recommend Go version 1.27.4 or later from [go.dev](https://go.dev/dl/). Many operating system repositories ship ancient versions.
+We recommend Go version 1.27.5 or later from [go.dev](https://go.dev/dl/). Many operating system repositories ship ancient versions.
 
 Prerequisites:
 

@@ -1,6 +1,6 @@
 module go.bison9.com/agency
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/a3tai/openclaw-go v1.20260325.0
