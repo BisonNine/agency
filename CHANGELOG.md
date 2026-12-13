@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.12]
+
+### Fixed
+
+- **Slack no longer shows backslashes from Markdown escapes.** When a reply
+  contained a Markdown backslash escape such as `\*`, `\_` or `\#`, Slack
+  showed the backslash as well (`\*`), because Slack's mrkdwn has no escapes.
+  The Slack channel now sends the bare character. Escapes inside code spans
+  and code blocks are left as written. Slack cannot show a literal asterisk
+  pair, so `\*word\*` now appears in bold in Slack.
+
 ## [0.6.11]
 
 ### Added
