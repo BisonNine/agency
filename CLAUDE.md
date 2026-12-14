@@ -33,8 +33,10 @@ internal changes.
   Removed, Fixed.
 - Prefix install-breaking entries with **BREAKING** and give the migration.
 - Write for someone who has not seen the code: name the key or tool.
-- If the topmost version has already been released, say so and ask for the
-  version bump first.
+- If the topmost version has already been released and tagged, bump the
+  patch number by 1 in `app/app.go` without asking, start a new `## [x.y.z]`
+  section for it, then commit and push. Ask before opening a PR, in case
+  other changes should go in first.
 
 ## Product name
 

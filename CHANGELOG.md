@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.6.12]
+
+### Security
+
+- **Built with Go 1.27.5.** Go 1.27.5 fixes standard-library
+  vulnerabilities that Agency's code reaches (GO-2026-7037, GO-2026-7038,
+  GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052; denial of service
+  in HTTP, MIME and JSON parsing, and HTTP/2 connection pooling through an
+  HTTPS proxy). Building from source now needs Go 1.27.5 or later.
+
+### Fixed
+
+- **Slack no longer shows backslashes from Markdown escapes.** When a reply
+  contained a Markdown backslash escape such as `\*`, `\_` or `\#`, Slack
+  showed the backslash as well (`\*`), because Slack's mrkdwn has no escapes.
+  The Slack channel now sends the bare character. Escapes inside code spans
+  and code blocks are left as written. Slack cannot show a literal asterisk
+  pair, so `\*word\*` now appears in bold in Slack.
+
 ## [0.6.11]
 
 ### Added

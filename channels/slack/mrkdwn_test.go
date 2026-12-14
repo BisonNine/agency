@@ -15,6 +15,37 @@ func TestMarkdownToMrkdwn(t *testing.T) {
 		input string
 		want  string
 	}{
+		// Backslash escapes: Slack mrkdwn has none, so the backslash goes.
+		{
+			name:  "escaped asterisk",
+			input: `5 \* 3 = 15`,
+			want:  "5 * 3 = 15",
+		},
+		{
+			name:  "escaped asterisks are not italic",
+			input: `\*not italic\*`,
+			want:  "*not italic*",
+		},
+		{
+			name:  "escaped underscore, hash and backslash",
+			input: `snake\_case \# not a header \\ done`,
+			want:  `snake_case # not a header \ done`,
+		},
+		{
+			name:  "escape beside real emphasis",
+			input: `**bold \*** and *it\*al*`,
+			want:  "*bold ** and _it*al_",
+		},
+		{
+			name:  "backslash before a letter is kept",
+			input: `C:\temp\new`,
+			want:  `C:\temp\new`,
+		},
+		{
+			name:  "escapes in code are untouched",
+			input: "`a \\* b` and\n```\nx \\_ y\n```",
+			want:  "`a \\* b` and\n```\nx \\_ y\n```",
+		},
 		// Bold
 		{
 			name:  "bold",

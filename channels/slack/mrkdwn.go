@@ -43,6 +43,10 @@ var (
 
 	// Inline code spans: `code`
 	reInlineCode = regexp.MustCompile("`[^`\n]+`")
+
+	// Backslash escapes: a backslash before any ASCII punctuation character,
+	// as CommonMark defines them (\*, \_, \#, \\, …).
+	reBackslashEscape = regexp.MustCompile("\\\\([!-/:-@\\[-`{-~])")
 )
 
 // boldPlaceholder is a sentinel used during conversion so that italic processing
@@ -64,6 +68,9 @@ const hRuleSubstitute = "──────────────────�
 //   - Headers (# H1, ## H2, …) → *Header* (Slack has no native headers)
 //   - Horizontal rules (---, ***, ___) → a line of box-drawing characters
 //     (Slack has no horizontal-rule primitive)
+//   - Backslash escapes (\*, \_, \#, …) → the bare character, which is
+//     taken literally by the conversion (Slack mrkdwn has no backslash
+//     escapes and would show the backslash)
 //
 // Elements that Slack renders natively and are left unchanged:
 //   - Backtick code spans and fenced code blocks
@@ -82,6 +89,13 @@ func markdownToMrkdwn(text string) string {
 	// Fenced code blocks first (multi-line), then inline code.
 	text = reFencedCode.ReplaceAllStringFunc(text, save)
 	text = reInlineCode.ReplaceAllStringFunc(text, save)
+
+	// Backslash escapes → the bare character, saved like code so no later
+	// pass treats it as a delimiter (an escaped \* must not become italic).
+	// Escapes inside code are literal in Markdown and were saved above.
+	text = reBackslashEscape.ReplaceAllStringFunc(text, func(m string) string {
+		return save(m[1:])
+	})
 
 	// Horizontal rules → a visible em-dash-style line. Slack has no native
 	// horizontal-rule primitive, but `display:true` payloads use --- as a
