@@ -8,7 +8,7 @@
     "build": "vitepress build; status=$?; mkdir -p ../web/backend/manual && touch ../web/backend/manual/.gitkeep; exit $status",
     "preview": "vitepress preview"
   },
-  "devDependencies": {
+  "dependencies": {
     "vitepress": "1.6.4"
   }
 }

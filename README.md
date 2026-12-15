@@ -294,7 +294,9 @@ To reduce the risk of financial surprises, we strongly recommend using prepaid A
 
 Copyright (c) 2025-2026 Bison9 Software, a division of Tenebris Technologies Inc.
 
-This software is licensed under the MIT License. Please see `LICENSE` for details.
+This software is licensed under the MIT License. Please see `LICENSE` for details. The
+licences of the open source components it includes are in `opensource.txt` in
+every release archive, and in `/usr/share/doc/agency/` in the Debian package.
 
 ## Trademarks
 

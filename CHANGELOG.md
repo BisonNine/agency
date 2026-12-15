@@ -10,6 +10,15 @@
   in HTTP, MIME and JSON parsing, and HTTP/2 connection pooling through an
   HTTPS proxy). Building from source now needs Go 1.27.5 or later.
 
+### Changed
+
+- **The open source licence file is now `opensource.txt` and is complete.** It
+  replaces `OPEN-SOURCE-LICENSES.txt` in every release archive and, in the
+  Debian package, in `/usr/share/doc/agency/`. It now also covers the
+  JavaScript packages and fonts in the WebUI and the manual, and Go itself,
+  includes the licence text of `modernc.org/mathutil`, which was blank, and
+  gives a source link for every component.
+
 ### Fixed
 
 - **Slack no longer shows backslashes from Markdown escapes.** When a reply
