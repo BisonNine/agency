@@ -237,6 +237,7 @@
       "max_tool_iterations": 1,
       "context_window": 1,
       "max_media_size": 1,
+      "tool_output_retention_days": 1,
       "compression": {
         "trigger": {
           "min_percent": 1,

@@ -856,6 +856,11 @@ type AgentDefaults struct {
 	MaxToolIterations int      `json:"max_tool_iterations"             env:"AGENCY_AGENTS_DEFAULTS_MAX_TOOL_ITERATIONS"`
 	ContextWindow     int      `json:"context_window,omitempty"        env:"AGENCY_AGENTS_DEFAULTS_CONTEXT_WINDOW"`
 	MaxMediaSize      int      `json:"max_media_size,omitempty"        env:"AGENCY_AGENTS_DEFAULTS_MAX_MEDIA_SIZE"`
+	// ToolOutputRetentionDays is how many days a document a tool produced
+	// stays in an agent's workspace (files/tool-output) after it was
+	// delivered to the user. 0 is the default (7); a negative value keeps
+	// them until they are removed by hand.
+	ToolOutputRetentionDays int `json:"tool_output_retention_days,omitempty" env:"AGENCY_AGENTS_DEFAULTS_TOOL_OUTPUT_RETENTION_DAYS"`
 	// Compression is the default context-compaction policy for every agent
 	// (overridable per agent via AgentConfig.Compression). See CompressionConfig.
 	Compression *CompressionConfig `json:"compression,omitempty"`
@@ -894,6 +899,24 @@ func (d *AgentDefaults) GetMaxMediaSize() int {
 		return d.MaxMediaSize
 	}
 	return DefaultMaxMediaSize
+}
+
+// DefaultToolOutputRetentionDays is how long a delivered tool document is
+// kept in the workspace when tool_output_retention_days is not set.
+const DefaultToolOutputRetentionDays = 7
+
+// GetToolOutputRetentionDays returns the days a delivered tool document is
+// kept: the configured number, the default for 0, and 0 (never removed) for
+// a negative setting.
+func (d *AgentDefaults) GetToolOutputRetentionDays() int {
+	switch {
+	case d.ToolOutputRetentionDays > 0:
+		return d.ToolOutputRetentionDays
+	case d.ToolOutputRetentionDays < 0:
+		return 0
+	default:
+		return DefaultToolOutputRetentionDays
+	}
 }
 
 // Turn/tool/progress defaults. A turn is the whole exchange for one user

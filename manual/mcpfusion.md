@@ -36,6 +36,71 @@ service. Its tools are named `<group>_<id>`, after the group's key in the
 The [Check Up](admin/checkup.md) report lists the `fusion/` folder and the token store under
 Data.
 
+## Sending a command's output straight to the user
+
+A command that prints a finished document, such as a weather report in
+Markdown, can say so with a `document` block. The agent can then have the
+output sent to the user as a chat message or as a file, instead of reading
+it and typing it out again.
+
+```json
+{
+  "id": "weather",
+  "name": "Weather",
+  "description": "Weather forecast for a location",
+  "document": {
+    "filename": "weather-{location}.md",
+    "deliver": "file"
+  },
+  "parameters": [ ... ]
+}
+```
+
+- `filename` (required) is the name of the file. `{location}` is replaced
+  with the value of the command's `location` parameter; only letters,
+  digits, `_` and `-` of the value are kept. It must be a file name, not a
+  path.
+- `mimeType` is optional; it is taken from the extension otherwise.
+- `deliver` is optional and sets what happens when the agent does not say:
+  `return`, `show` or `file`. Without it the default is `return`.
+
+Such a tool has one more argument, `deliver`, which the agent sets for each
+call:
+
+| `deliver` | The user gets | The agent gets |
+|---|---|---|
+| `return` | nothing | the whole output, as for any other tool |
+| `show` | the document's text as a chat message | a note that it was sent, and where the copy is |
+| `file` | the document as a file, for example `weather-toronto.md` | a note that it was sent, and where the copy is |
+
+You can ask for either in the chat ("send me the forecast as a file"); the
+agent chooses the argument.
+
+What to know:
+
+- The document is the command's standard output only. The exit code and
+  stderr are left out of it.
+- With `show` and `file`, a copy is saved in the agent's workspace as
+  `files/tool-output/<yyyymmdd>-<filename>`, for example
+  `files/tool-output/20261216-weather-toronto.md`. A second run on the same
+  day replaces that day's copy. An agent with a file-reading tool can read
+  the copies later, for instance to compare several days.
+- Copies are removed after 7 days. Set
+  `agents.defaults.tool_output_retention_days` in `config.json` to keep
+  them for another number of days, or to `-1` to keep them until you
+  delete them. Only files whose name starts with a date are removed.
+- When the document cannot be delivered, the agent gets the output instead
+  and is told why, so it can still answer. This happens in a reply to
+  another agent, in a turn with no chat (`agency agent`, a scheduled task
+  with no chat, a service token), when the command fails or prints
+  nothing, and for `file` in a chat that can't receive files (the WebUI
+  chat, devices and SecMsg) or when the file is larger than
+  `agents.defaults.max_media_size`.
+- `show` needs text output. Anything else is refused as a message; use
+  `file`.
+- The agent needs no extra tool grant: it can only send the command's own
+  output to the chat it is already answering.
+
 ## How a service signs in
 
 The definition says how Agency authenticates to the service:

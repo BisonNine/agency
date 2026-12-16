@@ -15,6 +15,7 @@ import (
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/routing"
+	"go.bison9.com/agency/tools"
 )
 
 // GlobalProvider mounts MCPFusion's config-driven REST-API tools under the
@@ -61,6 +62,17 @@ func (globalFusionProvider) RegisterTools(deps toolspec.Deps) []toolspec.ToolDef
 	tenant := routing.NormalizeAgentID(deps.AgentID)
 	all := eng.ToolSpecDefinitions(tenant)
 	defs := allowedDefs(all, c.AgentByID(deps.AgentID))
+
+	// A command whose output is a document (a "document" block in its Fusion
+	// config) gets the "deliver" argument: the agent can have the output
+	// sent to the user as a message or a file instead of reading it. The
+	// wrapper goes outside the untrusted marking, so what the model reads
+	// of the output stays marked.
+	if host, ok := deps.Host.(tools.ToolDeps); ok {
+		for i := range defs {
+			defs[i] = tools.WithDocumentDelivery(defs[i], host)
+		}
+	}
 
 	// Fusion on with nothing granted is a configuration state, not an outage:
 	// it is logged here and shown on the Check Up page, never alerted.

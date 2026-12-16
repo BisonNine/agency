@@ -7,18 +7,21 @@ package fusion
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"go.bison9.com/agent/toolspec"
 
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/internal/testalerts"
+	"go.bison9.com/agency/tools"
 )
 
 // freshEngine lets the test build the process's shared engine anew, and
@@ -180,5 +183,87 @@ func TestCommandGroups_ListedAndGranted(t *testing.T) {
 	bob := toolNames("bob")
 	if slices.Contains(bob, "weather_weather") || !slices.Contains(bob, "wxca_uv") {
 		t.Errorf("bob (wxca) tools = %v, want wxca_uv and no weather_weather", bob)
+	}
+}
+
+// fileRecorder is a tools.FileSender that keeps what it was asked to send.
+type fileRecorder struct {
+	name string
+	data string
+}
+
+func (r *fileRecorder) SendFiles(_ context.Context, _, _ string, files []tools.OutgoingFile) ([]error, error) {
+	for _, f := range files {
+		b, err := io.ReadAll(f.File)
+		if err != nil {
+			return nil, err
+		}
+		r.name, r.data = f.Filename, string(b)
+	}
+	return make([]error, len(files)), nil
+}
+
+// End to end through the real Fusion engine: a command with a "document"
+// block in its config gets the "deliver" argument, and a call that asks for
+// a file sends the command's standard output, alone, to the turn's chat and
+// saves a dated copy in the agent's workspace; the model is told the path,
+// not the content.
+func TestCommandDocument_DeliveredAsAFile(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("needs /bin/sh")
+	}
+	freshEngine(t)
+	cfg := fusionConfig(t)
+	cfg.Agents.List = []config.AgentConfig{{ID: "alice", Fusion: true, MCPTools: []string{"weather"}}}
+	writeFusionFile(t, cfg, "weather.json", `{"services": {}, "commands": {"weather": {"name": "Weather", "description": "weather",
+  "commands": [{"id": "forecast", "name": "Forecast", "description": "forecast for a city",
+    "document": {"filename": "weather-{city}.md", "deliver": "file"},
+    "parameters": [
+      {"name": "executable", "description": "x", "type": "string", "location": "control", "default": "/bin/sh", "static": true},
+      {"name": "flag", "description": "x", "type": "string", "location": "argument", "default": "-c", "static": true},
+      {"name": "script", "description": "x", "type": "string", "location": "argument", "default": "printf '# Forecast\\nSunny\\n'", "static": true},
+      {"name": "city", "description": "the city", "type": "string", "required": true, "location": "environment"}]}]}}}`)
+
+	workspace := t.TempDir()
+	sender := &fileRecorder{}
+	defs := GlobalProvider.RegisterTools(toolspec.Deps{
+		Cfg: cfg, AgentID: "alice",
+		Host: tools.ToolDeps{Cfg: cfg, Workspace: workspace, Files: sender},
+	})
+	if len(defs) != 1 || defs[0].Name != "weather_forecast" {
+		t.Fatalf("tools = %+v", defs)
+	}
+	props, _ := defs[0].Schema()["properties"].(map[string]any)
+	deliver, _ := props[tools.DeliverArg].(map[string]any)
+	if deliver == nil || deliver["default"] != "file" {
+		t.Fatalf("schema has no deliver argument defaulting to file: %+v", props)
+	}
+
+	ctx := tools.WithReplyChat(context.Background(), tools.ReplyChat{Channel: "telegram", ChatID: "42"})
+	res, err := defs[0].Handler(&toolspec.ToolCall{Ctx: ctx, AgentID: "alice", Args: map[string]any{"city": "Toronto"}})
+	if err != nil || res == nil || res.IsError {
+		t.Fatalf("call failed: %+v, %v", res, err)
+	}
+	if sender.name != "weather-Toronto.md" || sender.data != "# Forecast\nSunny\n" {
+		t.Errorf("sent %q: %q", sender.name, sender.data)
+	}
+	saved := tools.ToolOutputDir + "/" + time.Now().Format("20060102") + "-weather-Toronto.md"
+	if !strings.Contains(res.ForLLM, "A copy is saved as "+saved) || strings.Contains(res.ForLLM, "Sunny") {
+		t.Errorf("ForLLM = %q, want the saved path and not the content", res.ForLLM)
+	}
+	if data, err := os.ReadFile(filepath.Join(workspace, filepath.FromSlash(saved))); err != nil || string(data) != "# Forecast\nSunny\n" {
+		t.Errorf("saved copy = %q, %v", data, err)
+	}
+
+	// "return" gives the model the whole output, marked untrusted, and
+	// sends nothing.
+	sender.name = ""
+	ret, err := defs[0].Handler(&toolspec.ToolCall{Ctx: ctx, AgentID: "alice",
+		Args: map[string]any{"city": "Toronto", tools.DeliverArg: "return"}})
+	if err != nil || ret.IsError {
+		t.Fatalf("return call failed: %+v, %v", ret, err)
+	}
+	if !strings.Contains(ret.ForLLM, "Sunny") || !strings.Contains(ret.ForLLM, "Exit Code: 0") || sender.name != "" {
+		t.Errorf("return: ForLLM = %q, sent %q", ret.ForLLM, sender.name)
 	}
 }

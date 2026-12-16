@@ -30,6 +30,7 @@ import (
 	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/internal/perms"
 	"go.bison9.com/agency/logger"
+	"go.bison9.com/agency/tools"
 	"go.bison9.com/agency/utils"
 )
 
@@ -101,11 +102,24 @@ func newReadTool(
 // isUntrustedReadPath reports whether path resolves to an untrusted staging or
 // external location whose contents should be fenced with untrusted.Wrap:
 // inbound media attachments (<workspace>/tmp/), sub-agent outputs
-// (<workspace>/tasks/), forum transcripts/outputs (<workspace>/forums/), or an
+// (<workspace>/tasks/), forum transcripts/outputs (<workspace>/forums/),
+// delivered tool documents (<workspace>/files/tool-output/), or an
 // external directory outside the workspace (such as allowed_folders) that is
 // not an allow-listed host path (for example the global skills directory).
-// Normal workspace files (files/, skills/, maestro/, classifiers/, state/shell/)
+// Other workspace files (files/, skills/, maestro/, classifiers/, state/shell/)
 // are left unwrapped so coding and skill-reading workflows behave unchanged.
+// untrustedWorkspacePath reports whether the workspace-relative path parts
+// name an untrusted location: tmp/, tasks/, forums/, or the folder delivered
+// tool documents are saved in.
+func untrustedWorkspacePath(parts []string) bool {
+	switch parts[0] {
+	case "tmp", "tasks", "forums":
+		return true
+	}
+	out := strings.Split(tools.ToolOutputDir, "/")
+	return len(parts) >= len(out) && slices.Equal(parts[:len(out)], out)
+}
+
 func (t *ReadFileTool) isUntrustedReadPath(path string) bool {
 	if t.workspace == "" {
 		return false
@@ -130,24 +144,14 @@ func (t *ReadFileTool) isUntrustedReadPath(path string) bool {
 		if len(parts) == 0 {
 			return false
 		}
-		switch parts[0] {
-		case "tmp", "tasks", "forums":
-			return true
-		default:
-			return false
-		}
+		return untrustedWorkspacePath(parts)
 	}
 	if rel, ok := under(t.workspace, absTarget); ok {
 		parts := splitPath(rel)
 		if len(parts) == 0 {
 			return false
 		}
-		switch parts[0] {
-		case "tmp", "tasks", "forums":
-			return true
-		default:
-			return false
-		}
+		return untrustedWorkspacePath(parts)
 	}
 	return true
 }
