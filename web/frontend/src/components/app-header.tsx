@@ -2,8 +2,7 @@
  * Copyright (c) 2025-2026 Bison9 Software                                    *
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
-
-import { IconBook, IconMenu2, IconMoon, IconSun } from "@tabler/icons-react"
+import { IconMenu2, IconMoon, IconSun } from "@tabler/icons-react"
 import { Link } from "@tanstack/react-router"
 
 import { Logo } from "@/components/logo"
@@ -30,23 +29,14 @@ export function AppHeader() {
       </div>
 
       <div className="text-muted-foreground flex items-center gap-1 text-sm font-medium md:gap-2">
-        <Button variant="ghost" size="icon" className="size-8" asChild>
-          <a
-            href="https://github.com/BisonNine/agency"
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`${name} on GitHub`}
-          >
-            <IconBook className="size-4.5" />
-          </a>
-        </Button>
-
         <Button
           variant="ghost"
           size="icon"
           className="size-8"
           onClick={toggleTheme}
-          aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          aria-label={
+            theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+          }
         >
           {theme === "dark" ? (
             <IconSun className="size-4.5" />

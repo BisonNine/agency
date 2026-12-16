@@ -112,7 +112,7 @@ export default defineConfig({
           { text: "HTTPS and certificates", link: "/admin/https" },
           { text: "Network access", link: "/admin/network" },
           { text: "Remote access", link: "/admin/remote-access" },
-          { text: "Check Up", link: "/admin/checkup" },
+          { text: "Check up", link: "/admin/checkup" },
           { text: "Audit log", link: "/admin/audit" },
           { text: "Alerts", link: "/admin/alerts" },
           { text: "Backup and restore", link: "/admin/backup" },

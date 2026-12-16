@@ -2,7 +2,6 @@
  * Copyright (c) 2025-2026 Bison9 Software                                    *
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
-
 import { IconChevronRight } from "@tabler/icons-react"
 import {
   IconActivityHeartbeat,
@@ -53,8 +52,8 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar"
 import { useSidebarChannels } from "@/hooks/use-sidebar-channels"
-import { LOGIN_PATH } from "@/lib/auth-redirect"
 import { teardownChatStore } from "@/lib/agency-chat-controller"
+import { LOGIN_PATH } from "@/lib/auth-redirect"
 import { useProductNames } from "@/store/product"
 
 interface NavSubItem {
@@ -424,6 +423,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
+          {/* Sign out is the last entry of the menu, styled as its
+              neighbours: an action, so a button rather than a link. */}
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip={t("auth.logout")}
+              onClick={() => void handleLogout()}
+              data-testid="nav-logout"
+              className="text-muted-foreground hover:bg-muted/60 h-9 px-3"
+            >
+              <IconLogout className="size-4 opacity-60" />
+              <span>{t("auth.logout")}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarContent>
       {/* Status sits below the collapsible groups rather than inside one: it
@@ -464,21 +476,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        <div className="text-muted-foreground flex items-center justify-between px-3 pb-2 text-xs">
-          <span data-testid="nav-product">
-            {name}
-            {version ? ` v${version}` : ""}
-          </span>
-          <button
-            type="button"
-            onClick={() => void handleLogout()}
-            title={t("auth.logout")}
-            data-testid="nav-logout"
-            className="hover:text-foreground flex items-center gap-1 rounded px-1 py-0.5 transition-colors"
-          >
-            <IconLogout className="size-3.5" />
-            <span>{t("auth.logout")}</span>
-          </button>
+        <div
+          className="text-muted-foreground px-3 pb-2 text-xs"
+          data-testid="nav-product"
+        >
+          {name}
+          {version ? ` v${version}` : ""}
         </div>
       </SidebarFooter>
       <SidebarRail />

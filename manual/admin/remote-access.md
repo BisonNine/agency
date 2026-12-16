@@ -74,7 +74,7 @@ failed sign-ins never lock out an address, because localhost never is. With it, 
 address the proxy reports, from the `X-Real-IP` header or else the first
 `X-Forwarded-For` entry. See
 [Behind a reverse proxy](./network.md#behind-a-reverse-proxy).
-If step 4 is missing, the **Network** page and [Check Up](./checkup.md) say
+If step 4 is missing, the **Network** page and [Check up](./checkup.md) say
 "Requests arrive through a proxy that is not trusted".
 
 Ports, scope and **Listen on** need a restart; the page offers **Restart now**.
@@ -211,7 +211,7 @@ machine connects to it. On **Network**, Agency refuses to start with
 
 - **Addresses** on the **Network** page, and `agency status` on the server, show
   where Agency can be opened.
-- [Check Up](./checkup.md) shows one row per listener, whether it is
+- [Check up](./checkup.md) shows one row per listener, whether it is
   encrypted, and which networks are allowed.
 
 ## Related pages

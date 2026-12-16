@@ -149,7 +149,7 @@ chat ID, also for a direct chat.
 Agency does not support Matrix end-to-end encryption. In an encrypted room it
 cannot read the messages, so it never answers there. The first time it sees an
 encrypted room it logs a warning naming the room, and
-[Check Up](../admin/checkup.md) lists it under **Encrypted Matrix rooms** until
+[Check up](../admin/checkup.md) lists it under **Encrypted Matrix rooms** until
 Agency restarts.
 
 - Create the chat or room with encryption turned off. Many Matrix apps turn
@@ -203,9 +203,9 @@ Matrix apps treat `/` themselves, so use `!status` there. See
 - **Channel send failed** (alert, for `matrix`): a reply could not be posted
   after several tries, for example because the account has left the room.
 
-The [Check Up](../admin/checkup.md) full report lists the channel with its
+The [Check up](../admin/checkup.md) full report lists the channel with its
 homeserver and account, who may write and when it answers in rooms; with `*`
-in **Allow From**, Check Up lists it under **Channels accepting any sender**.
+in **Allow From**, Check up lists it under **Channels accepting any sender**.
 
 ## Related pages
 

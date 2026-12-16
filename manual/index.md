@@ -16,5 +16,5 @@ New to Agency? Start with the [Overview](./getting-started/overview.md), then fo
 | [Maestro](./maestro.md) | Projects, task lists and worker sub-agents for large, multi-step work. |
 | [MCPFusion](./mcpfusion.md) | Turning REST APIs into tools, with each agent signing in on its own. |
 | [MCP](./mcp.md) | Agency as an MCP server for CLI models and other clients, and as a client of external MCP servers. |
-| [Security and administration](./admin/index.md) | Signing in, HTTPS, network access, remote access, Check Up, the audit log, alerts, backups and logs. |
+| [Security and administration](./admin/index.md) | Signing in, HTTPS, network access, remote access, Check up, the audit log, alerts, backups and logs. |
 | [Reference](./reference/index.md) | The configuration file, the command line, chat commands, troubleshooting and the glossary. |

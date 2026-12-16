@@ -220,8 +220,8 @@ Commands such as `/status` work here. Start them with `/` or `!`. See
   from an account the daemon keeps receive-only is not an error; it is logged
   and not alerted.
 
-The [Check Up](../admin/checkup.md) full report lists each daemon with its
-address and who may write; with `*` in **Allow From**, Check Up lists it under
+The [Check up](../admin/checkup.md) full report lists each daemon with its
+address and who may write; with `*` in **Allow From**, Check up lists it under
 **Channels accepting any sender**.
 
 ## Related pages

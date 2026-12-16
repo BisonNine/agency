@@ -113,11 +113,11 @@ Every tool call, configuration save, sign-in and restart, newest first. Filter b
 
 See [Audit log](../admin/audit.md).
 
-## Check Up
+## Check up
 
 The settings that most often need attention, as a table with **Action**, **Item** and **Status**. **Full report** downloads a PDF of everything the install can do.
 
-See [Check Up](../admin/checkup.md).
+See [Check up](../admin/checkup.md).
 
 ## Status
 
@@ -129,4 +129,4 @@ Opens this manual in a new tab.
 
 ## Sign out
 
-The version is shown at the bottom of the sidebar, next to **Sign out**. See [Signing in](../admin/login.md).
+In the sidebar, below **Check up**. Ends your session and returns to the sign-in page. See [Signing in](../admin/login.md).

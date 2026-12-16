@@ -50,7 +50,7 @@ The agent has one conversation. Messages from other channels, such as Telegram, 
 
 ## 5. Check the install
 
-Open **Check Up** in the sidebar. It lists the security-relevant settings of this install and marks the ones that need attention. A row **No tools (…)** means an agent still has no tools. See [Check Up and the full report](../admin/checkup.md).
+Open **Check up** in the sidebar. It lists the security-relevant settings of this install and marks the ones that need attention. A row **No tools (…)** means an agent still has no tools. See [Check up and the full report](../admin/checkup.md).
 
 ## Next steps
 

@@ -60,7 +60,7 @@ To keep bypass off and still let the CLI use Agency's tools, allow those tools i
 
 For OpenCode, unticking the box only removes `--auto`; OpenCode's own configuration decides what its built-in tools may do.
 
-Either way, the [Check Up](../admin/checkup.md) page has one row per CLI provider saying which state it is in.
+Either way, the [Check up](../admin/checkup.md) page has one row per CLI provider saying which state it is in.
 
 ## Extra arguments
 
@@ -72,7 +72,7 @@ A model's `env` (also `config.json` only) sets extra environment variables for t
 
 ## Where the CLI runs
 
-The CLI runs in the model's **Workspace Path** (`workspace`). When that is empty, it runs in `<AGENCY_HOME>/cli`, shared by all CLI models. The **Check Up** report lists each CLI model's command line and working directory.
+The CLI runs in the model's **Workspace Path** (`workspace`). When that is empty, it runs in `<AGENCY_HOME>/cli`, shared by all CLI models. The **Check up** report lists each CLI model's command line and working directory.
 
 Temporary agents created fresh at run time (see [Sub-agents](../agents/subagents.md)) are the exception: their CLI runs in the agent's own empty folder and never with the bypass flag, whatever the checkbox says.
 
@@ -97,7 +97,7 @@ Each CLI has to be told about this server once, as the service user, under the n
 | **Not checked** | Agency could not read the CLI's settings. Registering still works; the command line below shows the same thing by hand. |
 | **Tool server is off** | There is no address to register. The label links to **MCP** → **Config**, where the server is turned on. |
 
-The [Check Up](../admin/checkup.md) page has a **Tool server** row for each CLI in use, with the same state, linked to this section. Each registration is recorded in the [audit log](../admin/audit.md).
+The [Check up](../admin/checkup.md) page has a **Tool server** row for each CLI in use, with the same state, linked to this section. Each registration is recorded in the [audit log](../admin/audit.md).
 
 Agency reads Claude, Codex and Antigravity through their own `mcp` commands, and OpenCode and Cursor from their settings files (`~/.config/opencode/opencode.json`, `~/.cursor/mcp.json`). It writes Cursor's file itself, keeping everything else in it, then approves the entry with `cursor-agent mcp enable agency`; it leaves a file that does not parse alone.
 

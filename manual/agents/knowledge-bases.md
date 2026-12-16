@@ -26,7 +26,7 @@ With the switch off the agent has none of these. **Denied tools** still removes 
 
 The agent names a shared knowledge base with the `shared/` prefix, for example `shared/pentesting`, so its own `pentesting` and `shared/pentesting` are two different knowledge bases. The agent cannot create a shared knowledge base; writing to one that is read-only or not listed is refused with a message naming it.
 
-A duplicate or invalid name and a folder that is not an absolute path are refused when you save, for example "Alice has more than one shared knowledge base named "pentesting"." A shared folder that does not exist is marked **Folder not found** on its row, and Check Up lists it; the agent simply does not have that knowledge base until the folder is there. While the switch is off the list says "Not used: knowledge bases are off for this agent."
+A duplicate or invalid name and a folder that is not an absolute path are refused when you save, for example "Alice has more than one shared knowledge base named "pentesting"." A shared folder that does not exist is marked **Folder not found** on its row, and Check up lists it; the agent simply does not have that knowledge base until the folder is there. While the switch is off the list says "Not used: knowledge bases are off for this agent."
 
 New files in a shared folder get the folder's own permissions (without execute), so a folder shared with a group stays shared; a changed file keeps its permissions. Files in the agent's own knowledge bases get the same permissions as the rest of its workspace.
 

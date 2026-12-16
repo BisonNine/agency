@@ -15,7 +15,7 @@ When you turn the switch on and no model is set, the agent's first model is writ
 
 - There is no fallback. When the model fails or is in cooldown, the items are left for the next run.
 - A CLI model runs in an empty folder of its own and never with **Allow CLI to bypass restrictions**, whatever the provider says.
-- A model that is no longer one of the agent's models is marked on the card and on [Check Up](#check-up), and the agent's classifiers fail until you pick another.
+- A model that is no longer one of the agent's models is marked on the card and on [Check up](#check-up), and the agent's classifiers fail until you pick another.
 
 Turning the switch off stops the agent's classifiers and removes its classifier tools. Its classifiers are kept and start again when you turn it back on. An agent that [represents a person](./human-agents.md) cannot have classifiers.
 
@@ -45,9 +45,9 @@ The agent's guide tells it to:
 
 Each classifier is one file, `classifiers/<id>.json` in the agent's workspace, beside `classifiers/state.db`, which records what has been handled. The agent's file tools can read the folder but not write it, so every change goes through the classifier tools and their checks.
 
-You can edit a definition file by hand. Agency reads it again when it changes and checks it the same way. A file that fails the checks is not run, is logged once, is reported to the agent like a [failed run](#failed-runs), and is marked on Check Up; it is never deleted.
+You can edit a definition file by hand. Agency reads it again when it changes and checks it the same way. A file that fails the checks is not run, is logged once, is reported to the agent like a [failed run](#failed-runs), and is marked on Check up; it is never deleted.
 
-When `classifiers/state.db` can't be opened, none of the agent's classifiers runs. Agency logs an error, raises an [alert](../admin/alerts.md), tells the agent and your chat ("Classifiers can't run: their state could not be opened."), once a day while it lasts (a restart can repeat it once), and marks it on Check Up, with the error the service last met.
+When `classifiers/state.db` can't be opened, none of the agent's classifiers runs. Agency logs an error, raises an [alert](../admin/alerts.md), tells the agent and your chat ("Classifiers can't run: their state could not be opened."), once a day while it lasts (a restart can repeat it once), and marks it on Check up, with the error the service last met.
 
 ## The definition
 
@@ -145,7 +145,7 @@ Most list tools return a page at a time, often 50 or 100 items. A source without
 
 - Every page is listed before any item is handled, so an action that moves an item out of the source cannot shift the pages.
 - A run stops asking for pages once it has found `items_per_run` items to handle; the rest are taken by the next runs. `classifier_status` then shows the last run's `listing` as `items_per_run` and `more_items` as true. `complete` means the source was listed to its end.
-- `paging.max_pages` bounds the pages of one run; without it the install's `max_source_pages` applies. A run that reaches the maximum with pages left handles what it listed and then fails ("source mail_list_messages lists more items than the 100 pages one run reads, so the rest were not seen; ..."): narrow what the source lists or raise the maximum. This is reported like any [failed run](#failed-runs) and marked on Check Up.
+- `paging.max_pages` bounds the pages of one run; without it the install's `max_source_pages` applies. A run that reaches the maximum with pages left handles what it listed and then fails ("source mail_list_messages lists more items than the 100 pages one run reads, so the rest were not seen; ..."): narrow what the source lists or raise the maximum. This is reported like any [failed run](#failed-runs) and marked on Check up.
 - A tool that ignores the paging argument returns the same page again; the run fails and says so.
 - Oldest first is the better order when the tool can sort: a backlog is handled in date order and pages do not shift while they are listed.
 
@@ -176,7 +176,7 @@ files/classifiers/inbox-priority/
 - The files are read on every run, so an edit applies on the next run. Items already handled are not reprocessed.
 - Each file may have up to 256 KiB and the folder's files 1 MiB together; the text, with `instructions` and `rules`, counts toward `max_prompt_chars`.
 - A save accepts files that do not exist yet, but refuses ones that exist and cannot be read or are over `max_prompt_chars`.
-- When a file or folder is missing or cannot be read, or the text is over `max_prompt_chars`, the run classifies nothing and ends in error, naming the path: in `classifier_status`, on the Check Up **Classifiers** table and, as `report.summary` says, in the summary.
+- When a file or folder is missing or cannot be read, or the text is over `max_prompt_chars`, the run classifies nothing and ends in error, naming the path: in `classifier_status`, on the Check up **Classifiers** table and, as `report.summary` says, in the summary.
 - `classifier_test` shows the system prompt with the files loaded.
 
 ### Which rule decided
@@ -298,9 +298,9 @@ Absent or 0 uses the default; a negative value is refused. A definition above a 
 
 A definition that leaves its own settings out uses: `items_per_run` = `max_items_per_run`, `parallel` 1, `stop_after_failures` 5, `max_attempts` 5, `source.paging.max_pages` = `max_source_pages`, `fetch.max_chars` = `max_item_chars`, `activity_hours` 72.
 
-## Check Up
+## Check up
 
-[Check Up](../admin/checkup.md) shows:
+[Check up](../admin/checkup.md) shows:
 
 - **Classifier model (agent)**: none set, or not in Classification (the row says so when the Classification list is empty).
 - **Classifier (agent: id)**: a definition file that is not run, with the reason.

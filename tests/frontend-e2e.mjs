@@ -1600,7 +1600,7 @@ if (useGroup("G", "System page — load, edit, persist, restore, redirect, class
 // end, then waits for the reload. A model is only ever added to Transcription
 // when its provider serves speech and has an API key, so no check can raise
 // the "Speech backend not usable" alert.
-if (useGroup("U", "Task models page — six lists: add, reorder, list settings, limit, leave, remove, Agents and Check Up")) {
+if (useGroup("U", "Task models page — six lists: add, reorder, list settings, limit, leave, remove, Agents and Check up")) {
   const JSON_HDR = { "Content-Type": "application/json" }
   const TITLES = {
     text: "Generate text",
@@ -1889,7 +1889,7 @@ if (useGroup("U", "Task models page — six lists: add, reorder, list settings, 
       return `${ID}: all four granted`
     })
 
-    await check(9, "Check Up names the empty Transcription and Describe images lists, each from its own list", async () => {
+    await check(9, "Check up names the empty Transcription and Describe images lists, each from its own list", async () => {
       const rowsFor = async () => {
         const j = (await api("/api/report/assessment")).json
         return (j?.assessment ?? []).filter((r) => r.item === "Speech to text" || r.item === "Vision")
@@ -1916,7 +1916,7 @@ if (useGroup("U", "Task models page — six lists: add, reorder, list settings, 
       const body = await text()
       await close()
       assert(problems.length === 0, `console errors: ${problems[0]}`)
-      for (const r of rows) assert(body.includes(r.item), `Check Up page lacks the ${r.item} row`)
+      for (const r of rows) assert(body.includes(r.item), `Check up page lacks the ${r.item} row`)
       return rows.map((r) => `${r.item}: ${r.status}`).join("; ") || "both lists have a usable model"
     })
 
@@ -2837,7 +2837,7 @@ if (useGroup("K", "Logs, MCP, memory, task models, report")) {
     }
   })
 
-  await check(4, "the Check Up page shows the identity line, the assessment table and the PDF button", async () => {
+  await check(4, "the Check up page shows the identity line, the assessment table and the PDF button", async () => {
     const { close, page, problems } = await open("/agents")
     const nav = page.getByTestId("nav-report")
     const navLabel = (await nav.innerText()).trim()
@@ -2852,8 +2852,8 @@ if (useGroup("K", "Logs, MCP, memory, task models, report")) {
     const href = await download.getAttribute("href")
     const label = (await download.innerText()).trim()
     await close()
-    assert(navLabel === "Check Up", `sidebar label = ${JSON.stringify(navLabel)}`)
-    assert(heading === "Check Up", `page heading = ${JSON.stringify(heading)}`)
+    assert(navLabel === "Check up", `sidebar label = ${JSON.stringify(navLabel)}`)
+    assert(heading === "Check up", `page heading = ${JSON.stringify(heading)}`)
     assert(new RegExp(`^${escapeRegExp(PRODUCT.name)} \\d+\\.\\d+\\.\\d+`).test(identity), `identity line = ${JSON.stringify(identity)}`)
     assert(identity.includes(" on "), `identity line names no platform: ${identity}`)
     assert(headers.join("|") === "Action|Item|Status", `table headers = ${headers.join("|")}`)
@@ -3000,7 +3000,7 @@ if (useGroup("K", "Logs, MCP, memory, task models, report")) {
     return `${servers.length} servers, listen ${listen}, max tokens ${maxTokens}`
   })
 
-  await check(11, "Check Up has a tool server row for every CLI in use", async () => {
+  await check(11, "Check up has a tool server row for every CLI in use", async () => {
     const LABELS = {
       registered: "Registered.",
       not_registered: "Not registered.",

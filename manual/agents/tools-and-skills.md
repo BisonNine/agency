@@ -9,7 +9,7 @@ An agent has only the tools and skills you grant it; this page shows how to gran
 - New agents start with neither.
 - The one exception is the `billing` tool, which every agent has: it reads and sets the [billing code](../admin/billing.md) the agent's model calls are recorded under. **Denied tools** removes it.
 
-An agent with no tools at all (no internal tools, no MCP or Fusion access, no tool suite) is told in its instructions that it has no tools, and asks the person to enable them in the web interface when a request needs one. [Check Up](../admin/checkup.md) lists every enabled agent with an empty tools list as **No tools (Alice)**.
+An agent with no tools at all (no internal tools, no MCP or Fusion access, no tool suite) is told in its instructions that it has no tools, and asks the person to enable them in the web interface when a request needs one. [Check up](../admin/checkup.md) lists every enabled agent with an empty tools list as **No tools (Alice)**.
 
 A tool an agent is not granted is not offered to its model at all, so it cannot be called by any route: from a chat, from another agent, from a scheduled job or over MCP.
 
@@ -76,7 +76,7 @@ The `shell_exec` box under **Internal tools** lets the agent run commands on thi
 - `shell_ctrl` comes with `shell_exec`: it manages the commands the agent runs in the background. Add it to **Denied tools** to withhold it. See [Shell commands and jobs](./shell.md).
 - `agent_cancel` comes with `agent_spawn`: the agent cancels its own sub-agents with it. Add it to **Denied tools** to withhold it. See [Sub-agents](./subagents.md#stopping-sub-agents).
 - If `shell_exec` is also in **Denied tools**, its row shows "Ignored: blocked by Denied tools." and the agent cannot run commands.
-- An agent allowed to message or spawn another agent that has shell commands can have that agent run them. **Check Up** lists both under **Shell access**.
+- An agent allowed to message or spawn another agent that has shell commands can have that agent run them. **Check up** lists both under **Shell access**.
 
 In `config.json` it is `shell_exec` in the agent's `tools` list.
 
@@ -101,7 +101,7 @@ Some tool sets are switched on and off as a whole, on the lower part of the card
 | **Share common directory** | On | Access to the shared common folder through the `common_*` tools, which must also be granted. See [Files and allowed folders](./allowed-folders.md#the-common-folder). |
 | **Global cron** | Off | Lets the agent create and manage scheduled jobs for other agents. See [Scheduled jobs](./scheduling.md). |
 
-**Check Up** marks an agent with Fusion on and no service ticked: **Fusion on with no service (alice)**.
+**Check up** marks an agent with Fusion on and no service ticked: **Fusion on with no service (alice)**.
 
 ## Grant skills
 

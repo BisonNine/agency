@@ -85,6 +85,6 @@ Sub-agents are one kind of **temporary agent**: an agent created while Agency ru
 - **Clones** copy a configured agent, as described above.
 - **Fresh** temporary agents start empty: their own empty folder, no instruction files, no skills and no tools.
 
-Temporary agents never appear on the Agents page, on **Check Up** or in a device's agent list, and no chat routes to them. Their conversation and memory copy are kept in `internal/temp/` in the data directory, which backups leave out. A sub-agent left behind by a crash is removed at the next start, and a temporary agent idle for 24 hours is deleted. In the logs a clone is named after its agent, for example `alice (clone 1a2b3c4d)`; [audit](../admin/audit.md) records list it under `alice`.
+Temporary agents never appear on the Agents page, on **Check up** or in a device's agent list, and no chat routes to them. Their conversation and memory copy are kept in `internal/temp/` in the data directory, which backups leave out. A sub-agent left behind by a crash is removed at the next start, and a temporary agent idle for 24 hours is deleted. In the logs a clone is named after its agent, for example `alice (clone 1a2b3c4d)`; [audit](../admin/audit.md) records list it under `alice`.
 
 A [human agent](./human-agents.md) is never cloned or spawned.

@@ -78,7 +78,7 @@ For each agent, on the **Agents** page:
 
 See [Tools and skills](../agents/tools-and-skills.md).
 
-**Check Up** lists every agent that has no tools.
+**Check up** lists every agent that has no tools.
 
 ### Shell commands are a per-agent switch
 
@@ -124,7 +124,7 @@ The Speech page (`voice.stt`, `voice.echo_transcription`) and the vision
 model settings (`agents.defaults.vision_model`, `vision_model_fallbacks`) are
 gone, and their values are not carried over. Until you set them again,
 voice messages are not transcribed and images are not described for models
-that can't see them. Check Up shows **Speech to text** with "No model in
+that can't see them. Check up shows **Speech to text** with "No model in
 Transcription." and **Vision** with "No model in Describe images."
 
 1. Before saving anything after the upgrade, note the old values in
@@ -149,5 +149,5 @@ which provider and model ID to use.
 ## After any upgrade
 
 1. Run `agency version` to confirm the new version.
-2. Open [Check Up](../admin/checkup.md) and act on any marked rows.
+2. Open [Check up](../admin/checkup.md) and act on any marked rows.
 3. Check `logs/error.log` in the data directory (see [Logs](../admin/logs.md)) for warnings such as "unknown config key", which name settings that no longer apply.

@@ -20,7 +20,7 @@ The agent then has fifteen tools: `forum_readme`, `forum_models`,
 `forum_launch`, `forum_status`, `forum_pause`, `forum_resume`,
 `forum_cancel`, `forum_results` and `forum_delete`. They come as a set, like
 Maestro and Fusion: the agent's `tools` list does not select them, its
-`deny_tools` can still remove one. The Check Up report shows a Forum row for
+`deny_tools` can still remove one. The Check up report shows a Forum row for
 every agent and lists `forum_launch` among the sensitive tools of an agent
 with the switch on.
 

@@ -48,6 +48,14 @@
   document support above. MCPFusion now refuses a Fusion file whose
   `document` block has no `filename`, a path as `filename`, a `{name}`
   that is not a parameter of the command, or an unknown `deliver`.
+- **WebUI: Sign out moved, "Check up" spelling, header icon removed.**
+  **Sign out** is now an entry in the sidebar menu, directly below
+  **Check up**, instead of small text beside the version at the bottom of
+  the sidebar. The page and its sidebar entry are now spelled **Check up**
+  (was "Check Up"); its address `/report` is unchanged. The book icon at
+  the top right, which opened the project's GitHub page, is gone; the
+  theme switch stays, and **Manual** at the bottom of the sidebar opens
+  the manual.
 
 ### Fixed
 
