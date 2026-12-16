@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -40,7 +41,10 @@ func (s *docSender) SendFiles(_ context.Context, channel, chatID string, files [
 		return nil, s.err
 	}
 	for _, f := range files {
-		b, _ := io.ReadAll(f.File)
+		b, err := io.ReadAll(f.File)
+		if err != nil {
+			return nil, err
+		}
 		s.name, s.data = f.Filename, string(b)
 	}
 	if s.results != nil {
@@ -61,7 +65,9 @@ func (m *docMessenger) Description() string        { return "" }
 func (m *docMessenger) Parameters() map[string]any { return nil }
 func (m *docMessenger) Execute(_ context.Context, args map[string]any) *toolkit.Result {
 	m.calls++
-	m.content, _ = args["content"].(string)
+	if content, ok := args["content"].(string); ok {
+		m.content = content
+	}
 	if m.fail != "" {
 		return &toolkit.Result{ForLLM: m.fail, IsError: true}
 	}
@@ -107,6 +113,19 @@ func newDocFixture(t *testing.T, deliver string, cfg *config.Config) *docFixture
 	}
 	f.def = WithDocumentDelivery(def, ToolDeps{Cfg: cfg, Workspace: f.workspace, Files: f.sender, MessageTool: f.messenger})
 	return f
+}
+
+// schemaProp returns the property name of def's schema, or nil.
+func schemaProp(def toolspec.ToolDefinition, name string) map[string]any {
+	props, ok := def.Schema()["properties"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	prop, ok := props[name].(map[string]any)
+	if !ok {
+		return nil
+	}
+	return prop
 }
 
 func chatCtx() context.Context {
@@ -176,34 +195,33 @@ func TestWithDocumentDelivery_AddsTheArgument(t *testing.T) {
 		t.Errorf("deliver parameter = %+v", *param)
 	}
 
-	props, _ := f.def.Schema()["properties"].(map[string]any)
-	prop, _ := props[DeliverArg].(map[string]any)
+	prop := schemaProp(f.def, DeliverArg)
 	if prop == nil || prop["default"] != toolspec.DeliverFile || prop["type"] != "string" {
 		t.Errorf("schema deliver property = %+v", prop)
 	}
-	if _, ok := props["location"]; !ok {
+	if schemaProp(f.def, "location") == nil {
 		t.Error("the tool's own property is gone from the schema")
 	}
-	if req, _ := f.def.Schema()["required"].([]string); len(req) != 1 || req[0] != "location" {
+	if req, ok := f.def.Schema()["required"].([]string); !ok || len(req) != 1 || req[0] != "location" {
 		t.Errorf("required = %v, want the tool's own only", f.def.Schema()["required"])
 	}
 
 	// No declared default means "return".
 	g := newDocFixture(t, "", nil)
-	gp, _ := g.def.Schema()["properties"].(map[string]any)
-	if d, _ := gp[DeliverArg].(map[string]any); d["default"] != toolspec.DeliverReturn {
-		t.Errorf("default without a declaration = %v", d["default"])
+	if d := schemaProp(g.def, DeliverArg); d == nil || d["default"] != toolspec.DeliverReturn {
+		t.Errorf("default without a declaration = %v", d)
 	}
 }
 
 func TestWithDocumentDelivery_LeavesTheToolsSchemaAlone(t *testing.T) {
-	schema := map[string]any{"type": "object", "properties": map[string]any{"a": map[string]any{"type": "string"}}}
+	props := map[string]any{"a": map[string]any{"type": "string"}}
+	schema := map[string]any{"type": "object", "properties": props}
 	def := toolspec.ToolDefinition{
 		Name: "t", RawSchema: schema, Document: &toolspec.DocumentOutput{},
 		Handler: func(*toolspec.ToolCall) (*toolspec.Result, error) { return &toolspec.Result{}, nil },
 	}
 	WithDocumentDelivery(def, ToolDeps{})
-	if _, leaked := schema["properties"].(map[string]any)[DeliverArg]; leaked {
+	if _, leaked := props[DeliverArg]; leaked {
 		t.Error("the caller's schema map was changed")
 	}
 }
@@ -368,22 +386,38 @@ func TestDeliver_FallsBackToTheOutput(t *testing.T) {
 		wantSaved bool
 	}{
 		{"no chat", bg, "file", nil, "there is no chat to send it to", false},
-		{"several turns", WithReplyChat(bg, ReplyChat{Channel: "telegram", ChatID: "42", Ambiguous: true}), "show", nil,
-			"answering more than one conversation", false},
-		{"reply goes to an agent", WithReplyChat(bg, ReplyChat{Channel: constants.AgentMessageChannel, ChatID: "bob"}), "file", nil,
-			"your reply goes to another agent", false},
-		{"internal chat", WithReplyChat(bg, ReplyChat{Channel: "cli", ChatID: "direct"}), "show", nil,
-			"this chat can't receive it", false},
-		{"chat takes no files", chatCtx(), "file", func(f *docFixture) { f.sender.err = ErrNoFileSupport },
-			"this chat can't receive files", true},
-		{"send failed", chatCtx(), "file", func(f *docFixture) { f.sender.err = errors.New("boom") },
-			"the file could not be sent (boom)", true},
-		{"delivery failed", chatCtx(), "file", func(f *docFixture) { f.sender.results = []error{errors.New("rejected")} },
-			"the file could not be sent (rejected)", true},
-		{"message refused", chatCtx(), "show", func(f *docFixture) { f.messenger.fail = "Message not sent: the recipient is offline." },
-			"Message not sent: the recipient is offline.", true},
-		{"not text", chatCtx(), "show", func(f *docFixture) { f.result.Documents[0].Data = []byte{0xff, 0xfe, 0x00} },
-			"the result is not text", true},
+		{
+			"several turns", WithReplyChat(bg, ReplyChat{Channel: "telegram", ChatID: "42", Ambiguous: true}), "show", nil,
+			"answering more than one conversation", false,
+		},
+		{
+			"reply goes to an agent", WithReplyChat(bg, ReplyChat{Channel: constants.AgentMessageChannel, ChatID: "bob"}), "file", nil,
+			"your reply goes to another agent", false,
+		},
+		{
+			"internal chat", WithReplyChat(bg, ReplyChat{Channel: "cli", ChatID: "direct"}), "show", nil,
+			"this chat can't receive it", false,
+		},
+		{
+			"chat takes no files", chatCtx(), "file", func(f *docFixture) { f.sender.err = ErrNoFileSupport },
+			"this chat can't receive files", true,
+		},
+		{
+			"send failed", chatCtx(), "file", func(f *docFixture) { f.sender.err = errors.New("boom") },
+			"the file could not be sent (boom)", true,
+		},
+		{
+			"delivery failed", chatCtx(), "file", func(f *docFixture) { f.sender.results = []error{errors.New("rejected")} },
+			"the file could not be sent (rejected)", true,
+		},
+		{
+			"message refused", chatCtx(), "show", func(f *docFixture) { f.messenger.fail = "Message not sent: the recipient is offline." },
+			"Message not sent: the recipient is offline.", true,
+		},
+		{
+			"not text", chatCtx(), "show", func(f *docFixture) { f.result.Documents[0].Data = []byte{0xff, 0xfe, 0x00} },
+			"the result is not text", true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -474,15 +508,15 @@ func TestDeliver_SavedCopyReplacesTheSameDaysAndIsPrivate(t *testing.T) {
 		t.Fatalf("saved files = %v, want one per name per day", names)
 	}
 	full := filepath.Join(f.workspace, filepath.FromSlash(ToolOutputDir), names[0])
-	if data, _ := os.ReadFile(full); string(data) != "second" {
-		t.Errorf("saved copy = %q, want the later output", data)
+	if data, err := os.ReadFile(full); err != nil || string(data) != "second" {
+		t.Errorf("saved copy = %q, %v; want the later output", data, err)
 	}
 	info, err := os.Stat(full)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if info.Mode().Perm() != config.DefaultFileMode {
-		t.Errorf("saved copy mode = %v, want %v", info.Mode().Perm(), os.FileMode(config.DefaultFileMode))
+		t.Errorf("saved copy mode = %v, want %v", info.Mode().Perm(), config.DefaultFileMode)
 	}
 }
 
@@ -509,14 +543,7 @@ func TestDeliver_SweepsOldCopies(t *testing.T) {
 			}
 		}
 	}
-	has := func(names []string, name string) bool {
-		for _, n := range names {
-			if n == name {
-				return true
-			}
-		}
-		return false
-	}
+	has := slices.Contains[[]string]
 
 	t.Run("default is seven days", func(t *testing.T) {
 		f := newDocFixture(t, "", nil)
@@ -566,8 +593,8 @@ func TestDeliver_SaveStaysInsideTheWorkspace(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 	res := f.call(t, chatCtx(), map[string]any{DeliverArg: "file"})
-	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
-		t.Fatalf("a file was written outside the workspace: %v", entries)
+	if entries, err := os.ReadDir(outside); err != nil || len(entries) != 0 {
+		t.Fatalf("a file was written outside the workspace: %v, %v", entries, err)
 	}
 	if f.sender.calls != 1 || !strings.Contains(res.ForLLM, "sent to the user as the file") {
 		t.Errorf("the document was not delivered: %q", res.ForLLM)

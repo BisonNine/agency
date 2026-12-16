@@ -25,6 +25,7 @@ import (
 
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/logger"
+	"go.bison9.com/agency/utils"
 )
 
 // ToolOutputDir is the folder in an agent's workspace, relative to it, where
@@ -122,9 +123,11 @@ func hasParameter(def toolspec.ToolDefinition, name string) bool {
 			return true
 		}
 	}
-	props, _ := def.RawSchema["properties"].(map[string]any)
-	_, ok := props[name]
-	return ok
+	if props, ok := def.RawSchema["properties"].(map[string]any); ok {
+		_, has := props[name]
+		return has
+	}
+	return false
 }
 
 // addDeliverParameter adds the "deliver" argument to def's parameters and,
@@ -137,22 +140,22 @@ func addDeliverParameter(def *toolspec.ToolDefinition, fallback string) {
 
 	params := make([]toolspec.Parameter, len(def.Parameters), len(def.Parameters)+1)
 	copy(params, def.Parameters)
-	def.Parameters = append(params, toolspec.Parameter{
+	params = append(params, toolspec.Parameter{
 		Name:        DeliverArg,
 		Description: desc,
 		Type:        "string",
 		Enum:        values,
 		Default:     fallback,
 	})
+	def.Parameters = params
 
 	if def.RawSchema == nil {
 		return
 	}
 	schema := maps.Clone(def.RawSchema)
-	props, _ := schema["properties"].(map[string]any)
-	props = maps.Clone(props)
-	if props == nil {
-		props = map[string]any{}
+	props := map[string]any{}
+	if own, ok := schema["properties"].(map[string]any); ok {
+		maps.Copy(props, own)
 	}
 	props[DeliverArg] = map[string]any{
 		"type":        "string",
@@ -365,11 +368,11 @@ func (dd *documentDelivery) save(name string, data []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = root.Close() }()
+	defer utils.CloseQuietly(root)
 
 	dir := filepath.FromSlash(ToolOutputDir)
-	if err := root.MkdirAll(dir, modes.Dir); err != nil {
-		return "", err
+	if mkErr := root.MkdirAll(dir, modes.Dir); mkErr != nil {
+		return "", mkErr
 	}
 	now := dd.now()
 	dd.sweep(root, dir, now)
@@ -384,8 +387,8 @@ func (dd *documentDelivery) save(name string, data []byte) (string, error) {
 	// existing file keeps its own.
 	cherr := f.Chmod(modes.File)
 	cerr := f.Close()
-	if err := errors.Join(werr, cherr, cerr); err != nil {
-		return "", err
+	if writeErr := errors.Join(werr, cherr, cerr); writeErr != nil {
+		return "", writeErr
 	}
 	return rel, nil
 }

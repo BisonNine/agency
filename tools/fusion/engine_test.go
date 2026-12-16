@@ -233,9 +233,11 @@ func TestCommandDocument_DeliveredAsAFile(t *testing.T) {
 	if len(defs) != 1 || defs[0].Name != "weather_forecast" {
 		t.Fatalf("tools = %+v", defs)
 	}
-	props, _ := defs[0].Schema()["properties"].(map[string]any)
-	deliver, _ := props[tools.DeliverArg].(map[string]any)
-	if deliver == nil || deliver["default"] != "file" {
+	props, ok := defs[0].Schema()["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("schema has no properties: %+v", defs[0].Schema())
+	}
+	if deliver, ok := props[tools.DeliverArg].(map[string]any); !ok || deliver["default"] != "file" {
 		t.Fatalf("schema has no deliver argument defaulting to file: %+v", props)
 	}
 
@@ -251,15 +253,17 @@ func TestCommandDocument_DeliveredAsAFile(t *testing.T) {
 	if !strings.Contains(res.ForLLM, "A copy is saved as "+saved) || strings.Contains(res.ForLLM, "Sunny") {
 		t.Errorf("ForLLM = %q, want the saved path and not the content", res.ForLLM)
 	}
-	if data, err := os.ReadFile(filepath.Join(workspace, filepath.FromSlash(saved))); err != nil || string(data) != "# Forecast\nSunny\n" {
-		t.Errorf("saved copy = %q, %v", data, err)
+	if data, readErr := os.ReadFile(filepath.Join(workspace, filepath.FromSlash(saved))); readErr != nil || string(data) != "# Forecast\nSunny\n" {
+		t.Errorf("saved copy = %q, %v", data, readErr)
 	}
 
 	// "return" gives the model the whole output, marked untrusted, and
 	// sends nothing.
 	sender.name = ""
-	ret, err := defs[0].Handler(&toolspec.ToolCall{Ctx: ctx, AgentID: "alice",
-		Args: map[string]any{"city": "Toronto", tools.DeliverArg: "return"}})
+	ret, err := defs[0].Handler(&toolspec.ToolCall{
+		Ctx: ctx, AgentID: "alice",
+		Args: map[string]any{"city": "Toronto", tools.DeliverArg: "return"},
+	})
 	if err != nil || ret.IsError {
 		t.Fatalf("return call failed: %+v, %v", ret, err)
 	}
