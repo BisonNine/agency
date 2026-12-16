@@ -10,6 +10,45 @@
   in HTTP, MIME and JSON parsing, and HTTP/2 connection pooling through an
   HTTPS proxy). Building from source now needs Go 1.27.5 or later.
 
+### Added
+
+- **A Fusion command's output can go straight to the user, as a message or
+  as a file.** A command in a file in the `fusion/` folder may declare a
+  `document` block (`filename`, and optionally `mimeType` and `deliver`),
+  which says its standard output is a document. Its tool then has a new
+  optional argument `deliver`: `return` (the agent gets the output, as
+  before), `show` (the text is sent to the chat the agent is answering) or
+  `file` (it is sent there as a file, named from `filename`). With `show`
+  and `file` the agent is told only that the document was sent and where a
+  copy is, so it no longer reads a long report and types it out again. The
+  default is the block's `deliver`, else `return`. Commands without the
+  block, and every other tool, are unchanged. No tool grant is needed.
+  When the document cannot be delivered (a reply to another agent, no
+  chat, a chat that can't receive files, a failed command) the agent gets
+  the output and the reason. See "Sending a command's output straight to
+  the user" in the manual's Fusion page.
+- **Delivered documents are kept in the agent's workspace** as
+  `files/tool-output/<yyyymmdd>-<filename>`; a second run on the same day
+  replaces that day's copy. They are removed after 7 days. The new key
+  `agents.defaults.tool_output_retention_days` (environment
+  `AGENCY_AGENTS_DEFAULTS_TOOL_OUTPUT_RETENTION_DAYS`) sets another number
+  of days; `-1` keeps them until they are deleted by hand. The file tools
+  read this folder as untrusted content, like attachments in `tmp/`.
+- **The default `AGENTS.md` explains `deliver` and the saved copies** to the
+  agent: when to use `show` and `file`, not to repeat a delivered result,
+  and where the copies are. A new agent gets it. An existing agent's
+  `AGENTS.md` is never overwritten, so add the two bullets ("Sending a
+  tool's result straight to the user" and "Saved tool results") from
+  `templates/AGENTS.md` to it by hand. Without them the agent still sees
+  the argument's own description in the tool.
+
+### Changed
+
+- **Built with the Agent SDK 0.2.7 and MCPFusion 0.4.18**, which carry the
+  document support above. MCPFusion now refuses a Fusion file whose
+  `document` block has no `filename`, a path as `filename`, a `{name}`
+  that is not a parameter of the command, or an unknown `deliver`.
+
 ### Fixed
 
 - **Slack no longer shows backslashes from Markdown escapes.** When a reply

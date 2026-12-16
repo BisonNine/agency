@@ -124,7 +124,8 @@ func TestShellJobsFolder_ReadOnly(t *testing.T) {
 }
 
 // TestReadFileTool_FencesUntrustedLocations verifies that reading from tmp/,
-// tasks/, forums/, or an external allowed_folders path wraps file content in
+// tasks/, forums/, files/tool-output/ (delivered tool documents), or an
+// external allowed_folders path wraps file content in
 // untrusted.Wrap (while keeping the trusted === FILE READ STATUS === footer
 // outside the fence), whereas normal workspace files (files/, skills/,
 // state/shell/) remain unwrapped.
@@ -137,6 +138,8 @@ func TestReadFileTool_FencesUntrustedLocations(t *testing.T) {
 	mustWrite(t, filepath.Join(ws, "skills", "demo", "SKILL.md"), payload)
 	mustWrite(t, filepath.Join(ws, "state", "shell", "j1.log"), payload)
 	mustWrite(t, filepath.Join(ws, "tmp", "1234_att.txt"), payload)
+	mustWrite(t, filepath.Join(ws, "files", "tool-output", "20261216-weather.md"), payload)
+	mustWrite(t, filepath.Join(ws, "files", "tool-output-notes.md"), payload)
 	mustWrite(t, filepath.Join(ws, "tasks", "u1-results.json"), payload)
 	mustWrite(t, filepath.Join(ws, "forums", "f1", "transcript.md"), payload)
 	mustWrite(t, filepath.Join(ext, "drop.md"), payload)
@@ -152,6 +155,7 @@ func TestReadFileTool_FencesUntrustedLocations(t *testing.T) {
 	for _, tool := range []*ReadFileTool{readBytes, readLines} {
 		for _, untrustedPath := range []string{
 			"tmp/1234_att.txt",
+			"files/tool-output/20261216-weather.md",
 			"tasks/u1-results.json",
 			"forums/f1/transcript.md",
 			filepath.Join(ext, "drop.md"),
@@ -172,6 +176,7 @@ func TestReadFileTool_FencesUntrustedLocations(t *testing.T) {
 
 		for _, trustedPath := range []string{
 			"files/code.go",
+			"files/tool-output-notes.md",
 			"skills/demo/SKILL.md",
 			"state/shell/j1.log",
 		} {

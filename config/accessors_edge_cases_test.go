@@ -418,3 +418,20 @@ func TestCronTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestGetToolOutputRetentionDays(t *testing.T) {
+	for set, want := range map[int]int{
+		0:  DefaultToolOutputRetentionDays,
+		1:  1,
+		30: 30,
+		-1: 0, // never removed
+	} {
+		d := &AgentDefaults{ToolOutputRetentionDays: set}
+		if got := d.GetToolOutputRetentionDays(); got != want {
+			t.Errorf("tool_output_retention_days=%d: got %d, want %d", set, got, want)
+		}
+	}
+	if DefaultToolOutputRetentionDays != 7 {
+		t.Errorf("default retention = %d days, want 7", DefaultToolOutputRetentionDays)
+	}
+}
