@@ -34,6 +34,13 @@
   `AGENCY_AGENTS_DEFAULTS_TOOL_OUTPUT_RETENTION_DAYS`) sets another number
   of days; `-1` keeps them until they are deleted by hand. The file tools
   read this folder as untrusted content, like attachments in `tmp/`.
+- **The default `AGENTS.md` explains `deliver` and the saved copies** to the
+  agent: when to use `show` and `file`, not to repeat a delivered result,
+  and where the copies are. A new agent gets it. An existing agent's
+  `AGENTS.md` is never overwritten, so add the two bullets ("Sending a
+  tool's result straight to the user" and "Saved tool results") from
+  `templates/AGENTS.md` to it by hand. Without them the agent still sees
+  the argument's own description in the tool.
 
 ### Changed
 
