@@ -3,7 +3,7 @@ Upstream-Name: Agency
 Upstream-Contact: Bison9 <support@bison9.com>
 Source: https://github.com/BisonNine/agency
 Comment: The licences of the open source components compiled into the
- binaries are in /usr/share/doc/agency/OPEN-SOURCE-LICENSES.txt.
+ binaries are in /usr/share/doc/agency/opensource.txt.
 
 Files: *
 Copyright: 2025-2026 Bison9 Software, a division of Tenebris Technologies Inc.
