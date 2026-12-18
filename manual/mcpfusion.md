@@ -33,7 +33,7 @@ service. Its tools are named `<group>_<id>`, after the group's key in the
 `commands` object and each command's `id`: a group `weather` with a command
 `weather` gives the tool `weather_weather`.
 
-The [Check Up](admin/checkup.md) report lists the `fusion/` folder and the token store under
+The [Check up](admin/checkup.md) report lists the `fusion/` folder and the token store under
 Data.
 
 ## Sending a command's output straight to the user
@@ -126,7 +126,7 @@ An agent needs two things, both on the **Agents** page (see
    service the agent may use.
 
 Changes are saved automatically. The switch alone grants nothing: an agent
-with Fusion on and no service ticked has no Fusion tools, and Check Up marks
+with Fusion on and no service ticked has no Fusion tools, and Check up marks
 it ("Fusion on with no service").
 
 In `config.json` the same grant is the `fusion` switch plus the service

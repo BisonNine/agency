@@ -89,7 +89,7 @@ service).
   page. Like other secrets, the key can be a reference such as
   `env:GROQ_API_KEY` (see
   [Configuration](../reference/configuration.md#keeping-secrets-out-of-the-file)).
-- [Check Up](../admin/checkup.md) shows **Speech to text: No model in Transcription.** while
+- [Check up](../admin/checkup.md) shows **Speech to text: No model in Transcription.** while
   that list is empty, and the full report lists each task model list in
   order.
 

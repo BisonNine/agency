@@ -17,7 +17,7 @@ Both serve the same WebUI and need the same [sign-in](./login.md). Other machine
 - **Localhost only**: this machine only, for a reverse proxy on the same host.
 - **Off**: no HTTPS; Agency is reachable from this machine only.
 
-HTTP **Scope** can be set to **Network**, which serves the WebUI unencrypted on your network. This is not recommended, and [Check Up](./checkup.md) marks it.
+HTTP **Scope** can be set to **Network**, which serves the WebUI unencrypted on your network. This is not recommended, and [Check up](./checkup.md) marks it.
 
 Ports, scope and **Listen on** take effect after a restart. The page says "Restart required to apply changes." and offers **Restart now**.
 

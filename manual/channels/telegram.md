@@ -75,7 +75,7 @@ Accepted entries:
 
 A person is listed by their numeric ID, never by their username: a username
 can be changed, and once given up it can be taken by someone else. An entry
-written `@alice_example` lets nobody in, and Check Up lists it under **Allowed
+written `@alice_example` lets nobody in, and Check up lists it under **Allowed
 senders listed by name**. You may write `123456789|alice` to remember whose ID
 it is; only the ID counts.
 

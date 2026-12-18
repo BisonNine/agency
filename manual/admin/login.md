@@ -50,7 +50,7 @@ If the credentials file allows more than `security.permissions.secrets.file_mode
 1. Open the WebUI address (`agency status` prints it).
 2. Enter **Username** and **Password**, then **Sign in**.
 
-To sign out, use **Sign out** next to the version at the bottom of the sidebar.
+To sign out, click **Sign out** in the sidebar, below **Check up**.
 
 Signing in is required from this machine too; localhost is not exempt.
 

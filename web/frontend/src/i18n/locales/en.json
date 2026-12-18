@@ -140,7 +140,7 @@
     "memory": "Memory",
     "status": "Status",
     "manual": "Manual",
-    "report": "Check Up",
+    "report": "Check up",
     "audit": "Audit"
   },
   "chat": {
@@ -880,7 +880,7 @@
       "cli_providers": "CLI providers"
     },
     "report": {
-      "title": "Check Up",
+      "title": "Check up",
       "load_error": "Failed to load the security assessment.",
       "build": "build",
       "legend": "This is a summary of key items. For a full report, use the \"Full report\" button below.",

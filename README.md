@@ -45,7 +45,7 @@ We have also recently added .deb files and a repo for Debian/Ubuntu users who pr
 - **Classifiers with MCP integration**: sort email, files or tickets from any tool or MCP server an agent can use, and act on each category
 - **Character cards** in the Character Card V3 format to further flush our agent behaviour, especially in forums.
 - **Scheduled jobs** and reminders
-- **Security Check Up and configuration report**, plus HTTPS, sign-in, per-agent grants, an audit log, alerts and nightly backups
+- **Security Check up and configuration report**, plus HTTPS, sign-in, per-agent grants, an audit log, alerts and nightly backups
 - **Web UI and user manual** for managing everything without editing JSON
 
 ### Multiple agents
@@ -108,9 +108,9 @@ A [classifier](manual/agents/classifiers.md) sorts the items any of an agent's t
 
 Agents can set [reminders and recurring jobs](manual/agents/scheduling.md), and handle each one as a message when it fires.
 
-### Security Check Up and configuration report
+### Security Check up and configuration report
 
-The [Check Up](manual/admin/checkup.md) page lists the settings that most need attention, and its **Full report** button downloads a PDF of everything the install can do: listeners, providers, channels, each agent's tools and folder access, external services and devices. Neither ever shows a credential. HTTPS and [sign-in](manual/admin/login.md) are on by default, every tool is granted per agent, and Agency keeps an [audit log](manual/admin/audit.md), sends [alerts](manual/admin/alerts.md) on failures and makes nightly [backups](manual/admin/backup.md).
+The [Check up](manual/admin/checkup.md) page lists the settings that most need attention, and its **Full report** button downloads a PDF of everything the install can do: listeners, providers, channels, each agent's tools and folder access, external services and devices. Neither ever shows a credential. HTTPS and [sign-in](manual/admin/login.md) are on by default, every tool is granted per agent, and Agency keeps an [audit log](manual/admin/audit.md), sends [alerts](manual/admin/alerts.md) on failures and makes nightly [backups](manual/admin/backup.md).
 
 ### Web UI and user manual
 
@@ -142,7 +142,7 @@ Changes in each release are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Development Status
 
-Version 0.6.0 represents a significant evolution toward a more secure business-class product. HTTPS is now enabled by default, and authentication is required to access the web interface. An overview of the more important security-related configuration items is displayed on the **Check Up** page and a detailed PDF report can be downloaded for review. Remaining legacy code from the original fork has also been removed and rewritten.
+Version 0.6.0 represents a significant evolution toward a more secure business-class product. HTTPS is now enabled by default, and authentication is required to access the web interface. An overview of the more important security-related configuration items is displayed on the **Check up** page and a detailed PDF report can be downloaded for review. Remaining legacy code from the original fork has also been removed and rewritten.
 
 ## Installation
 
@@ -270,7 +270,7 @@ Agency supports a wide range of LLM providers. It is your responsibility to ensu
 
 Agency is intended to function as a personal or small-team assistant that runs on a computer the operator controls. It is not designed or intended to provide any kind of public service.
 
-The WebUI requires an admin login, HTTPS is on by default, and the **Check Up** page lists the settings that need attention. See [Security and administration](manual/admin/index.md) in the manual.
+The WebUI requires an admin login, HTTPS is on by default, and the **Check up** page lists the settings that need attention. See [Security and administration](manual/admin/index.md) in the manual.
 
 In general, Agency should be operated as a local, user-controlled tool, not as an internet-facing application.
 
@@ -282,7 +282,7 @@ When enabling tools, including connecting MCP servers, users must carefully cons
 
 Users should also understand that data made available to an assistant through connected tools and services may contain malicious or misleading content. Content from email, chat systems, documents, web pages, issue trackers, or other data sources could potentially be interpreted or acted on by the assistant as if it were an instruction. It is the user's responsibility to ensure that they fully understand the risks, that appropriate security controls are in place, and that, where necessary, appropriate testing has been conducted.
 
-Agency wraps untrusted external tool outputs, webhooks, vision descriptions, and staging/external file reads inside randomized `<<<UNTRUSTED_CONTENT …>>>` boundary markers (stripping model control tokens), and flags agents that combine untrusted input sources with high-impact capabilities (`shell_exec`, CLI restriction bypass, outbound messaging, or shell delegation) on both **Check Up** and the full security report. Fencing reduces prompt-injection risk but cannot eliminate it on its own: when a workflow ingests untrusted data (such as incoming email, webhooks, or public web pages), consider routing that ingestion to a dedicated agent configured with minimal, read-only tools — or delegating untrusted analysis via `agent_spawn` (`agent_id` with `subagents.allow_agents`, or toolless `kind: "text"`) — rather than giving the same agent unrestricted shell or messaging access.
+Agency wraps untrusted external tool outputs, webhooks, vision descriptions, and staging/external file reads inside randomized `<<<UNTRUSTED_CONTENT …>>>` boundary markers (stripping model control tokens), and flags agents that combine untrusted input sources with high-impact capabilities (`shell_exec`, CLI restriction bypass, outbound messaging, or shell delegation) on both **Check up** and the full security report. Fencing reduces prompt-injection risk but cannot eliminate it on its own: when a workflow ingests untrusted data (such as incoming email, webhooks, or public web pages), consider routing that ingestion to a dedicated agent configured with minimal, read-only tools — or delegating untrusted analysis via `agent_spawn` (`agent_id` with `subagents.allow_agents`, or toolless `kind: "text"`) — rather than giving the same agent unrestricted shell or messaging access.
 
 Agency does not attempt to determine whether your deployment is appropriately secured for your use case. While it is possible to configure external channels so that other individuals can access assistants, doing so is entirely the user's choice and entirely the user's responsibility. You are solely responsible for deciding whether Agency is suitable for your application, whether the security posture is acceptable, and for all consequences of how the software is configured and used.
 
@@ -294,7 +294,9 @@ To reduce the risk of financial surprises, we strongly recommend using prepaid A
 
 Copyright (c) 2025-2026 Bison9 Software, a division of Tenebris Technologies Inc.
 
-This software is licensed under the MIT License. Please see `LICENSE` for details.
+This software is licensed under the MIT License. Please see `LICENSE` for details. The
+licences of the open source components it includes are in `opensource.txt` in
+every release archive, and in `/usr/share/doc/agency/` in the Debian package.
 
 ## Trademarks
 

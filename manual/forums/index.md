@@ -85,7 +85,7 @@ They come as a set: the agent's tool list does not select them, but
 In `config.json` the same switch is `"forum": true` on the agent in
 `agents.list`.
 
-The [Check Up](../admin/checkup.md) page shows a Forum row for every agent, and lists
+The [Check up](../admin/checkup.md) page shows a Forum row for every agent, and lists
 `forum_launch` among the sensitive tools of each agent that has the switch
 on.
 

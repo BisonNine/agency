@@ -1,17 +1,17 @@
-# Check Up and the full report
+# Check up and the full report
 
-The **Check Up** page lists the settings that most often need attention, and its **Full report** button downloads a PDF of everything the install can do.
+The **Check up** page lists the settings that most often need attention, and its **Full report** button downloads a PDF of everything the install can do.
 
 Both are built from the configuration Agency has loaded. Neither ever shows a password, key or token: credentials appear only as set or not set.
 
-## Read the Check Up page
+## Read the Check up page
 
-1. Click **Check Up** in the sidebar.
+1. Click **Check up** in the sidebar.
 2. The first line names the product, version, build and platform. Quote it when asking for help.
 3. The table has three columns: **Action**, **Item**, **Status**.
 4. A row with a warning icon in **Action** (and a highlighted background) is one where action is recommended. Rows without it are for your information.
 
-Fix the marked rows first. Then re-open **Check Up**; it is rebuilt each time the page loads.
+Fix the marked rows first. Then re-open **Check up**; it is rebuilt each time the page loads.
 
 ## Rows and what to do
 
@@ -70,7 +70,7 @@ These rows are information only:
 
 ## Download the full report
 
-1. On the **Check Up** page, click **Full report**.
+1. On the **Check up** page, click **Full report**.
 2. The PDF opens in a new tab. Save or print it from there.
 
 The PDF has these sections, in order:
@@ -78,7 +78,7 @@ The PDF has these sections, in order:
 | Section | What it holds |
 |---|---|
 | Identity | Product, version, build, host. |
-| Security assessment | The same table as the Check Up page. A `*` in the first column means action is recommended. |
+| Security assessment | The same table as the Check up page. A `*` in the first column means action is recommended. |
 | Summary | The user Agency runs as, and what it can reach: files, shell, outbound and inbound network, messaging, devices, external programs, skills. |
 | Network | Every listener, where it listens, and its allowed networks. |
 | Providers and models | API and CLI providers, enabled models, and which model does what. |

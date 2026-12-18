@@ -45,4 +45,4 @@ The audit log is included in the [nightly backup](./backup.md).
 
 Recording never slows an agent down. If events arrive faster than they can be written, the extra ones are dropped and counted. The **Audit** page then says "N events were dropped because the audit write queue was full; the trail has gaps."
 
-If the audit log cannot be opened at start, Agency runs without one and logs a warning. [Check Up](./checkup.md) marks the **Audit log** row when its file is missing.
+If the audit log cannot be opened at start, Agency runs without one and logs a warning. [Check up](./checkup.md) marks the **Audit log** row when its file is missing.

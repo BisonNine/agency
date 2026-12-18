@@ -2,13 +2,12 @@
  * Copyright (c) 2025-2026 Bison9 Software                                    *
  * Please see the LICENSE file for details                                    *
  ******************************************************************************/
-
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
+import { logout } from "@/api/auth"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { TooltipProvider } from "@/components/ui/tooltip"
-
 import { setProductNames } from "@/store/product"
 
 import { AppSidebar } from "./app-sidebar"
@@ -90,6 +89,52 @@ describe("AppSidebar", () => {
     expect(manual.getAttribute("target")).toBe("_blank")
     expect(manual.getAttribute("rel")).toContain("noopener")
     expect(manual.textContent).toBe("navigation.manual")
+  })
+
+  // Sign out is an entry of the menu, right after Check up, not a small
+  // control beside the version in the footer.
+  it("has Sign out in the menu after Check up", async () => {
+    await renderSidebar()
+
+    const signOut = screen.getByTestId("nav-logout")
+    expect(signOut.tagName).toBe("BUTTON")
+    expect(signOut.textContent).toBe("auth.logout")
+
+    const report = screen.getByTestId("nav-report")
+    expect(report.textContent).toBe("navigation.report")
+    const menu = report.closest("ul")
+    expect(menu).not.toBeNull()
+    expect(signOut.closest("ul")).toBe(menu)
+    const entries = Array.from(menu!.children)
+    expect(entries.indexOf(signOut.closest("li")!)).toBe(
+      entries.indexOf(report.closest("li")!) + 1,
+    )
+
+    // The footer line is the product and version only.
+    const product = screen.getByTestId("nav-product")
+    expect(product.querySelector("button")).toBeNull()
+    expect(product.parentElement!.contains(signOut)).toBe(false)
+  })
+
+  it("signs out when Sign out is clicked", async () => {
+    // jsdom cannot navigate; the redirect is not what this checks.
+    const assign = vi.fn()
+    const original = window.location
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...original, assign },
+    })
+    try {
+      await renderSidebar()
+      fireEvent.click(screen.getByTestId("nav-logout"))
+      await waitFor(() => expect(logout).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
+    } finally {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: original,
+      })
+    }
   })
 
   // Tools are granted per agent on the Agents page; there is no Tools page.

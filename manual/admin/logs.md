@@ -74,7 +74,7 @@ Use `debug` only while looking into a problem; it is much more verbose.
 | `dump_all` | `false` | Write a dump of every model call. |
 | `dump_failed_compressions` | `false` | Write a dump when summarizing a long conversation fails. |
 
-`log_message_content`, `dump_all` and `dump_refusals` write message content to disk. [Check Up](./checkup.md) marks the **Message content in logs** row while any of them is on.
+`log_message_content`, `dump_all` and `dump_refusals` write message content to disk. [Check up](./checkup.md) marks the **Message content in logs** row while any of them is on.
 
 Each option can also be set with an environment variable in the service, such as `AGENCY_LOGGING_LEVEL` or `AGENCY_LOGGING_RETENTION_DAYS`.
 
@@ -117,7 +117,7 @@ The message appears in the service's output (`systemctl status agency`, or `jour
 
 The admin credentials file and any `file:` secret reference are checked against `secrets.file_mode` the same way: one that allows more is refused, and the log names the `chmod` to run. See [Signing in](./login.md#no-account-yet).
 
-[Check Up](./checkup.md) shows the **Data directory permissions** row for anything that has become more open than its mode since the last start.
+[Check up](./checkup.md) shows the **Data directory permissions** row for anything that has become more open than its mode since the last start.
 
 ### File permissions
 
@@ -158,6 +158,6 @@ For example, to let a second user in Agency's group read the logs and the agents
 - `root.dir_mode` must give the group access too, or it cannot reach `logs/` and `agents/`.
 - A mode is 3 or 4 octal digits; a fourth (leading) digit must be `0`. A wrong value stops Agency from starting, with a message naming the key.
 - The owner always keeps access: a folder mode without owner `rwx` (`r-x` for `bin`) or a file mode without owner `rw` (`r` for `bin`) is used with those bits added, and a warning names the key.
-- A mode that gives other users any access is marked on the [Check Up](./checkup.md) page and logged as a warning at start.
+- A mode that gives other users any access is marked on the [Check up](./checkup.md) page and logged as a warning at start.
 - An area is matched by the paths Agency is configured with, not by another spelling through a symbolic link. Agent workspaces and a backup folder outside the data directory are not walked.
 - New folders and files take their area's mode as they are created. Existing ones are set at the next start. After a config reload, new folders and files take the new modes (logs, dumps and downloaded media keep the modes from start), and the credentials file and `file:` secret references are checked against the new `secrets.file_mode` at once: lowering it makes a file that is more open fail until you `chmod` it.

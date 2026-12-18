@@ -96,7 +96,7 @@ model in the list is tried.
 1. **Models** page: add a model named, for example, `OR Whisper`, with
    provider your OpenRouter provider and model `openai/whisper-large-v3-turbo`.
 2. **Task models** page: add `OR Whisper` to **Transcription**.
-3. Send a voice message to an agent. Check Up's **Speech to text** row no
+3. Send a voice message to an agent. Check up's **Speech to text** row no
    longer says "No model in Transcription."
 
 ### Gemini and ElevenLabs
@@ -232,7 +232,7 @@ empty is noted under its box, for example "No model in Generate images. Add
 one on Task models." The agent also needs `agent_spawn` among its tools:
 without it the boxes do nothing, and the card says "Needs the agent_spawn
 tool." To pass input `files`, it also needs a file-reading tool
-(**file_read_lines** or **file_read_bytes**). Check Up lists each agent's
+(**file_read_lines** or **file_read_bytes**). Check up lists each agent's
 allowed kinds, marked "(ignored: no agent_spawn)" when it lacks the tool.
 
 ## Settings
@@ -269,9 +269,9 @@ deleted until it is taken off, and the refusal names the list (for example
 `task_models.tts[tts-1]`). The environment variable
 `AGENCY_TASK_MODELS_ECHO_TRANSCRIPTION` sets **Echo transcription**.
 
-## Check Up
+## Check up
 
-[Check Up](../admin/checkup.md) shows **Speech to text** with "No model in
+[Check up](../admin/checkup.md) shows **Speech to text** with "No model in
 Transcription." and **Vision** with "No model in Describe images." while those
 lists are empty, and marks them with "No usable model: …", naming each model
 in the list and why, when the list has models but none can be used (disabled,

@@ -48,6 +48,20 @@
   document support above. MCPFusion now refuses a Fusion file whose
   `document` block has no `filename`, a path as `filename`, a `{name}`
   that is not a parameter of the command, or an unknown `deliver`.
+- **WebUI: Sign out moved, "Check up" spelling, header icon removed.**
+  **Sign out** is now an entry in the sidebar menu, directly below
+  **Check up**, instead of small text beside the version at the bottom of
+  the sidebar. The page and its sidebar entry are now spelled **Check up**
+  (was "Check Up"); its address `/report` is unchanged. The book icon at
+  the top right, which opened the project's GitHub page, is gone; the
+  theme switch stays, and **Manual** at the bottom of the sidebar opens
+  the manual.
+- **The open source licence file is now `opensource.txt` and is complete.** It
+  replaces `OPEN-SOURCE-LICENSES.txt` in every release archive and, in the
+  Debian package, in `/usr/share/doc/agency/`. It now also covers the
+  JavaScript packages and fonts in the WebUI and the manual, and Go itself,
+  includes the licence text of `modernc.org/mathutil`, which was blank, and
+  gives a source link for every component.
 
 ### Fixed
 

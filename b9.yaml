@@ -16,9 +16,9 @@ govulncheck:
 
 licenses:
   enabled:  true
-  template: license.tmpl
-  ignore:   go.bison9.com/agency
-  out:      OPEN-SOURCE-LICENSES.txt
+  out:      opensource.txt
+  # Embedded in the binary: the WebUI and the manual.
+  pnpm:     [web/frontend, manual]
 
 build:
   clean_once: true
@@ -48,7 +48,7 @@ artifacts:
 package:
   extra_files:
     - {from: LICENSE, as: LICENSE.txt}
-    - {from: '{staging}/OPEN-SOURCE-LICENSES.txt', as: OPEN-SOURCE-LICENSES.txt}
+    - {from: '{staging}/opensource.txt', as: opensource.txt}
   per_platform:
     enabled: true
     # CONTRACT: the install script fetches exactly these names.

@@ -4,7 +4,7 @@ This page lists common problems, the message Agency shows or logs for each, and 
 
 ## Where to look first
 
-- **Check Up** in the WebUI marks configuration that needs attention. See [Check Up and the full report](../admin/checkup.md).
+- **Check up** in the WebUI marks configuration that needs attention. See [Check up and the full report](../admin/checkup.md).
 - **Logs** in the WebUI shows the log and, through its source selector, the alerts. See [Logs](../admin/logs.md) and [Alerts](../admin/alerts.md).
 - On the server, the data directory holds `logs/agency.log` (everything), `logs/error.log` (warnings and errors only) and `logs/alerts.log`.
 - `agency status` shows whether Agency is running and where to reach it.
@@ -85,7 +85,7 @@ An agent has only the tools its configuration lists. A new agent, and an agent u
 2. Under **Tools**, click **Default tools**, then untick what the agent should not have.
 3. Under **Skills**, click **All skills** or pick the skills it needs.
 
-**Check Up** shows a row **No tools (…)** for each enabled agent without tools.
+**Check up** shows a row **No tools (…)** for each enabled agent without tools.
 
 If one particular tool is missing:
 
@@ -93,7 +93,7 @@ If one particular tool is missing:
 |---|---|
 | Shell commands (`shell_exec`) | The `shell_exec` box under **Internal tools** on the agent's card, or **Coding tools** ([Shell commands](../agents/tools-and-skills.md#shell-commands)). Not included by **Default tools** or `"*"`. |
 | Tools of an MCP server | **MCP access** under the agent's **Tools** ([MCP](../mcp.md#grant-a-server-to-an-agent)). |
-| Fusion services | **Fusion (REST-API tools)** on, and the service ticked under **Fusion services**. Check Up marks **Fusion on with no service (…)** otherwise ([MCPFusion](../mcpfusion.md#give-an-agent-access)). |
+| Fusion services | **Fusion (REST-API tools)** on, and the service ticked under **Fusion services**. Check up marks **Fusion on with no service (…)** otherwise ([MCPFusion](../mcpfusion.md#give-an-agent-access)). |
 | Maestro, forum, memory tools | **Maestro**, **Allow forum**, **Cognitive memory** on the agent's card ([Tool suites](../agents/tools-and-skills.md#tool-suites)). |
 | Any tool | Not listed under **Denied tools**. |
 
@@ -118,7 +118,7 @@ The alert "Channel send failed" names the channel and the platform's reason. A r
 
 See [Channels](../channels/index.md).
 
-## Check Up rows
+## Check up rows
 
 Common marked rows and what they mean:
 
@@ -132,7 +132,7 @@ Common marked rows and what they mean:
 | Message content in logs | Logging options write message text to disk. | Turn off the listed `logging` options if you do not want that. |
 | Fusion on with no service (…) | The agent has Fusion on but no service ticked. | Tick its services under **Fusion services**. |
 
-Rows without a mark describe the install and need no action. See [Check Up and the full report](../admin/checkup.md) for every row.
+Rows without a mark describe the install and need no action. See [Check up and the full report](../admin/checkup.md) for every row.
 
 ## Related pages
 

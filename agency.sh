@@ -112,8 +112,9 @@ dest="$dest_dir/$BINARY"
 
 # --- install the license/notices so they travel with the software ----------
 # MIT (and the bundled third-party notices, incl. MPL-2.0) must accompany the
-# binary. Try a system doc dir, then a per-user one, so they always land on disk.
-licenses="$(find "$tmpdir/x" -type f \( -iname "LICENSE*" -o -iname "*LICENSES*" \) 2>/dev/null)"
+# binary. Releases before 0.6.12 name the notices OPEN-SOURCE-LICENSES.txt.
+# Try a system doc dir, then a per-user one, so they always land on disk.
+licenses="$(find "$tmpdir/x" -type f \( -iname "LICENSE*" -o -iname "*LICENSES*" -o -name "opensource.txt" \) 2>/dev/null)"
 license_dest=""
 if [ -n "$licenses" ]; then
 	for d in "${dest_dir%/bin}/share/doc/agency" "$HOME/.local/share/doc/agency"; do

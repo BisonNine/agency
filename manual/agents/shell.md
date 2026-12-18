@@ -73,5 +73,5 @@ The deny patterns (`enable_deny_patterns`, `custom_deny_patterns`) and `custom_a
 
 ## Where to see it
 
-- [Check Up](../admin/checkup.md) shows `shell_ctrl` in each agent's tools "with shell_exec", a **Shell jobs (shell_ctrl)** row with the agent's limits, and the **Shell job logs** folder under Data.
+- [Check up](../admin/checkup.md) shows `shell_ctrl` in each agent's tools "with shell_exec", a **Shell jobs (shell_ctrl)** row with the agent's limits, and the **Shell job logs** folder under Data.
 - The [audit log](../admin/audit.md) has a row for every start (command, folder, background or not), every input (its length, never its content) and every stop.

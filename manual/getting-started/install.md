@@ -144,7 +144,7 @@ On Linux, the `agency` account has no password and nobody signs in as it. Comman
 
 ### Home directory in the data directory
 
-An `agency` account made by an earlier release may have `/opt/agency` as its home, where CLI providers can't run. [Check Up](../admin/checkup.md) then shows a **Home directory** row. To give the account its own home:
+An `agency` account made by an earlier release may have `/opt/agency` as its home, where CLI providers can't run. [Check up](../admin/checkup.md) then shows a **Home directory** row. To give the account its own home:
 
 ```bash
 sudo systemctl stop agency
