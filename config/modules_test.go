@@ -96,14 +96,14 @@ func TestModules_LoadSaveClone(t *testing.T) {
 		t.Fatal(err)
 	}
 	var doc map[string]any
-	if err := json.Unmarshal(data, &doc); err != nil {
+	if err = json.Unmarshal(data, &doc); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := doc["modules"]; ok {
 		t.Fatal("a config with no modules block was saved with one")
 	}
 
-	if err := os.WriteFile(path, []byte(`{"agents":{"list":[{"id":"alice","forum":true}]},"modules":{"forum":false}}`), 0o600); err != nil {
+	if err = os.WriteFile(path, []byte(`{"agents":{"list":[{"id":"alice","forum":true}]},"modules":{"forum":false}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err = LoadConfig(path)
@@ -123,7 +123,7 @@ func TestModules_LoadSaveClone(t *testing.T) {
 	if clone.ModuleEnabled(app.ModuleForum) || !clone.ModuleEnabled(app.ModuleMaestro) {
 		t.Fatalf("clone: Modules = %+v", clone.Modules)
 	}
-	if err := SaveConfig(path, cfg); err != nil {
+	if err = SaveConfig(path, cfg); err != nil {
 		t.Fatal(err)
 	}
 	again, err := LoadConfig(path)

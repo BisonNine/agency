@@ -106,7 +106,7 @@ func TestHandleSetModule_OffAndOn(t *testing.T) {
 	var doc struct {
 		Modules map[string]bool `json:"modules"`
 	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
+	if err = json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
 	if on, ok := doc.Modules["forum"]; !ok || on {
