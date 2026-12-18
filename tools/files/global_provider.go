@@ -110,7 +110,7 @@ func (globalFilesProvider) RegisterTools(deps toolspec.Deps) []toolspec.ToolDefi
 		// The agent's allowed folders, plus <workspace>/maestro when the suite
 		// is on. Must be registered before constructing the tools, which
 		// capture their fileSystem at build time.
-		SetAllowedFoldersForWorkspace(workspace, agentFolders(cd.AgentCfg, workspace))
+		SetAllowedFoldersForWorkspace(workspace, agentFolders(cd.AgentCfg, workspace, c.MaestroOn(cd.AgentCfg)))
 
 		readBytes = NewReadFileTool(workspace, readRestrict, maxReadFileSize, allowReadPaths)
 		readLines = NewReadLinesTool(workspace, readRestrict, maxReadFileSize, allowReadPaths)
@@ -390,9 +390,10 @@ var readLinesSchema = map[string]any{
 // agentFolders returns the folders an agent's file tools may use besides its
 // workspace scope: each allowed folder that is an existing directory (others
 // are skipped with a WARN naming the agent and the path, so one broken entry
-// cannot take the agent down) and, with Maestro on, <workspace>/maestro,
-// created if needed.
-func agentFolders(agentCfg *config.AgentConfig, workspace string) []string {
+// cannot take the agent down) and, with maestro (the module and the agent's
+// own switch both on, Config.MaestroOn), <workspace>/maestro, created if
+// needed.
+func agentFolders(agentCfg *config.AgentConfig, workspace string, maestro bool) []string {
 	if agentCfg == nil {
 		return nil
 	}
@@ -412,7 +413,7 @@ func agentFolders(agentCfg *config.AgentConfig, workspace string) []string {
 		}
 		out = append(out, p)
 	}
-	if agentCfg.MaestroEnabled() && strings.TrimSpace(workspace) != "" {
+	if maestro && strings.TrimSpace(workspace) != "" {
 		base := config.MaestroDataDir(workspace)
 		if err := modePolicy().MkdirAll(base); err != nil {
 			logger.WarnCF("tools", "failed to create maestro data dir", map[string]any{

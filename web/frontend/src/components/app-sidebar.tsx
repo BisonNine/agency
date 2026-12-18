@@ -21,6 +21,7 @@ import {
   IconMessages,
   IconNetwork,
   IconPlugConnected,
+  IconPuzzle,
   IconReport,
   IconRobot,
   IconRoute,
@@ -220,6 +221,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             title: "navigation.system",
             url: "/system",
             icon: IconSettings,
+            translateTitle: true,
+          },
+          {
+            title: "navigation.modules",
+            url: "/modules",
+            icon: IconPuzzle,
             translateTitle: true,
           },
           {

@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"go.bison9.com/agency/app"
 	"go.bison9.com/agency/logger"
 )
 
@@ -74,6 +75,15 @@ var silentlyRemovedKeys = map[string]bool{
 
 var jsonUnmarshalerType = reflect.TypeFor[json.Unmarshaler]()
 
+// plainKeyTypes are the types with their own UnmarshalJSON that still decode
+// exactly their struct fields, so the walk looks into them: Config itself,
+// and app.Modules, whose UnmarshalJSON only fills in the defaults of the
+// modules a block does not name.
+var plainKeyTypes = map[reflect.Type]bool{
+	reflect.TypeFor[Config]():      true,
+	reflect.TypeFor[app.Modules](): true,
+}
+
 // collectUnknownKeys appends to out the path of every key in doc that type t
 // has no field for; with strict, a field tagged `removed:"true"` (kept only so
 // a load can migrate it) counts as unknown too.
@@ -81,7 +91,7 @@ func collectUnknownKeys(doc any, t reflect.Type, path string, strict bool, out *
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	if t != reflect.TypeFor[Config]() && reflect.PointerTo(t).Implements(jsonUnmarshalerType) {
+	if !plainKeyTypes[t] && reflect.PointerTo(t).Implements(jsonUnmarshalerType) {
 		return
 	}
 	switch t.Kind() {

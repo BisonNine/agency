@@ -102,7 +102,9 @@ or `"group_trigger": { "prefixes": ["!ask"] }`.
 
 As soon as a message arrives the app posts a short message ("Thinking...
 💭"), updates it with progress on long requests, then replaces it with the
-reply. To change the text or turn it off, set `placeholder` in `config.json`:
+reply. When the agent has nothing to say (it replies `!none`), the message
+is removed and nothing is sent. To change the text or turn it off, set
+`placeholder` in `config.json`:
 
 ```json
 {

@@ -428,7 +428,7 @@ func alwaysShown(pins []string) sdkdiscovery.HideOption {
 // model; the MCP host always serves the full tool list.
 func discoveryPins(cfg *config.Config, agentCfg *config.AgentConfig) []string {
 	pins := append([]string(nil), cfg.AlwaysShownNamespaces()...)
-	if cfg.Tools.Discovery.Enabled && agentCfg.MaestroEnabled() {
+	if cfg.Tools.Discovery.Enabled && cfg.MaestroOn(agentCfg) {
 		pins = append(pins, global.MaestroEntryTool)
 	}
 	return pins

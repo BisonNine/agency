@@ -343,6 +343,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 	// Task models: the models used for single calls, one ordered list per use
 	h.registerTaskModelRoutes(mux)
+	h.registerModuleRoutes(mux)
 
 	// HTTP/HTTPS listener settings, certificate check and regeneration
 	h.registerTLSRoutes(mux)

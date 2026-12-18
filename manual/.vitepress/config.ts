@@ -113,6 +113,7 @@ export default defineConfig({
           { text: "Network access", link: "/admin/network" },
           { text: "Remote access", link: "/admin/remote-access" },
           { text: "Check up", link: "/admin/checkup" },
+          { text: "Modules", link: "/admin/modules" },
           { text: "Audit log", link: "/admin/audit" },
           { text: "Alerts", link: "/admin/alerts" },
           { text: "Backup and restore", link: "/admin/backup" },

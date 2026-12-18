@@ -149,6 +149,10 @@ describe("AppSidebar", () => {
     }
     expect(container.querySelector('a[href="/agents"]')).not.toBeNull()
     expect(container.querySelector('a[href="/mcp/servers"]')).not.toBeNull()
+    // Modules sits with the other install-wide settings.
+    expect(container.querySelector('a[href="/modules"]')?.textContent).toBe(
+      "navigation.modules",
+    )
 
     expect(screen.queryByText("navigation.tools")).toBeNull()
     expect(container.querySelector('a[href="/tools"]')).toBeNull()

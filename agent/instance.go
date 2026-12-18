@@ -505,7 +505,7 @@ func newAgentContextBuilder(spec agentreg.Spec, agentCfg *config.AgentConfig, cf
 		if folders := agentCfg.CleanAllowedFolders(); len(folders) > 0 {
 			contextBuilder = contextBuilder.WithAllowedFolders(folders)
 		}
-		contextBuilder = contextBuilder.WithMaestro(agentCfg.MaestroEnabled())
+		contextBuilder = contextBuilder.WithMaestro(cfg.MaestroOn(agentCfg))
 	}
 	if !spec.Fresh && agentCfg.KnowledgeEnabled() {
 		// A clone has its source's workspace and config, so its source's

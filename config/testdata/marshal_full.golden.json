@@ -814,6 +814,10 @@
   "operator": {
     "name": "x"
   },
+  "modules": {
+    "maestro": true,
+    "forum": true
+  },
   "default_config": true,
   "config_reload_interval_seconds": 1
 }

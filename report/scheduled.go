@@ -102,8 +102,8 @@ func collectScheduled(_ context.Context, cfg *config.Config, env Environment) Se
 
 	maestro := Table{Caption: "Maestro task orchestration", Columns: []string{"Agent", "Enabled", "Max concurrent", "Parallel runs"}}
 	for _, a := range enabledAgents(cfg) {
-		if !a.MaestroEnabled() {
-			maestro.Rows = append(maestro.Rows, row(a.ID, "no", "", ""))
+		if !cfg.MaestroOn(a) {
+			maestro.Rows = append(maestro.Rows, row(a.ID, ifStr(a.MaestroEnabled(), "no (the Maestro module is off)", "no"), "", ""))
 			continue
 		}
 		mc := "Maestro default (5)"

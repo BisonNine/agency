@@ -21,7 +21,7 @@ node tests/frontend-e2e.mjs --base http://host:port
 ## Before you start
 
 **Run it against a dev instance, never production.** Groups F, G, N, R, T and U
-write. All six revert what they change — the agent created in F is deleted, the
+write, and K12 turns the first module off and on again (it puts every module switch back as it was read). All six revert what they change — the agent created in F is deleted, the
 fields edited in G (including a task model's Images settings) and the HTTPS port edited in R are restored to the values read
 beforehand, the memory domain N creates is deleted at the end, the card and
 agent T creates are removed, and the task models block U edits is put back as it was read — but a crash
@@ -81,10 +81,10 @@ until curl -sf http://127.0.0.1:8077/ready >/dev/null; do sleep 1; done
 
 ## B. Route smoke
 
-**Process.** Load each of the 22 routes in a browser with the console open:
+**Process.** Load each of the 23 routes in a browser with the console open:
 `/`, `/agents`, `/audit`, `/agent/bindings`, `/agent/skills`, `/agent/cards`,
 `/channels`, `/config`, `/config/raw`, `/devices`, `/logs`, `/mcp`,
-`/mcp/servers`, `/memory`, `/models`, `/network`, `/providers`, `/report`,
+`/mcp/servers`, `/memory`, `/models`, `/modules`, `/network`, `/providers`, `/report`,
 `/system`, `/task-models`, `/setup`, `/status`.
 
 **Expected.** Each renders substantive content (>40 characters of text) and logs
@@ -104,7 +104,7 @@ until curl -sf http://127.0.0.1:8077/ready >/dev/null; do sleep 1; done
 
 | ID | Process | Expected |
 |---|---|---|
-| D1 | Load all 22 routes; scan the rendered text and every `aria-label`, `title` and `placeholder` for anything shaped like a translation key (`pages.…`, `navigation.…`), skipping the log viewer itself (`role="log"`) because log lines legitimately name config keys such as `agents.defaults.models` | None found. i18next renders the key verbatim when a lookup fails, so a leaked key is the only visible symptom of a broken locale |
+| D1 | Load all 23 routes; scan the rendered text and every `aria-label`, `title` and `placeholder` for anything shaped like a translation key (`pages.…`, `navigation.…`), skipping the log viewer itself (`role="log"`) because log lines legitimately name config keys such as `agents.defaults.models` | None found. i18next renders the key verbatim when a lookup fails, so a leaked key is the only visible symptom of a broken locale |
 
 ## E. Chat and WebSocket auth
 
@@ -274,6 +274,7 @@ covers it.
 | K9 | `curl -b jar $BASE/api/task-models`, then load `/task-models` and read it **before clicking anything** | Six sections in order (**Generate text**, **Generate images**, **Text to speech**, **Transcription**, **Describe images**, **Classification**), each with one row per entry of its list (`task_models.text` … `task_models.classify`), in that order, and a *No models.* line exactly when the list is empty. A row is marked *<model>'s provider can't do this.* exactly when that model has `support` `"no"` for that list's use in `models[]`. Nothing may be saved by loading the page |
 | K10 | Open `/agent/bindings`, then click through the sidebar: **Services** → **MCP** → **Servers**, then **Config**, then **Network**, then **System**, reading each page before clicking anything on it | `/mcp/servers` lists every server in `tools.mcp.servers` (from `GET /api/config`) and shows *No external servers configured.* only when there are none; `/mcp/config` shows `mcp_host.listen` in **Listen Address** and `mcp_host.enabled` on **Enabled**; `/system` shows `backup.dest` in the backup destination and `agents.defaults.max_tokens` in **Max tokens**. Reached this way the config query is answered from the browser cache, and the three pages used to keep their empty defaults, which the next edit then saved over the real configuration |
 | K11 | `GET /api/system/clis`, `GET /api/system/clis/registration` and `GET /api/report/assessment` | One **Tool server (<CLI label>)** row per CLI whose switch is on (`enabled`), and no other: status *Registered.*, *Not registered.*, *Registered to a different address: <address>.*, *CLI not installed.*, *Not checked.* or *Tool server is off.* as the registration state says, linked to `/mcp/config` when the tool server is off and to `/providers#cli-agents` otherwise. Read only |
+| K12 | `GET /api/modules`, then open `/agents` and click **Services** → **Modules**. Click the first module's switch, read `GET /api/modules` and `GET /api/report/assessment`, then click the switch again | `/modules` renders with the heading **Modules** and one row per module of the API, each with its name, its description and a switch that matches `enabled`. After the first click the switch and the API both report the other state and the Check up row **Module: <name>** starts "Off" (or "On"); after the second both are back. No console errors. The runner puts every switch back as it was read, even when a step fails |
 
 ## L. Setup wizard
 

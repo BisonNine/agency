@@ -243,7 +243,7 @@ func agentHighImpactCapabilities(cfg *config.Config, a *config.AgentConfig, shel
 		caps = append(caps, "cron_schedule")
 	}
 	canDelegate := agentHasTool(a, "agent_spawn") || agentHasTool(a, "agent_message") ||
-		(a.Forum && !a.IsToolDenied(forumfs.LaunchTool))
+		(cfg.ForumOn(a) && !a.IsToolDenied(forumfs.LaunchTool))
 	if canDelegate && !agentHasTool(a, config.ShellExecTool) && a.Subagents != nil && slices.ContainsFunc(shellAgents, a.Subagents.Allows) {
 		caps = append(caps, "delegation to shell agent")
 	}

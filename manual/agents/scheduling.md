@@ -35,6 +35,12 @@ Ask the agent to list, show, disable, enable or remove its jobs. An agent sees a
 
 A one-time job is removed after it runs. A job that cannot run, including one whose agent has lost its default channel, raises the "Scheduled job failed" [alert](../admin/alerts.md); its next run is still scheduled.
 
+### Runs with nothing to report
+
+An agent that has nothing to say replies with exactly `!none`, and nobody is sent anything for that run. Its instructions tell it this for a scheduled check that found nothing to report or do, so an hourly job does not fill the chat with "no changes". To make sure, say so in the job's message, for example: "Check the board for new cards. If there is nothing to do, reply !none."
+
+The same reply works in any chat: the agent's indicators are cleared (the "Thinking..." message is removed) and no message is sent.
+
 To have the agent recall a topic from memory when a job fires, word the job's message so it contains one of that memory domain's keyword triggers (see [Conversation and memory](./memory.md#long-term-memory-cognitive-memory)).
 
 ## Watch jobs: only when something changed

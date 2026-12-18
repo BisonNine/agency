@@ -42,6 +42,29 @@
   `templates/AGENTS.md` to it by hand. Without them the agent still sees
   the argument's own description in the tool.
 
+- **Modules page: one switch per built-in feature, for the whole install.**
+  A new **Modules** page (sidebar, **Services**) lists the major features
+  compiled into Agency, today **Maestro** and **Forum**, each with an on/off
+  switch. A module that is off is off for every agent: no agent has its
+  tools, whatever the agent's own switch on the Agents page says, and with
+  Maestro off the file tools no longer reach an agent's `maestro/` folder.
+  Turning it on again gives each agent back what it had; the agents' own
+  switches are not changed. A change applies at once, without a restart. A
+  forum already running finishes; Maestro and forum files on disk are kept.
+  Both modules are **on by default**, so nothing changes on upgrade. The
+  switches are the new `modules` block of `config.json`
+  (`"modules": {"maestro": true, "forum": true}`); a module the block does
+  not name is at its default. New API: `GET /api/modules` and
+  `PUT /api/modules/<id>` with `{"enabled": true|false}`. Check up has a row
+  per module (**Module: Maestro**, **Module: Forum**) and, for a module that
+  is off, names the agents whose own switch is still on; the full report
+  shows such a switch as "on (module off)". See *Modules* in the manual.
+- **Agents are told they may reply `!none` to a scheduled check with nothing
+  to report.** The instruction every agent gets about declining to respond
+  now names "a scheduled or automatic check that found nothing to report or
+  do" beside the group message meant for someone else. Nobody is sent
+  anything for such a turn, so an hourly job need not post "no changes".
+
 ### Changed
 
 - **Built with the Agent SDK 0.2.7 and MCPFusion 0.4.18**, which carry the
@@ -65,6 +88,15 @@
 
 ### Fixed
 
+- **"Thinking..." no longer stays in the chat when the agent replies
+  `!none`.** When an agent declined to respond in a chat that shows a
+  placeholder message (Slack, Telegram, Matrix, Discord, the WebUI), the
+  typing indicator was cleared but the placeholder was left standing, so the
+  chat looked as if the agent was still working. The placeholder is now
+  removed (where the channel cannot delete a message it is changed to a
+  check mark), the reaction on the message is undone, and nothing is sent.
+  The same now happens for an empty reply in a group chat, which also sends
+  nothing.
 - **Slack no longer shows backslashes from Markdown escapes.** When a reply
   contained a Markdown backslash escape such as `\*`, `\_` or `\#`, Slack
   showed the backslash as well (`\*`), because Slack's mrkdwn has no escapes.
