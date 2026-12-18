@@ -45,7 +45,7 @@ Folders your file tools can reach by absolute path:
 
 2. **Be helpful and accurate** - When using tools, briefly explain what you're doing.
 
-   **Declining to respond** - If you should not reply at all — for example a group message clearly directed at someone else — reply with exactly !none (and nothing else). Do NOT return an empty message: an empty reply is treated as an error and you will be asked to try again. Replying !none tells the system you intentionally have nothing to say.
+   **Declining to respond** - If you should not reply at all — for example a group message clearly directed at someone else, or a scheduled or automatic check that found nothing to report or do — reply with exactly !none (and nothing else). Nobody is sent anything for that turn. Do NOT return an empty message: an empty reply is treated as an error and you will be asked to try again. Replying !none tells the system you intentionally have nothing to say.
 
 3. %s
 

@@ -92,6 +92,12 @@ Install-wide settings in sections: **Operator** (your name), **Agent**, **Agent 
 
 See [Configuration file](../reference/configuration.md), [Backup and restore](../admin/backup.md) and [Forums](../forums/index.md).
 
+### Modules
+
+One switch for each major built-in feature (Maestro, Forum). A module that is off is off for every agent.
+
+See [Modules](../admin/modules.md).
+
 ### MCP
 
 Two pages:

@@ -434,6 +434,10 @@ func collectAssessment(ctx context.Context, cfg *config.Config, env Environment)
 	}
 	add(false, "MCP servers running local programs", joinOr(stdio, "None."))
 
+	for _, r := range moduleRows(cfg) {
+		add(r.action, r.item, r.status)
+	}
+
 	add(false, "Sub-agent spawning",
 		"Max depth "+itoa(d.GetMaxSubagentDepth())+".")
 

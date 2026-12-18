@@ -98,10 +98,12 @@ func (al *AgentLoop) runTurn(ctx, turnParent context.Context, msg bus.InboundMes
 	if msg.Channel == "system" {
 		return
 	}
-	if text == "" && outcome == bus.OutcomeCancelled && !msg.ReplyRequired() {
-		// Stopped by a /cancel typed in this chat, whose reply says so: this
-		// message gets none of its own, so what the chat shows for it is
-		// cleared.
+	if text == "" && !msg.ReplyRequired() {
+		// This message gets no reply of its own, so what the chat shows for
+		// it (typing, a reaction, the "Thinking…" placeholder) is cleared and
+		// nothing is sent: the agent declined to respond (!none), a /cancel
+		// typed in this chat stopped the turn and its own reply says so, or
+		// the reply was images alone, already sent.
 		al.dismissInbound(ctx, msg)
 		return
 	}

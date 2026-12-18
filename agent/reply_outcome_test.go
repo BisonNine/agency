@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -707,6 +708,74 @@ func TestMsgSend_ReportsDelivery(t *testing.T) {
 				}
 			case <-time.After(3 * time.Second):
 				t.Fatal("msg_send did not return on the delivery report")
+			}
+		})
+	}
+}
+
+// countingDismisser records the messages whose chat indicators were cleared.
+type countingDismisser struct {
+	mu   sync.Mutex
+	seen []string
+}
+
+func (d *countingDismisser) DismissInbound(_ context.Context, channel, chatID, messageID string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.seen = append(d.seen, channel+":"+chatID+":"+messageID)
+}
+
+func (d *countingDismisser) got() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]string(nil), d.seen...)
+}
+
+// TestRunTurn_NoReplyClearsTheChat: a turn that sends its chat nothing (the
+// agent answered !none, in a direct chat or a group, or returned nothing in a
+// group) sends no message and clears what the chat showed for the inbound
+// message, so a "Thinking…" placeholder is not left standing. A turn that
+// replies clears nothing here: sending the reply does.
+func TestRunTurn_NoReplyClearsTheChat(t *testing.T) {
+	restore := logger.RedirectForTest(&safeBufLoop{})
+	defer restore()
+
+	for _, tc := range []struct {
+		name        string
+		resp        *spawnllm.LLMResponse
+		group       bool
+		wantDismiss bool
+	}{
+		{name: "sentinel direct", resp: &spawnllm.LLMResponse{Content: noResponseSentinel}, wantDismiss: true},
+		{name: "sentinel with trailing text", resp: &spawnllm.LLMResponse{Content: "!none. Nothing new."}, wantDismiss: true},
+		{name: "sentinel group", resp: &spawnllm.LLMResponse{Content: noResponseSentinel}, group: true, wantDismiss: true},
+		{name: "empty group", resp: &spawnllm.LLMResponse{FinishReason: "stop", Normal: true}, group: true, wantDismiss: true},
+		{name: "reply", resp: &spawnllm.LLMResponse{Content: "hello"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			msgBus := bus.NewMessageBus()
+			al := mustNewAgentLoop(t, newTestConfig(t), msgBus, &fixedProvider{resp: tc.resp}, nil)
+			d := &countingDismisser{}
+			al.dismisser = d
+			msg := inbound("c1", "id1", "hi")
+			if tc.group {
+				msg.Metadata = map[string]string{"is_group": "true"}
+			}
+			dispatch(al, msg)
+
+			if !tc.wantDismiss {
+				if out := nextOutbound(t, msgBus); out.Content != "hello" {
+					t.Fatalf("reply = %+v", out)
+				}
+				noOutbound(t, msgBus)
+				if got := d.got(); len(got) != 0 {
+					t.Fatalf("a turn that replied dismissed %v", got)
+				}
+				return
+			}
+			noOutbound(t, msgBus)
+			if got := d.got(); len(got) != 1 || got[0] != "test:c1:id1" {
+				t.Fatalf("dismissed = %v, want only test:c1:id1", got)
 			}
 		})
 	}

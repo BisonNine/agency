@@ -271,6 +271,7 @@ const ROUTES = [
   "/mcp/servers",
   "/memory",
   "/models",
+  "/modules",
   "/network",
   "/providers",
   "/report",
@@ -3022,6 +3023,60 @@ if (useGroup("K", "Logs, MCP, memory, task models, report")) {
       assert(row.link === link, `${cli.label}: link ${row.link}`)
     }
     return rows.length === 0 ? "no CLI in use" : rows.map((r) => `${r.item}: ${r.status}`).join("; ")
+  })
+
+  await check(12, "the Modules page lists every module and its switch turns one off and on again", async () => {
+    const before = (await api("/api/modules")).json?.modules ?? []
+    assert(before.length > 0, "GET /api/modules lists no module")
+    const { close, page, problems } = await open("/agents")
+    try {
+      const group = page.getByRole("button", { name: "Services", exact: true })
+      if ((await group.getAttribute("aria-expanded")) !== "true") {
+        await group.click()
+        await page.waitForTimeout(400)
+      }
+      await page.locator('a[href="/modules"]').first().click()
+      await page.waitForURL(/\/modules$/)
+      await page.getByTestId("modules-list").waitFor()
+      const heading = (await page.locator("h2").first().innerText()).trim()
+      assert(heading === "Modules", `page heading = ${JSON.stringify(heading)}`)
+      const rows = await page.locator('[data-testid="modules-list"] > li').count()
+      assert(rows === before.length, `${rows} rows for ${before.length} modules`)
+      for (const m of before) {
+        const row = (await page.getByTestId(`module-${m.id}`).innerText()).trim()
+        assert(row.includes(m.name) && row.includes(m.description), `the ${m.id} row lacks its name or description`)
+        const checked = await page.getByTestId(`module-${m.id}-switch`).getAttribute("aria-checked")
+        assert(checked === String(m.enabled), `${m.id}: switch ${checked}, API ${m.enabled}`)
+      }
+      // Flip the first module and put it back; the row on Check up follows.
+      const m = before[0]
+      const sw = page.getByTestId(`module-${m.id}-switch`)
+      const state = async () => ((await api("/api/modules")).json?.modules ?? []).find((x) => x.id === m.id)?.enabled
+      const checkUp = async () =>
+        ((await api("/api/report/assessment")).json?.assessment ?? []).find((r) => r.item === `Module: ${m.name}`)?.status ?? ""
+      const waitChecked = (want) =>
+        page.waitForFunction(
+          ([id, v]) => document.querySelector(`[data-testid="module-${id}-switch"]`)?.getAttribute("aria-checked") === v,
+          [m.id, String(want)],
+          { timeout: 10000 },
+        )
+      await sw.click()
+      await waitChecked(!m.enabled)
+      assert((await state()) === !m.enabled, `after one click the API still reports ${m.id} ${m.enabled ? "on" : "off"}`)
+      const flipped = await checkUp()
+      assert(flipped.startsWith(m.enabled ? "Off" : "On"), `Check up row after the click: ${JSON.stringify(flipped)}`)
+      await sw.click()
+      await waitChecked(m.enabled)
+      assert((await state()) === m.enabled, `${m.id} was not put back`)
+      assert(problems.length === 0, `console: ${problems[0]}`)
+    } finally {
+      // Put every switch back as it was read, whatever happened above.
+      for (const m of before) {
+        await api(`/api/modules/${m.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: m.enabled }) })
+      }
+      await close()
+    }
+    return before.map((m) => `${m.name} ${m.enabled ? "on" : "off"}`).join(", ")
   })
 }
 

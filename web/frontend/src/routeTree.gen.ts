@@ -21,6 +21,7 @@ import { Route as LogsRouteImport } from './routes/logs'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MemoryRouteImport } from './routes/memory'
 import { Route as ModelsRouteImport } from './routes/models'
+import { Route as ModulesRouteImport } from './routes/modules'
 import { Route as NetworkRouteImport } from './routes/network'
 import { Route as ProvidersRouteImport } from './routes/providers'
 import { Route as ReportRouteImport } from './routes/report'
@@ -94,6 +95,11 @@ const MemoryRoute = MemoryRouteImport.update({
 const ModelsRoute = ModelsRouteImport.update({
   id: '/models',
   path: '/models',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ModulesRoute = ModulesRouteImport.update({
+  id: '/modules',
+  path: '/modules',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NetworkRoute = NetworkRouteImport.update({
@@ -180,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof McpRouteWithChildren
   '/memory': typeof MemoryRoute
   '/models': typeof ModelsRoute
+  '/modules': typeof ModulesRoute
   '/network': typeof NetworkRoute
   '/providers': typeof ProvidersRoute
   '/report': typeof ReportRoute
@@ -208,6 +215,7 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRouteWithChildren
   '/memory': typeof MemoryRoute
   '/models': typeof ModelsRoute
+  '/modules': typeof ModulesRoute
   '/network': typeof NetworkRoute
   '/providers': typeof ProvidersRoute
   '/report': typeof ReportRoute
@@ -237,6 +245,7 @@ export interface FileRoutesById {
   '/mcp': typeof McpRouteWithChildren
   '/memory': typeof MemoryRoute
   '/models': typeof ModelsRoute
+  '/modules': typeof ModulesRoute
   '/network': typeof NetworkRoute
   '/providers': typeof ProvidersRoute
   '/report': typeof ReportRoute
@@ -267,6 +276,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/memory'
     | '/models'
+    | '/modules'
     | '/network'
     | '/providers'
     | '/report'
@@ -295,6 +305,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/memory'
     | '/models'
+    | '/modules'
     | '/network'
     | '/providers'
     | '/report'
@@ -323,6 +334,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/memory'
     | '/models'
+    | '/modules'
     | '/network'
     | '/providers'
     | '/report'
@@ -352,6 +364,7 @@ export interface RootRouteChildren {
   McpRoute: typeof McpRouteWithChildren
   MemoryRoute: typeof MemoryRoute
   ModelsRoute: typeof ModelsRoute
+  ModulesRoute: typeof ModulesRoute
   NetworkRoute: typeof NetworkRoute
   ProvidersRoute: typeof ProvidersRoute
   ReportRoute: typeof ReportRoute
@@ -445,6 +458,13 @@ declare module '@tanstack/react-router' {
       path: '/models'
       fullPath: '/models'
       preLoaderRoute: typeof ModelsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/modules': {
+      id: '/modules'
+      path: '/modules'
+      fullPath: '/modules'
+      preLoaderRoute: typeof ModulesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/network': {
@@ -610,6 +630,7 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRouteWithChildren,
   MemoryRoute: MemoryRoute,
   ModelsRoute: ModelsRoute,
+  ModulesRoute: ModulesRoute,
   NetworkRoute: NetworkRoute,
   ProvidersRoute: ProvidersRoute,
   ReportRoute: ReportRoute,

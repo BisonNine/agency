@@ -111,4 +111,9 @@ make test-maestro-host  # Maestro MCP suite against a live Agency
   commit and that it is ready to test.
 - Never put a Claude session link (`https://claude.ai/code/session_…`) in a
   pull request title or description.
+- A pull request description describes the change only: what it does and
+  why, following `.github/pull_request_template.md`. No "Testing" or "Test
+  plan" section, no test results, and nothing about the environment the work
+  was done in (cloud container, running as root, tools not installed). Report
+  what was and was not tested to the maintainer in the conversation instead.
 - Use Alice and Bob as example agent names.

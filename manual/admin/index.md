@@ -11,6 +11,7 @@ This part of the manual covers running an Agency install safely: signing in, rea
 | [Network access](./network.md) | Localhost or network, allowed networks, trusted proxies, the device listener. |
 | [Remote access](./remote-access.md) | Reaching Agency from elsewhere: your network, a reverse proxy, Cloudflare Tunnel, Tailscale. |
 | [Check up and the full report](./checkup.md) | The **Check up** page, the PDF report, and what to do about a marked row. |
+| [Modules](./modules.md) | The master switch of each built-in feature: Maestro and Forum. |
 | [Audit log](./audit.md) | The record of tool calls, configuration saves and logins. |
 | [Alerts](./alerts.md) | What alerts are for, how to receive them, and the list of alerts. |
 | [Backup and restore](./backup.md) | The nightly backup, `agency backup` and `agency restore`. |
@@ -20,7 +21,7 @@ This part of the manual covers running an Agency install safely: signing in, rea
 ## Where things are in the WebUI
 
 - **Check up** and **Sign out** sit on their own in the sidebar, below the groups.
-- **Network**, **System**, **Logs** and **Audit** are in the **Services** group.
+- **Network**, **System**, **Modules**, **Logs** and **Audit** are in the **Services** group.
 
 ## Commands on the server
 

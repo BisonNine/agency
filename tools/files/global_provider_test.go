@@ -223,7 +223,7 @@ func TestGlobalProvider_ConfinedTools(t *testing.T) {
 
 // A nil agent config has no extra folders.
 func TestAgentFolders_NilAgent(t *testing.T) {
-	if got := agentFolders(nil, t.TempDir()); got != nil {
+	if got := agentFolders(nil, t.TempDir(), false); got != nil {
 		t.Errorf("agentFolders(nil) = %v", got)
 	}
 }
@@ -232,7 +232,7 @@ func TestAgentFolders_NilAgent(t *testing.T) {
 func TestAgentFolders_MaestroNotCreatable(t *testing.T) {
 	ws := t.TempDir()
 	mustWrite(t, filepath.Join(ws, "maestro"), "not a folder")
-	got := agentFolders(&config.AgentConfig{ID: "bob", Maestro: &config.MaestroConfig{Enabled: true}}, ws)
+	got := agentFolders(&config.AgentConfig{ID: "bob", Maestro: &config.MaestroConfig{Enabled: true}}, ws, true)
 	if len(got) != 0 {
 		t.Errorf("agentFolders = %v, want none", got)
 	}

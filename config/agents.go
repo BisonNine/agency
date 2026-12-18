@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"go.bison9.com/agency/app"
 	"go.bison9.com/agency/global"
 )
 
@@ -616,8 +617,34 @@ func (c *Config) AgentHasGlobalCron(agentID string) bool {
 	return false
 }
 
-// AgentHasMaestro reports whether the agent has the Maestro tool suite enabled.
+// ModuleEnabled reports whether the module is on for the install: its master
+// switch (the `modules` block, the Modules page), or its default when the
+// block does not set it. An id that names no module is off.
+func (c *Config) ModuleEnabled(id string) bool {
+	if c == nil {
+		return false
+	}
+	return c.Modules.Enabled(id)
+}
+
+// MaestroOn reports whether agent a has Maestro: the Maestro module is on
+// and so is the agent's own switch.
+func (c *Config) MaestroOn(a *AgentConfig) bool {
+	return c.ModuleEnabled(app.ModuleMaestro) && a.MaestroEnabled()
+}
+
+// ForumOn reports whether agent a may set up forums: the Forum module is on
+// and so is the agent's own switch.
+func (c *Config) ForumOn(a *AgentConfig) bool {
+	return c.ModuleEnabled(app.ModuleForum) && a != nil && a.Forum
+}
+
+// AgentHasMaestro reports whether the agent has the Maestro tool suite: the
+// Maestro module is on and so is the agent's own switch.
 func (c *Config) AgentHasMaestro(agentID string) bool {
+	if !c.ModuleEnabled(app.ModuleMaestro) {
+		return false
+	}
 	for i := range c.Agents.List {
 		if SameAgentID(c.Agents.List[i].ID, agentID) {
 			return c.Agents.List[i].MaestroEnabled()
@@ -694,8 +721,12 @@ func (c *Config) AgentHasFusion(agentID string) bool {
 // AgentSuiteEnabled reports whether the named all-or-nothing tool suite is
 // enabled for the agent. Suites are gated as a unit by a per-agent flag rather
 // than the per-tool allowlist. cogmem defaults ON; maestro, fusion, forum,
-// ccv3, classifiers and knowledge default OFF.
+// ccv3, classifiers and knowledge default OFF. A suite that is a module
+// (app.IsModule: maestro, forum) is off for every agent while the module is.
 func (c *Config) AgentSuiteEnabled(agentID, suite string) bool {
+	if app.IsModule(suite) && !c.ModuleEnabled(suite) {
+		return false
+	}
 	for i := range c.Agents.List {
 		if SameAgentID(c.Agents.List[i].ID, agentID) {
 			a := &c.Agents.List[i]

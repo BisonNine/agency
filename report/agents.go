@@ -137,7 +137,7 @@ func agentFolderAccess(cfg *config.Config, env Environment, a *config.AgentConfi
 		}
 	}
 
-	if a.MaestroEnabled() {
+	if cfg.MaestroOn(a) {
 		fa.add(config.MaestroDataDir(ws), true, true, "Maestro data")
 	}
 	notify := map[string]bool{}
@@ -195,7 +195,7 @@ func access(read, write bool) string {
 
 // agentToolsTable lists the internal tools two per row, each with a yes/no
 // sensitive marker, so the table uses the page width.
-func agentToolsTable(a *config.AgentConfig) Table {
+func agentToolsTable(cfg *config.Config, a *config.AgentConfig) Table {
 	t := Table{Caption: "Internal tools", Columns: []string{"Tool", "Sensitive", "Tool", "Sensitive"}}
 	tools := a.Tools
 	if len(tools) == 0 {
@@ -224,7 +224,7 @@ func agentToolsTable(a *config.AgentConfig) Table {
 	}
 	// forum_launch gives other agents turns; the forum switch, not the
 	// tools list, grants it.
-	if a.Forum && !a.IsToolDenied(forumfs.LaunchTool) {
+	if cfg.ForumOn(a) && !a.IsToolDenied(forumfs.LaunchTool) {
 		cells = append(cells, row(forumfs.LaunchTool, "yes (Allow forum)"))
 	}
 	// A tool granted with another (shell_ctrl with shell_exec) is listed with
@@ -326,8 +326,8 @@ func agentSection(ctx context.Context, cfg *config.Config, env Environment, a *c
 		row("Summarization models", joinOr(a.SummarizationModels, "(global chain)")),
 		row("Cognitive memory", memory),
 		row("Sub-agents", sub),
-		row("Suites", "Maestro "+onOff(a.MaestroEnabled())+", Fusion "+onOff(a.Fusion)),
-		row("Forum (sets up forums with other agents)", onOff(a.Forum)),
+		row("Suites", "Maestro "+moduleSwitch(cfg, app.ModuleMaestro, a.MaestroEnabled())+", Fusion "+onOff(a.Fusion)),
+		row("Forum (sets up forums with other agents)", moduleSwitch(cfg, app.ModuleForum, a.Forum)),
 		row("Allow classifiers", classifiersSwitch(a, human)),
 		row("Classifier model", classifierModel),
 		row("Task models (agent_spawn kinds allowed)", taskModelGrant(a)),
@@ -355,7 +355,7 @@ func agentSection(ctx context.Context, cfg *config.Config, env Environment, a *c
 	if len(a.DenyTools) > 0 {
 		settings.Rows = append(settings.Rows, row("Denied tools (deny_tools, wins over every grant incl. suites)", joinLines(a.DenyTools, none)))
 	}
-	tables := []Table{settings, agentToolsTable(a), agentMCPTable(cfg, a), agentFolderAccess(cfg, env, a)}
+	tables := []Table{settings, agentToolsTable(cfg, a), agentMCPTable(cfg, a), agentFolderAccess(cfg, env, a)}
 	if t, ok := classifiersTable(ctx, cfg, a); ok {
 		tables = append(tables, t)
 	}

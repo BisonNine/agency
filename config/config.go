@@ -16,6 +16,7 @@ import (
 
 	"go.bison9.com/agent/modelspec"
 
+	"go.bison9.com/agency/app"
 	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/logger"
 )
@@ -111,6 +112,10 @@ type Config struct {
 	Classifiers   ClassifiersConfig    `json:"classifiers,omitzero"`
 	TaskModels    TaskModelsConfig     `json:"task_models,omitzero"`
 	Operator      OperatorConfig       `json:"operator,omitzero"`
+	// Modules holds the install-wide master switch of each module (Maestro,
+	// Forum, ...; the list is app.ModuleList). Nil means the block is absent:
+	// every module at its default. Read it through ModuleEnabled.
+	Modules *app.Modules `json:"modules,omitempty"`
 	// DefaultConfig marks a never-saved, auto-seeded config. DefaultConfig() sets
 	// it true and SeedDefaultConfig() preserves it on disk; the first save through
 	// SaveConfig clears it. The setup wizard uses it (with a "no usable model"

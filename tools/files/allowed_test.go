@@ -16,6 +16,7 @@ import (
 
 	"go.bison9.com/agent/toolkit"
 
+	"go.bison9.com/agency/app"
 	"go.bison9.com/agency/config"
 )
 
@@ -255,7 +256,7 @@ func TestAgentFolders_Maestro(t *testing.T) {
 		ID: "alice", Maestro: &config.MaestroConfig{Enabled: true},
 		AllowedFolders: []config.AllowedFolderConfig{{Path: src}, {Path: "relative"}, {Path: filepath.Join(src, "missing")}, {Path: src + "/"}},
 	}
-	got := agentFolders(agent, ws)
+	got := agentFolders(agent, ws, agent.MaestroEnabled())
 	want := []string{src, filepath.Join(ws, "maestro")}
 	if !slices.Equal(got, want) {
 		t.Fatalf("agentFolders = %v, want %v", got, want)
@@ -283,13 +284,35 @@ func TestAgentFolders_Maestro(t *testing.T) {
 
 	// Maestro off: maestro/ is outside the read and write scopes again.
 	agent.Maestro = &config.MaestroConfig{Enabled: false}
-	if got := agentFolders(agent, ws); !slices.Equal(got, []string{src}) {
+	if got := agentFolders(agent, ws, agent.MaestroEnabled()); !slices.Equal(got, []string{src}) {
 		t.Fatalf("maestro off: agentFolders = %v", got)
 	}
-	allowFolders(t, ws, agentFolders(agent, ws)...)
+	allowFolders(t, ws, agentFolders(agent, ws, agent.MaestroEnabled())...)
 	write = NewWriteFileToolScoped(ws, true, "files")
 	if res := write.Execute(ctx, map[string]any{"path": "maestro/x.md", "content": "x"}); !res.IsError {
 		t.Fatal("maestro off: writing maestro/ should be refused")
+	}
+}
+
+// With the Maestro module off for the install, an agent whose own Maestro
+// switch is on has no maestro/ folder: it is not created and not allowed.
+func TestAgentFolders_MaestroModuleOff(t *testing.T) {
+	ws := t.TempDir()
+	agent := &config.AgentConfig{ID: "alice", Maestro: &config.MaestroConfig{Enabled: true}}
+	off, err := (*app.Modules)(nil).With(app.ModuleMaestro, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{Modules: &off}
+	if got := agentFolders(agent, ws, cfg.MaestroOn(agent)); len(got) != 0 {
+		t.Fatalf("module off: agentFolders = %v, want none", got)
+	}
+	if _, err := os.Stat(filepath.Join(ws, "maestro")); !os.IsNotExist(err) {
+		t.Fatalf("module off: maestro/ was created (%v)", err)
+	}
+	// On again (no modules block: the default).
+	if got := agentFolders(agent, ws, (&config.Config{}).MaestroOn(agent)); !slices.Equal(got, []string{filepath.Join(ws, "maestro")}) {
+		t.Fatalf("module on: agentFolders = %v", got)
 	}
 }
 
@@ -300,7 +323,7 @@ func TestAgentFolders_MaestroSymlinkEscape(t *testing.T) {
 	outside := t.TempDir()
 	mustWrite(t, filepath.Join(outside, "secret.md"), "secret")
 	agent := &config.AgentConfig{ID: "alice", Maestro: &config.MaestroConfig{Enabled: true}}
-	allowFolders(t, ws, agentFolders(agent, ws)...)
+	allowFolders(t, ws, agentFolders(agent, ws, agent.MaestroEnabled())...)
 	if err := os.Symlink(outside, filepath.Join(ws, "maestro", "out")); err != nil {
 		t.Fatal(err)
 	}

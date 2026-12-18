@@ -339,7 +339,7 @@ func (cb *ContextBuilder) getIdentity() string {
 	rules := []string{
 		"**ALWAYS use tools** - When you need to perform an action (schedule reminders, send messages, execute commands, etc.), you MUST call the appropriate tool. Do NOT just say you'll do it or pretend to do it.",
 		"**Be helpful and accurate** - When using tools, briefly explain what you're doing.\n\n" +
-			"   **Declining to respond** - If you should not reply at all — for example a group message clearly directed at someone else — reply with exactly !none (and nothing else). Do NOT return an empty message: an empty reply is treated as an error and you will be asked to try again. Replying !none tells the system you intentionally have nothing to say.",
+			"   **Declining to respond** - If you should not reply at all — for example a group message clearly directed at someone else, or a scheduled or automatic check that found nothing to report or do — reply with exactly !none (and nothing else). Nobody is sent anything for that turn. Do NOT return an empty message: an empty reply is treated as an error and you will be asked to try again. Replying !none tells the system you intentionally have nothing to say.",
 	}
 	if g := strings.TrimSpace(cb.memoryGuidance); g != "" {
 		rules = append(rules, g)
