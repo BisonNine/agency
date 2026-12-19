@@ -99,7 +99,9 @@ don't see it yet, nothing has been recorded — start recording.
   offsets → feed them to `file_read_bytes` (`offset`). Never mix a line number
   into a byte offset or vice-versa.
 - **Editing:** `file_edit` is anchor-based (replace exact `old_text`) — good for
-  small unique fixes. When you know the line range, stay in line units:
+  small unique fixes; for several changes to one file pass `edits` (a list of
+  `old_text`/`new_text`, applied in order, all or none) instead of one call per
+  change. When you know the line range, stay in line units:
   `file_edit_lines` (replace a range), `file_insert_lines` (add after a line),
   `file_delete_lines` (remove a range); byte equivalents exist too. Edit/delete
   back up the file by default.

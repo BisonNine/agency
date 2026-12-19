@@ -310,13 +310,33 @@ that matches only it, with a comment saying what it names, to
   never offered to the model and every path (in-loop, MCP host, watch probes) finds
   it missing like any other tool the agent lacks; nothing refuses it by name at call
   time (`agent/shell_permission_test.go`). The Agents page's **Coding tools** button
-  (beside **Default tools**) only adds the eleven tools of `CODING_TOOLS`
+  (beside **Default tools**) only adds the twelve tools of `CODING_TOOLS`
   (`agent-model.ts`, frontend only: `file_list`, `file_glob`, `file_read_lines`,
   `file_search_lines`, `file_edit_lines`, `file_insert_lines`, `file_delete_lines`,
-  `file_edit`, `file_write`, `shell_exec`, `agent_spawn`) that the `tools` list does
+  `file_edit`, `file_write`, `shell_exec`, `agent_spawn`, `session_todo`) that the `tools` list does
   not already grant (`withCodingTools`; `"*"`/prefix entries count, except for
   `shell_exec`); there is no backend concept. **Default tools** never adds
   `shell_exec` and leaves its box as it was.
+- **File changes are serialised per file** (`tools/files/filelock.go`): every file tool
+  that changes a file (`file_edit`, `file_append`, the six range tools, `file_write`,
+  `file_delete`, `file_move`, `file_copy`) holds `lockFiles` from before it reads until
+  after it writes, so two calls on one file (one model response, two agents sharing a
+  folder, a sub-agent beside its parent) cannot both start from the same content and
+  lose one change. The key is the identity of the file's folder (device and inode, as
+  the tool's `fileSystem` resolves it) plus the lower-cased file name, not the file's
+  own identity, because a write renames a new file over the old one; where the folder
+  has no identity to read the key is the cleaned path. Per process only: another
+  program writing the file is not covered. `file_edit` takes `edits` (up to
+  `MaxEdits`), applied in memory in order and written once, all or none.
+- **Task list** (`session_todo`; `tools/session/todo.go`, `internal/todolist`): one list
+  per session, written whole and read back by the agent, never shown to the user. It is
+  the file `<sessions>/<SanitizeSessionKey(key)>.todo.json` beside the session's
+  archive (every enumerator of that folder selects by suffix), written with the agents
+  area's modes, holding the session key so two keys sharing a file name do not read
+  each other's; an empty list removes it. `todolist.Remove` is called at each place a
+  session's archive is deleted (`pruneSessions`, the single-shot eviction,
+  `internal/sessions` erase). Session-scoped: a call with no conversation (a service
+  token) is refused. Not in **Default tools**.
 - **Human agents** (`config/human.go`, `providers/human.go`, `agent/human.go`; `manual/agents/human-agents.md`): an agent whose model (matched by `model_name`) is on a provider with protocol `human` represents a person. It takes work only from asks: turns on `constants.AgentMessageChannel` with `reply_required`; the reply goes back to the asker through `runTurn`'s ask path; `runHumanTurn` drops anything else (a person writing to it is told "Bob only answers questions from agents."; device agent lists leave it out), and cron (`tools/schedule`) and `HandleExternalMessage` (`ErrHumanAgent`) refuse it at the source. An ask posts the latest user message to the agent's one default-binding chat (`CronTarget`) and returns the person's next text there (`askHuman`: one request per agent at a time, the timeout runs from posting and never outlasts the asker's deadline (`askRegistry.wait`), a request whose asker stops waiting is withdrawn in the chat and an answer that reaches no asker is acknowledged (`humanAnswerUnused`), while it waits the asker has lent its slot and the asked turn holds none (`turnSlot`), `/cancel` → `tools.OutcomePersonCancelled`, a request the channel could not post ends at once with `tools.OutcomePersonUnreachable` and a line from the channel's reason (`humanUnreachableError`: "Bob's chat is not set up." / "is unavailable." / "Bob's device is offline." / "Bob's chat can't be reached." / "Couldn't reach Bob's chat."), shutdown → cancelled and withdrawn, never replayed); nothing else of the turn runs, so no model sees the conversation (no tools at all, no cogmem, empty summarization chain, no vision or transcription). The person's chat is handled before any session: `Run` → `dispatchInbound` takes text answers in arrival order (`takeHumanAnswer`, the only place an answer is taken; it clears typing/placeholder via `channels.Manager.DismissInbound` in the background), `processSessionMessage` → `handleHumanChat` does the rest (only `/` is a command there; "Nothing is waiting for your answer.", "That request has already timed out.", "That request was withdrawn.", "Please answer with text.", "Bob is not running." for a set-aside agent, whose chat is known from config). `config.HumanProblems` is the rule set (only that model; exactly one binding, its default, naming one chat no other agent is bound to; never the default agent; a human model never a default/summarization/task/sub-agent model and its name never another model's): `Store.Update` refuses new violations except a missing chat, `runtimeConfig` and `agency agent` set violators aside (`PruneHumanProblems`), `GET /api/agents/human` feeds the Agents card notes and the System/Models page notes. The default agent (routing and agentreg) skips human agents; agentreg refuses cloning one or a temporary agent on a human model (`agentreg.ErrHuman`).
 - **Character cards** (`ccv3/`; `manual/agents/character-cards.md`):
   Character Card V3 documents in one library, `<AGENCY_HOME>/cards/<id>.json`

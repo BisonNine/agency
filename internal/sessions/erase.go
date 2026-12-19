@@ -15,6 +15,7 @@ import (
 	"go.bison9.com/agent/ctxengine/memory"
 
 	"go.bison9.com/agency/config"
+	"go.bison9.com/agency/internal/todolist"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/routing"
 )
@@ -69,6 +70,11 @@ func Erase(cfg *config.Config, req EraseRequest, release func(key string) error)
 			}
 		}
 		if err := memory.DeleteSession(dir, key); err != nil {
+			errs = append(errs, err)
+			return
+		}
+		// The conversation's task list goes with it.
+		if err := todolist.Remove(dir, key); err != nil {
 			errs = append(errs, err)
 			return
 		}

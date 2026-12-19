@@ -72,7 +72,7 @@ BEARER_URL="${SERVER_URL}${BEARER_ENDPOINT}"
 # model required). agent_spawn/agent_status/agent_list/agent_message/agent_cancel (subagent capability) are
 # also exposed but only probed when actually present in the catalogue, so this
 # script stays portable.
-EXPECTED_TOOLS="file_read_bytes file_read_lines file_count file_view_image file_write file_edit file_edit_lines file_edit_bytes file_insert_lines file_insert_bytes file_delete_lines file_delete_bytes file_append file_list file_glob file_search_lines file_search_bytes file_copy file_delete file_move file_mkdir file_rmdir web_fetch web_search msg_send msg_send_file session_messages session_search session_compact session_info session_summary_list session_summary_get session_clear shell_exec shell_ctrl skill_find skill_install cron_schedule cogmem_domain_get cogmem_memory_search cogmem_domain_list cogmem_explain cogmem_memory_create cogmem_memory_attach cogmem_domain_update cogmem_memory_retire cogmem_domain_create cogmem_domain_archive cogmem_domain_migrate cogmem_memory_forget cogmem_consolidate cogmem_status cogmem_export common_list common_get common_put common_delete time_now billing"
+EXPECTED_TOOLS="file_read_bytes file_read_lines file_count file_view_image file_write file_edit file_edit_lines file_edit_bytes file_insert_lines file_insert_bytes file_delete_lines file_delete_bytes file_append file_list file_glob file_search_lines file_search_bytes file_copy file_delete file_move file_mkdir file_rmdir web_fetch web_search msg_send msg_send_file session_messages session_search session_compact session_info session_summary_list session_summary_get session_clear session_todo shell_exec shell_ctrl skill_find skill_install cron_schedule cogmem_domain_get cogmem_memory_search cogmem_domain_list cogmem_explain cogmem_memory_create cogmem_memory_attach cogmem_domain_update cogmem_memory_retire cogmem_domain_create cogmem_domain_archive cogmem_domain_migrate cogmem_memory_forget cogmem_consolidate cogmem_status cogmem_export common_list common_get common_put common_delete time_now billing"
 EXPECTED_TOOL_COUNT=38
 
 # Namespace prefixes that must have at least one tool in the catalogue.
@@ -83,6 +83,8 @@ EXPECTED_NAMESPACES="file_ web_ session_ msg_ shell_ skill_ cron_ cogmem_ common
 # Writes are confined to <workspace>/files by the read-only-workspace default
 # (WorkspaceWriteSubdir), so the scratch file must live under files/.
 SCRATCH_REL="files/agency_mcp_test_$$.txt"
+# The scratch file of the file_edit edits probes (section 4e4).
+EDITS_REL="files/agency_mcp_edits_$$.txt"
 
 # Colors
 # ANSI-C quoting ($'..') puts the escape byte in the variable so plain echo
@@ -487,6 +489,7 @@ check_tool "1.9"  "session_messages"
 check_tool "1.10" "session_search"
 check_tool "1.11" "session_compact"
 check_tool "1.12" "session_info"
+check_tool "1.12b" "session_todo"
 check_tool "1.13" "cogmem_domain_create"
 check_tool "1.14" "cogmem_memory_create"
 check_tool "1.14b" "cogmem_memory_attach"
@@ -987,6 +990,38 @@ else
         "billing" '{}' "Billing code: probe-$$"
     run_test_err_msg_auth "4e2.4 billing refuses an invalid code" \
         "billing" '{"code":"not a code"}' "Invalid billing code"
+
+    # --- 4e3. session_todo ------------------------------------------------
+    # Hermetic: the task list of the token's conversation, written whole,
+    # read back, refused when malformed, and cleared.
+    echo "  4e3. session_todo"
+    run_test_ok_auth "4e3.1 session_todo writes the list" \
+        "session_todo" '{"items":[{"text":"Read the handler","status":"done"},{"text":"Change it","status":"in_progress"},{"text":"Run the tests"}]}' \
+        "Task list (1 of 3 done)"
+    run_test_ok_auth "4e3.2 session_todo reads the list it wrote" \
+        "session_todo" '{}' "2. [in progress] Change it"
+    run_test_err_msg_auth "4e3.3 session_todo refuses an unknown status" \
+        "session_todo" '{"items":[{"text":"x","status":"blocked"}]}' "status must be pending, in_progress or done"
+    run_test_ok_auth "4e3.4 a refused write left the list as it was" \
+        "session_todo" '{}' "3. [pending] Run the tests"
+    run_test_ok_auth "4e3.5 session_todo clears the list" \
+        "session_todo" '{"items":[]}' "The task list is empty."
+
+    # --- 4e4. file_edit with several edits -----------------------------------
+    # Hermetic: a scratch file changed by one call with two edits (the second
+    # matches what the first wrote), and a call whose second edit cannot be
+    # applied leaves the file as it was.
+    echo "  4e4. file_edit edits"
+    run_test_ok_auth "4e4.1 file_write creates the scratch file" \
+        "file_write" "{\"path\":\"$EDITS_REL\",\"content\":\"alpha\\nbeta\\n\",\"overwrite\":true}" "File written"
+    run_test_ok_auth "4e4.2 file_edit applies two edits in order" \
+        "file_edit" "{\"path\":\"$EDITS_REL\",\"edits\":[{\"old_text\":\"alpha\",\"new_text\":\"gamma\"},{\"old_text\":\"gamma\",\"new_text\":\"delta\"}]}" "(2 edits)"
+    run_test_err_msg_auth "4e4.3 file_edit applies none when one edit fails" \
+        "file_edit" "{\"path\":\"$EDITS_REL\",\"edits\":[{\"old_text\":\"beta\",\"new_text\":\"BETA\"},{\"old_text\":\"missing\",\"new_text\":\"x\"}]}" "edit 2 of 2 could not be applied"
+    run_test_ok_auth "4e4.4 the file holds the two edits and nothing of the failed call" \
+        "file_read_lines" "{\"path\":\"$EDITS_REL\"}" "beta"
+    run_test_ok_auth "4e4.5 file_delete removes the scratch file" \
+        "file_delete" "{\"path\":\"$EDITS_REL\",\"sure\":true}" "deleted"
 
     #---------------------------------------------------------------------------
     # Section 4f: A listen job is a persistent callback: one cron_schedule call

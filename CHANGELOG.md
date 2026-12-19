@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.6.14]
+
+### Added
+
+- **`file_edit` makes several changes to one file in one call.** A new
+  optional argument `edits`: a list of 1 to 50 `{old_text, new_text}` pairs,
+  given instead of `old_text` and `new_text`. They are applied in order, each
+  to the file as the earlier ones left it, so each `old_text` must appear
+  exactly once at that point. If any cannot be applied, the file is left
+  unchanged, no backup is written, and the reply names the edit ("edit 2 of 3
+  could not be applied…"). A call with `old_text` and `new_text` works as
+  before; a call with both forms is refused. In the tool's schema only `path`
+  is now listed as `required`, because either form is valid.
+- **`session_todo`, a task list an agent keeps for a conversation.** A new
+  tool: with `items` (a list of `{text, status}`, status `pending`,
+  `in_progress` or `done`, at most 50 items of at most 500 characters) it
+  replaces the whole list; without arguments it returns the list; an empty
+  `items` clears it. The list is the agent's own and is not shown in the
+  chat. It is kept beside the conversation's archive
+  (`sessions/<conversation>.todo.json` in the agent's folder), survives a
+  restart and a compaction, and is deleted with the conversation (retention,
+  `agency sessions erase`). It needs a conversation: a call with a service
+  token is refused. It is not in **Default tools**; the **Coding tools**
+  button on the Agents page now adds it, as its twelfth tool.
+  **BREAKING** for agents granted every tool: an agent whose `tools` list is
+  `"*"`, or holds `session_*`, gets `session_todo` on upgrade. To keep it
+  from such an agent, add `session_todo` to its `deny_tools` (**Denied
+  tools**).
+
+### Fixed
+
+- **Two changes to one file at the same moment no longer lose one of them.**
+  The file tools that change a file (`file_edit`, `file_append`,
+  `file_edit_lines`, `file_insert_lines`, `file_delete_lines`, their `_bytes`
+  forms, `file_write`, `file_delete`, `file_move`, `file_copy`) read it, work
+  out the new content and write it back. When a model asked for two edits to
+  one file in one response, or two agents (or an agent and its sub-agent)
+  changed a shared file together, both could start from the same content and
+  the later write discarded the earlier one while both reported success. Each
+  of these tools now waits for any other change to the same file to finish
+  before it reads, so the second starts from what the first wrote: an edit by
+  `old_text` then applies to the new content or says its text is no longer
+  there. This covers Agency's file tools within one Agency process, not
+  another program (an editor, a CLI agent, a shell command) writing the file.
+
 ## [0.6.13]
 
 ### Fixed

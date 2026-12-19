@@ -1096,7 +1096,7 @@ describe("toolGranted", () => {
 })
 
 describe("Coding tools", () => {
-  it("is the eleven tools", () => {
+  it("is the twelve tools", () => {
     expect(CODING_TOOLS).toEqual([
       "file_list",
       "file_glob",
@@ -1109,10 +1109,11 @@ describe("Coding tools", () => {
       "file_write",
       "shell_exec",
       "agent_spawn",
+      "session_todo",
     ])
   })
 
-  it("adds all eleven to an empty list", () => {
+  it("adds all twelve to an empty list", () => {
     expect(withCodingTools([])).toEqual(CODING_TOOLS)
   })
 
@@ -1138,6 +1139,7 @@ describe("Coding tools", () => {
       "file_*",
       "shell_exec",
       "agent_spawn",
+      "session_todo",
     ])
   })
 })

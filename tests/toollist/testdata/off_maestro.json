@@ -3937,7 +3937,7 @@
     {
       "type": "function",
       "name": "file_edit",
-      "description": "Change text in a file: replaces old_text with new_text. old_text must appear exactly once, exactly as in the file (copy it from file_read_lines).",
+      "description": "Change text in a file: replaces old_text with new_text. old_text must appear exactly once, exactly as in the file (copy it from file_read_lines). To make several changes to one file, pass edits instead: they are applied in order, and all of them or none.",
       "parameters": {
         "properties": {
           "backup": {
@@ -3949,6 +3949,29 @@
             "default": false,
             "description": "If true, after the operation, send the written/edited/appended content to the user as a fenced block separated by `---` markers.",
             "type": "boolean"
+          },
+          "edits": {
+            "description": "Several changes to this file in one call, instead of old_text and new_text (1 to 50). They are applied in order, each to the file as the earlier ones left it, so each old_text must appear exactly once at that point. If any cannot be applied the file is left unchanged.",
+            "items": {
+              "properties": {
+                "new_text": {
+                  "description": "The text to replace with",
+                  "type": "string"
+                },
+                "old_text": {
+                  "description": "The exact text to find and replace",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "old_text",
+                "new_text"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
           },
           "new_text": {
             "description": "The text to replace with",
@@ -3964,9 +3987,7 @@
           }
         },
         "required": [
-          "path",
-          "old_text",
-          "new_text"
+          "path"
         ],
         "type": "object"
       }
@@ -4614,6 +4635,42 @@
           "offset": {
             "description": "Number of most-recent checkpoints to skip before listing. Default 0.",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "type": "function",
+      "name": "session_todo",
+      "description": "Your task list for the work in this conversation: the steps you plan, the one you are on, the ones that are done. Use it for work with several steps, such as a change across several files. Pass items to replace the list (always the whole list): mark a step in_progress when you start it and done when it is finished and checked. Call it without items to read the list, for example to see where you are after a long stretch of work. The list is yours: the user does not see it. It stays with the conversation until you replace it; an empty items list clears it.",
+      "parameters": {
+        "properties": {
+          "items": {
+            "description": "The whole list, in order (at most 50 items). Leave it out to read the list.",
+            "items": {
+              "properties": {
+                "status": {
+                  "description": "pending (the default), in_progress or done.",
+                  "enum": [
+                    "pending",
+                    "in_progress",
+                    "done"
+                  ],
+                  "type": "string"
+                },
+                "text": {
+                  "description": "The step, in a few words (at most 500 characters).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array"
           }
         },
         "type": "object"

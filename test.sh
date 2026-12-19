@@ -673,6 +673,7 @@ PY
       "session_summary_list",
       "session_summary_get",
       "session_clear",
+      "session_todo",
       "shell_exec",
       "shell_ctrl",
       "skill_find",

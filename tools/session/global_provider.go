@@ -73,7 +73,8 @@ func (globalSessionProvider) RegisterTools(deps toolspec.Deps) []toolspec.ToolDe
 			return info, nil
 		}
 	}
-	return refuseClearInAsk(sessiontools.Definitions(host))
+	// host.SessionsDir is "" in the deps-free enumeration.
+	return append(refuseClearInAsk(sessiontools.Definitions(host)), todoDefinition(host.SessionsDir))
 }
 
 // errClearInAsk refuses session_clear in an asked turn: the conversation is

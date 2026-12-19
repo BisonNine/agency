@@ -387,6 +387,7 @@ export const CODING_TOOLS = [
   "file_write",
   SHELL_TOOL,
   "agent_spawn",
+  "session_todo",
 ]
 
 // codingToolInList reports whether the tools list grants name: shell_exec only

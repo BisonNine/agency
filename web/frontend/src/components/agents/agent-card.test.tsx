@@ -500,6 +500,7 @@ describe("AgentCard for a person", () => {
       "file_write",
       "shell_exec",
       "agent_spawn",
+      "session_todo",
     ]
     const codingCatalog = {
       tools: [...coding, "time_now", "web_fetch"].map((name) => ({
@@ -512,7 +513,7 @@ describe("AgentCard for a person", () => {
       screen.getByRole("button", { name: "Coding tools" })
     const shellBox = () => screen.getByRole("checkbox", { name: "shell_exec" })
 
-    it("the button adds all eleven and keeps what is granted", () => {
+    it("the button adds all twelve and keeps what is granted", () => {
       const onToolsChange = vi.fn()
       renderCard({
         availableTools: codingCatalog,
@@ -552,6 +553,7 @@ describe("AgentCard for a person", () => {
         "file_*",
         "agent_spawn",
         "shell_exec",
+        "session_todo",
       ])
     })
 
