@@ -159,7 +159,7 @@ func (globalFilesProvider) RegisterTools(deps toolspec.Deps) []toolspec.ToolDefi
 		}
 	}
 
-	return []toolspec.ToolDefinition{
+	defs := []toolspec.ToolDefinition{
 		{
 			Name:        "read_bytes",
 			Description: (&ReadFileTool{lineMode: false}).Description(),
@@ -339,6 +339,28 @@ func (globalFilesProvider) RegisterTools(deps toolspec.Deps) []toolspec.ToolDefi
 			},
 		},
 	}
+	// Every tool that changes something runs alone in the batch of calls a
+	// model makes in one response: see changesFiles.
+	for i := range defs {
+		defs[i].Exclusive = changesFiles[defs[i].Name]
+	}
+	return defs
+}
+
+// changesFiles are the file tools (bare names) that change a file or a
+// folder. Each is exclusive (toolspec.ToolDefinition.Exclusive): the agent
+// loop starts it after the earlier calls of the batch have ended and starts
+// no later call until it has ended. Changes therefore apply in the order the
+// model gave them, and a read or a search in the same batch sees the files
+// before or after a change, never part-way. The per-file lock (lockFiles)
+// still covers the calls of other turns.
+var changesFiles = map[string]bool{
+	"write": true, "edit": true, "append": true,
+	"edit_lines": true, "edit_bytes": true,
+	"insert_lines": true, "insert_bytes": true,
+	"delete_lines": true, "delete_bytes": true,
+	"copy": true, "delete": true, "move": true,
+	"mkdir": true, "rmdir": true,
 }
 
 // readBytesSchema is the static JSON Schema for file_read_bytes. A properly

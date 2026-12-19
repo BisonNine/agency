@@ -66,6 +66,8 @@ func todoDefinition(sessionsDir string) toolspec.ToolDefinition {
 		},
 		SessionScoped: true,
 		Category:      "session",
+		// Two writes of the list in one response apply in call order.
+		Exclusive: true,
 		// In the default set, and one of the coding tools.
 		DefaultAllow: new(true),
 		Handler: func(call *toolspec.ToolCall) (*toolspec.Result, error) {

@@ -25,7 +25,7 @@ func todoCall(session string, args map[string]any) *toolspec.ToolCall {
 func TestTodo_WriteReadClear(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "sessions")
 	def := todoDefinition(dir)
-	if def.Name != "todo" || !def.SessionScoped || !def.DefaultAllowed() {
+	if def.Name != "todo" || !def.SessionScoped || !def.DefaultAllowed() || !def.Exclusive {
 		t.Fatalf("definition = name %q, session scoped %v, default allowed %v", def.Name, def.SessionScoped, def.DefaultAllowed())
 	}
 	const alice, bob = "agent:alice:webui:direct:1", "agent:alice:webui:direct:2"

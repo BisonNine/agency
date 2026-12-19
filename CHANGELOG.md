@@ -31,6 +31,34 @@
   from such an agent, add `session_todo` to its `deny_tools` (**Denied
   tools**).
 
+### Changed
+
+- **Tool calls that change something now run in the order the model gave
+  them.** When a model asks for several tools in one response they used to
+  start together. `shell_exec`, `session_todo` and the file tools that change
+  a file or a folder (`file_write`, `file_edit`, `file_append`,
+  `file_edit_lines`, `file_insert_lines`, `file_delete_lines`, their `_bytes`
+  forms, `file_copy`, `file_move`, `file_delete`, `file_mkdir`, `file_rmdir`)
+  now each wait for the earlier calls of the response to end and run alone;
+  the calls after one start when it has ended. So "write the file, then run
+  the build" in one response does what it says. Tools that only read
+  (`file_read_lines`, `file_search_lines`, web and MCP tools and the rest)
+  still run together. If a turn is stopped while calls are waiting, they are
+  not run and are reported as interrupted.
+- **A tool call with unusable arguments is refused before the tool runs,
+  with one message for every tool.** A call that leaves out a required
+  argument, gives a list or an object where text, a number or true/false is
+  expected (or the reverse), or whose arguments were not a JSON object, now
+  gets a reply that names each problem, lists what the tool takes and tells
+  the model to call it again, for example: `The call to file_edit was not
+  run: "path" is required (…). It takes: path (string, required), … Correct
+  the arguments and call it again.` This replaces each tool's own wording for
+  a missing argument (for instance `search_tools` used to answer "Missing or
+  invalid 'query'"), and applies to MCP tools as well, whose servers no
+  longer receive such a call. The log has a warning, `Tool call refused:
+  invalid arguments`, with the tool and the problems and no argument values.
+  A number or true/false sent as text that reads as one is still accepted.
+
 ### Fixed
 
 - **Two changes to one file at the same moment no longer lose one of them.**
