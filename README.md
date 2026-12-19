@@ -2,9 +2,11 @@
 
 # `Agency`
 
-**Agency is a self-hosted application that runs one or more AI agents, under your control. Each agent has its own models, tools, memory, files and channels, so you can reach it where you already work. Agents can act on request, on a schedule, or be triggered by external events. Because each agent has a long-term memory, it accumulates knowledge rather than starting fresh each conversation. For larger or more complex work, agents can follow reusable playbooks, hand work to each other, and perform automated quality assurance.**
+Agency is a self-hosted application that runs one or more AI agents, under your control. Each agent has its own models, tools, memory, files and channels, so you can reach it where you already work. Agents can act on request, on a schedule, or be triggered by external events. Because each agent has a long-term memory, it accumulates knowledge rather than starting fresh each conversation. For larger or more complex work, agents can follow reusable playbooks, hand work to each other, and perform automated quality assurance.
 
-**Other features include a flexible forum in which multiple agents can calibrate in a controlled way to drive better results, and a flexible configuration-defined approach to accessing APIs and MCP servers.**
+Other features include a flexible forum in which multiple agents can calibrate in a controlled way to drive better results, and a flexible configuration-defined approach to accessing APIs and MCP servers.
+
+Agency uses the providers and models of your choice and fully supports popular CLIs (Antigravity, Claude Code, Codex, Cursor and OpenCode) and APIs (Anthropic, OpenAI, OpenRouter, Google, Amazon Bedrock, and virtually any provider with an OpenAI-compatible API).
 
 Written in Go, the code compiles into a single binary that you can download from GitHub releases, or you can compile it yourself. 
 
