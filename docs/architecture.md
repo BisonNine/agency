@@ -197,7 +197,7 @@ tree:
   name anywhere in a word or a file name, in any case. Allowed are only the
   third-party names that contain it (`thirdPartyNames`: OpenClaw and the
   `openclaw` link, PicoClaw, ClawHub, `clawdbot-gateway`, the Claw to Talk
-  app), the files in `skipFiles` (the two guards, the BIP39 word list), the CHANGELOG sections already released, and a line
+  app), the files in `skipFiles` (the two guards, the BIP39 word list, `README.md`), the CHANGELOG sections already released, and a line
   marked `rename-guard:old-name` (a test checking that an old name is
   ignored).
 - `web/frontend/src/product-name-guard.test.ts` does the same for every
