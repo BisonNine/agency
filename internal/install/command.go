@@ -66,6 +66,7 @@ func NewInstallCommand() *cobra.Command {
 		yes          bool
 		pkg          bool
 		pkgAccount   bool
+		pkgUpgrade   bool
 	)
 	cmd := &cobra.Command{
 		Use:   "install",
@@ -94,7 +95,7 @@ func NewInstallCommand() *cobra.Command {
 		SilenceUsage: true,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			if pkg {
-				return realHost().installPackage(pkgAccount)
+				return realHost().installPackage(pkgAccount, pkgUpgrade)
 			}
 			return runInstall(host, port, allowedCIDRs, targetUser, customBinDir, yes)
 		},
@@ -112,6 +113,10 @@ func NewInstallCommand() *cobra.Command {
 	addPackageFlag(cmd, &pkg, "Set up the service for the Debian package (run by its postinst).")
 	cmd.Flags().BoolVar(&pkgAccount, "account-created", false, "With --package: the postinst created the service account in this run.")
 	if err := cmd.Flags().MarkHidden("account-created"); err != nil {
+		panic(err) // the flag was added on the line above
+	}
+	cmd.Flags().BoolVar(&pkgUpgrade, "upgrade", false, "With --package: the package is being upgraded, not newly installed.")
+	if err := cmd.Flags().MarkHidden("upgrade"); err != nil {
 		panic(err) // the flag was added on the line above
 	}
 	return cmd

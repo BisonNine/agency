@@ -56,7 +56,7 @@ func packageHost(t *testing.T, withSystemd bool) (*host, *cmdLog) {
 func runPackageInstall(t *testing.T, h *host) (string, error) {
 	t.Helper()
 	var err error
-	out := captureStdout(t, func() { err = h.installPackage(true) })
+	out := captureStdout(t, func() { err = h.installPackage(true, false) })
 	return out, err
 }
 
@@ -133,7 +133,7 @@ func TestInstallPackage_ExistingAccountAndNetwork(t *testing.T) {
 	writeHostFile(t, h, filepath.Join(global.SystemDataDir, "config.json"),
 		`{"gateway":{"allowed_cidrs":["192.168.1.0/24"]}}`, 0o600)
 	var err error
-	out := captureStdout(t, func() { err = h.installPackage(false) })
+	out := captureStdout(t, func() { err = h.installPackage(false, false) })
 	if err != nil {
 		t.Fatalf("install --package: %v\n%s", err, out)
 	}
@@ -172,6 +172,23 @@ func TestInstallPackage_Rerun(t *testing.T) {
 	}
 	if n := strings.Count(joinLines(log.lines()), "systemctl restart agency"); n != 2 {
 		t.Errorf("restarts = %d, want 2: %v", n, log.lines())
+	}
+}
+
+// TestInstallPackage_Upgrade: an upgrade prints only that it is running, even
+// with no admin account.
+func TestInstallPackage_Upgrade(t *testing.T) {
+	h, _ := packageHost(t, true)
+	if _, err := runPackageInstall(t, h); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	out := captureStdout(t, func() { err = h.installPackage(false, true) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "Agency is installed and running.\n" {
+		t.Errorf("output = %q", out)
 	}
 }
 

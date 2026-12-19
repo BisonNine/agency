@@ -17,6 +17,9 @@ STATE_DIR=/var/lib/agency
 MARKER='# Managed by the agency Debian package'
 # Set by create_account when it creates the account, for the install message.
 ACCOUNT_FLAG=
+# Set when dpkg names the version being upgraded from, so the install message
+# leaves out what only a new install needs.
+UPGRADE_FLAG=
 
 systemd_running() {
     command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]
@@ -83,9 +86,12 @@ case "$1" in
             echo "An existing Agency install was found and left unchanged ($where)."
             exit 0
         fi
+        if [ "$1" = configure ] && [ -n "$2" ]; then
+            UPGRADE_FLAG=--upgrade
+        fi
         create_account
         create_data_dir
-        AGENCY_HOME="$DATA_DIR" /usr/bin/agency install --package $ACCOUNT_FLAG
+        AGENCY_HOME="$DATA_DIR" /usr/bin/agency install --package $ACCOUNT_FLAG $UPGRADE_FLAG
         ;;
 esac
 

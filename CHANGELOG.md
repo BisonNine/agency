@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.13]
+
+### Fixed
+
+- **Upgrading the Debian package no longer prints the new-install summary.**
+  An upgrade (`apt upgrade`) on a machine with no admin account printed the
+  service account, file locations, WebUI addresses and "Next steps" as if it
+  were a new install. An upgrade now prints only "Agency is installed and
+  running."; a new install prints the summary as before.
+
 ## [0.6.12]
 
 ### Security

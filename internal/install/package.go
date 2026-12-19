@@ -76,11 +76,12 @@ func (h *host) systemdRunning() bool {
 // for the running binary (/usr/bin/agency) running as global.ServiceAccount
 // with AGENCY_HOME (default /opt/agency), enables and (re)starts it. Unlike
 // an interactive install it never asks anything and starts the service
-// without an admin account. While there is none (a new install) it says which
+// without an admin account. On a new install (not an upgrade, and no admin
+// account yet) it says which
 // account runs the service (accountCreated: the postinst created it just
 // now), where the files are, where the WebUI is, and last what to do next. A
 // system unit it did not write is someone else's install, left unchanged.
-func (h *host) installPackage(accountCreated bool) error {
+func (h *host) installPackage(accountCreated, upgrade bool) error {
 	if h.goos != "linux" {
 		return fmt.Errorf("`%s install --package` is only for the Debian package on Linux", app.BinaryName())
 	}
@@ -123,7 +124,7 @@ func (h *host) installPackage(accountCreated bool) error {
 	} else {
 		fmt.Printf("%s is installed; systemd is not running, so the service was not started.\n", app.ShortName())
 	}
-	if !h.fileExists(admin.Path(agencyHome)) {
+	if !upgrade && !h.fileExists(admin.Path(agencyHome)) {
 		gw := installedGateway(h.path(agencyHome))
 		var b strings.Builder
 		b.WriteString(packageLocations(tu.Username, accountCreated, exePath, agencyHome))
