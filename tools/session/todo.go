@@ -66,8 +66,8 @@ func todoDefinition(sessionsDir string) toolspec.ToolDefinition {
 		},
 		SessionScoped: true,
 		Category:      "session",
-		// Part of the coding tools; not in the default set.
-		DefaultAllow: new(false),
+		// In the default set, and one of the coding tools.
+		DefaultAllow: new(true),
 		Handler: func(call *toolspec.ToolCall) (*toolspec.Result, error) {
 			if call.Session == "" || sessionsDir == "" {
 				return &toolspec.Result{IsError: true, ForLLM: todoNoSession}, nil

@@ -22,8 +22,10 @@
   (`sessions/<conversation>.todo.json` in the agent's folder), survives a
   restart and a compaction, and is deleted with the conversation (retention,
   `agency sessions erase`). It needs a conversation: a call with a service
-  token is refused. It is not in **Default tools**; the **Coding tools**
-  button on the Agents page now adds it, as its twelfth tool.
+  token is refused. The **Default tools** button on the Agents page now
+  includes it, and the **Coding tools** button adds it as its twelfth tool;
+  an agent whose tools were set before the upgrade is not changed until one
+  of the buttons is pressed again or the tool is ticked.
   **BREAKING** for agents granted every tool: an agent whose `tools` list is
   `"*"`, or holds `session_*`, gets `session_todo` on upgrade. To keep it
   from such an agent, add `session_todo` to its `deny_tools` (**Denied
