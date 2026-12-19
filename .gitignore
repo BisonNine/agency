@@ -61,6 +61,7 @@ web/backend/manual/*
 !web/backend/manual/.gitkeep
 manual/node_modules/
 manual/.vitepress/cache/
+manual/.vitepress/.temp/
 
 # Playwright MCP session output (page snapshots, console logs).
 .playwright-mcp/
