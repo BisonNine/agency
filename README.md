@@ -124,17 +124,15 @@ Manage agents, providers, models, channels, MCP connections, memory and settings
 ## Who wrote this, and why?
 The primary author is Eric Jacksch, who has more than 30 years of cybersecurity experience. He has been assisted by AI and inspired by many other projects. Please indulge us while Eric explains:
 
-"There's an old saying about necessity and invention. I don't know if it's true. I wanted an LLM to perform a series of tasks reliabilty and accurately, and it wouldn't. So I wrote Maestro. I didn't want to main a handfull of MCP servers, so I wrote MCPFusion.
+There's an old saying about necessity and invention. I don't know if it's true. I wanted an LLM to reliably and accurately perform repeatable process and achieve high quality standards, and it couldn't. So I wrote Maestro. I wrote a few MCP servers, and quickly decided that I didn't want to end up maintaining a handfull of MCP servers with similar code, so I wrote MCPFusion.
 
-I never had any intention of writing a personal assistant app. I tried one out, found a lot of problems, and fixed them. My priority was realiability and core stability so that I could use the application. The upstream maintainers were busy, and seemed to have different priorites. After watching my PRs sit in limbo, I did what geeks do. I forked it.
+I had no intention of writing my own assistant software. I tried one "claw" out, found serious problems, fixed them, and opened PRs. My priority was realiability and core stability so that I could use the application. The upstream maintainers were busy, and seemed to have different priorites. After watching my PRs sit in limbo, I forked it.
 
-I found it frustrating that I would instruct AI assistants on a task, get them performing it perfectly, and then a few days later their performance would become abysmal. So I studied the problem and fixed it.
+I found it frustrating that I would instruct AI assistants on a task, get them performing it perfectly, and then a few days later their performance would rapidly decline. I wanted long-running assistants that got better over time. One agent that was editing a lot of files would fill it's context insanely fast. My journey into harness engineering and context management had begun.
 
-I was writing instructions for a colleage, explaining how to install the app and integrate it with Maestro and MCPFusion, and I realized that it was just too complicated. So again, I did what geeks do: refactor the apps to extract the core as a library, and integrate them.
+A few weeks later, I was writing instructions for a colleage, explaining how to install the app and integrate it with Maestro and MCPFusion. I decided it should be less complicated, refactored the apps to make the cores available as libraries, and integrate them.
 
-One agent that was editing a lot of files would fill it's context insanely fast. So I sent Claude on a discovery mission and learned more than I ever wanted to learn about context management. I looked at how other applications dealt with it, and was shocked to find that one of the most popular ships with what it describes as a "legacy" context engine. So I wrote a much better one.
-
-I rely on this application daily, and thus the journey continues. You're invited to join me.""
+I rely on this application daily, and the journey continues. You're invited to join me.
 
 ## Documentation
 
