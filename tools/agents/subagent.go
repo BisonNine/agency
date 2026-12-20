@@ -20,6 +20,7 @@ import (
 	"go.bison9.com/agent/models"
 	"go.bison9.com/agent/toolkit"
 
+	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/tools"
@@ -66,6 +67,8 @@ type SubagentManager struct {
 	// origin is the origin of the work spawning on a context (the host's
 	// resolver); nil: the inherited origin on the context.
 	origin func(ctx context.Context) string
+	// config is the running configuration, for model ids; nil: none.
+	config func() *config.Config
 }
 
 // SubagentManagerConfig holds all configuration for constructing a SubagentManager.
@@ -112,6 +115,9 @@ type SubagentManagerConfig struct {
 	// Origin returns the origin of the work spawning on a context, which a
 	// task it starts keeps. Nil: the inherited origin on the context.
 	Origin func(ctx context.Context) string
+	// Config returns the running configuration, whose model ids a spawn's
+	// model may give (modelspec.Model.ID). Nil: no model has an id.
+	Config func() *config.Config
 }
 
 // parentCancelled reports that rec was started in a task whose record, in
@@ -174,6 +180,7 @@ func NewSubagentManager(cfg SubagentManagerConfig) *SubagentManager {
 		taskRunner:        cfg.TaskRunner,
 		billing:           cfg.Billing,
 		origin:            cfg.Origin,
+		config:            cfg.Config,
 	}
 }
 
@@ -258,20 +265,6 @@ func MatchCandidate(candidates []models.Candidate, model string) (models.Candida
 		}
 	}
 	return models.Candidate{}, false
-}
-
-// candidateNames lists the user-facing names of the candidates (Name, falling
-// back to the wire Model) for an error/help message.
-func candidateNames(candidates []models.Candidate) string {
-	names := make([]string, 0, len(candidates))
-	for _, c := range candidates {
-		n := c.Name
-		if n == "" {
-			n = c.Model
-		}
-		names = append(names, n)
-	}
-	return strings.Join(names, ", ")
 }
 
 // SpawnCallback launches a tracked background worker. It mints a uuid, writes the
@@ -388,13 +381,14 @@ func (sm *SubagentManager) spawnCallback(
 	}
 	sm.live.Add(id)
 	logger.InfoCF("subagent", "subagent.spawn.launched", map[string]any{
-		"uuid":    id,
-		"name":    name,
-		"agent":   sm.targetAgent(agentID),
-		"owner":   sm.ownerAgentID,
-		"mode":    "callback",
-		"model":   model,
-		"channel": originChannel,
+		"uuid":     id,
+		"name":     name,
+		"agent":    sm.targetAgent(agentID),
+		"owner":    sm.ownerAgentID,
+		"mode":     "callback",
+		"model":    model,
+		"model_id": sm.modelID(model),
+		"channel":  originChannel,
 	})
 	sm.launch(ctx, rec, cb, false, false, origin.askChain)
 	return id, nil
@@ -746,7 +740,7 @@ func (sm *SubagentManager) RunSync(ctx context.Context, task, agentID, model str
 	target := sm.targetAgent(agentID)
 	id := uuid.NewString()
 	logger.InfoCF("subagent", "subagent.runsync.launched", map[string]any{
-		"uuid": id, "agent": target, "owner": sm.ownerAgentID, "model": model, "task_len": len(task),
+		"uuid": id, "agent": target, "owner": sm.ownerAgentID, "model": model, "model_id": sm.modelID(model), "task_len": len(task),
 	})
 	fr, release, err := sm.runFull(ctx, target, task, model, "", nil)
 	defer release()
@@ -758,7 +752,7 @@ func (sm *SubagentManager) RunSync(ctx context.Context, task, agentID, model str
 	}
 	logger.InfoCF("subagent", "subagent.runsync.finished", map[string]any{
 		"uuid": id, "agent": target, "iterations": fr.Iterations, "content_len": len(fr.Content),
-		"model": fr.Model, "input_tokens": fr.InputTokens, "output_tokens": fr.OutputTokens,
+		"model": fr.Model, "model_id": sm.modelID(fr.Model), "input_tokens": fr.InputTokens, "output_tokens": fr.OutputTokens,
 	})
 	return fr, nil
 }
@@ -820,7 +814,7 @@ func (sm *SubagentManager) Run(
 
 	logger.InfoCF("subagent", "subagent.spawn.launched", map[string]any{
 		"uuid": id, "label": labelStr, "agent": sm.targetAgent(agentID),
-		"owner": sm.ownerAgentID, "mode": "wait", "model": model, "channel": channel,
+		"owner": sm.ownerAgentID, "mode": "wait", "model": model, "model_id": sm.modelID(model), "channel": channel,
 	})
 	return sm.await(ctx, sm.launch(ctx, rec, nil, false, true, origin.askChain), onDetach), nil
 }

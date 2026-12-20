@@ -143,6 +143,8 @@ func (h *Handler) handleAddModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The id is assigned by the store, never taken from the request.
+	mc.ID = ""
 	index := -1
 	err = h.updateConfig(r, func(cfg *config.Config) error {
 		if _, perr := cfg.GetProvider(mc.Provider); perr != nil {
@@ -199,6 +201,10 @@ func (h *Handler) handleUpdateModel(w http.ResponseWriter, r *http.Request) {
 		if decErr := json.Unmarshal(body, &mc); decErr != nil {
 			return badRequest("Invalid JSON: %v", decErr)
 		}
+		// The entry keeps its id whatever the request says; one the file holds
+		// malformed or repeated (which makes the entry ignored) is dropped, so
+		// the store assigns a new one and the saved entry is used.
+		mc.ID = cfg.ModelIDToKeep(idx)
 
 		if verr := config.ValidateModel(&mc); verr != nil {
 			return badRequest("Validation error: %v", verr)

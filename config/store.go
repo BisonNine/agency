@@ -134,6 +134,9 @@ func (s *Store) Update(fn func(cfg *Config) error) error {
 	// A config submitted with the retired mounts list (PUT /api/config) is
 	// migrated as a load would migrate it.
 	next.migrateLegacyMounts()
+	// A model entry without an id gets one (model_ids.go): a new entry, or
+	// one a client wrote back without it, which keeps the id it had.
+	next.assignModelIDs(s.cur)
 	// An agent whose classifiers switch is on with no model gets its first
 	// model (classifiers.go), before the model checks below see it.
 	refusals = append(refusals, completeClassifierModels(s.cur, next)...)

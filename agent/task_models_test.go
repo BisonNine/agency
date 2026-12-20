@@ -660,7 +660,7 @@ func TestTaskModelHost_Refusals(t *testing.T) {
 	if got := e.check(t, "bob", toolsagents.TaskModelRequest{Kind: "image", Prompt: "x"}); got != "Bob is not allowed to use task models for images." {
 		t.Errorf("no grant = %q", got)
 	}
-	if got := e.check(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Model: "tts-1", Prompt: "x"}); got != `Model "tts-1" can't be used for text; use one of these model names exactly as written: "chat-a", "chat-b".` {
+	if got := e.check(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Model: "tts-1", Prompt: "x"}); got != `Model "tts-1" can't be used for text; use one of these, by id or by model name exactly as written:`+listed(`"chat-a", "chat-b"`) {
 		t.Errorf("wrong model = %q", got)
 	}
 	if got := e.check(t, "alice", toolsagents.TaskModelRequest{Kind: "stt", Files: []string{"../outside.ogg"}}); !strings.HasPrefix(got, `Can't use "../outside.ogg": you can't read it`) {

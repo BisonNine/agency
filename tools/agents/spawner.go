@@ -112,9 +112,11 @@ func (s *Spawner) Spawn(ctx context.Context, req global.SpawnRequest) (*toolspec
 
 	// The worker runs on the executing agent's worker models (self-spawn → the
 	// caller's; targeted → the target's).
-	if problem := s.workerModelProblem(req.TargetAgentID, req.Model); problem != "" {
+	model, problem := s.workerModel(req.TargetAgentID, req.Model)
+	if problem != "" {
 		return &toolspec.Result{IsError: true, ForLLM: problem}, nil
 	}
+	req.Model = model
 
 	// A character card must exist; the worker is created with it rendered.
 	if card := strings.TrimSpace(req.CharacterCard); card != "" && s.cardExists != nil && !s.cardExists(card) {
@@ -198,28 +200,34 @@ func (s *Spawner) RunSync(ctx context.Context, task, model string) (*global.Sync
 		return nil, fmt.Errorf("%w: maximum sub-agent depth (%d) reached; cannot dispatch further sub-agents", global.ErrSpawnDepthExceeded, limit)
 	}
 	// Same check as Spawn, for a self-spawn.
-	if problem := s.workerModelProblem("", model); problem != "" {
+	model, problem := s.workerModel("", model)
+	if problem != "" {
 		return nil, fmt.Errorf("%w: %s", global.ErrModelNotAvailable, problem)
 	}
 	return s.mgr.RunSync(ctx, task, "", model)
 }
 
-// workerModelProblem says why a spawn of agentID (the caller for a
-// self-spawn) cannot run: the agent has configured worker models and none is
-// available, or the requested model is not one of its worker models. Empty
-// when it can. This is the security boundary: an agent's worker only runs a
-// model the agent is configured to give it.
-func (s *Spawner) workerModelProblem(agentID, model string) string {
+// workerModel returns the model a spawn of agentID (the caller for a
+// self-spawn) runs, or says why it cannot run: the agent has configured
+// worker models and none is available, or the requested model is not one of
+// its worker models. A model given by its id is returned as its name; any
+// other is returned as given. This is the security boundary: an agent's
+// worker only runs a model the agent is configured to give it.
+func (s *Spawner) workerModel(agentID, model string) (string, string) {
 	cands := s.mgr.CandidatesFor(agentID)
 	if len(cands) == 0 && s.mgr.hasWorkerModels(agentID) {
-		return fmt.Sprintf("no worker model is available for agent %q; check its worker models", s.mgr.targetAgent(agentID))
+		return "", fmt.Sprintf("no worker model is available for agent %q; check its worker models", s.mgr.targetAgent(agentID))
 	}
 	if strings.TrimSpace(model) == "" {
-		return ""
+		return model, ""
 	}
-	if _, ok := MatchCandidate(cands, model); !ok {
-		return fmt.Sprintf("model %q is not available for agent %q; choose one of its worker models: %s",
-			model, s.mgr.targetAgent(agentID), candidateNames(cands))
+	c, ok := s.mgr.matchWorkerModel(cands, model)
+	if !ok {
+		return "", fmt.Sprintf("model %q is not available for agent %q; choose one of its worker models, by id or by name:\n%s",
+			model, s.mgr.targetAgent(agentID), ModelChoices(s.mgr.candidateChoices(cands)))
 	}
-	return ""
+	if _, byName := MatchCandidate(cands, model); !byName {
+		return c.Name, ""
+	}
+	return model, ""
 }

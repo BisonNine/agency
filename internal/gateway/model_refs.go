@@ -24,10 +24,12 @@ type modelRefPrune struct {
 	// written, or the model is defined but PruneInvalid dropped it (a bad
 	// provider), which the operator repairs rather than losing the reference.
 	skipped []config.DanglingModelReference
+	// idsSaved: model entries were given ids, written to config.json.
+	idsSaved bool
 }
 
 // persisted reports whether this pass rewrote config.json.
-func (p modelRefPrune) persisted() bool { return len(p.removed) > 0 }
+func (p modelRefPrune) persisted() bool { return len(p.removed) > 0 || p.idsSaved }
 
 // pruneStoredModelReferences removes every reference to a model that is not
 // defined in config.json from the store and the file, atomically, through

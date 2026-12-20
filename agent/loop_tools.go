@@ -243,6 +243,7 @@ func (al *AgentLoop) newSpawner(
 		Origin: func(ctx context.Context) string {
 			return originFor(ctx, currentAgent)
 		},
+		Config: al.GetConfig,
 	})
 	currentAgent.spawnMgr = spawnMgr
 	spawner := toolsagents.NewSpawner(spawnMgr)

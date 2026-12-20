@@ -7,6 +7,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -99,7 +100,7 @@ func TestTaskModelHost_OwnModelsAreWorkerModels(t *testing.T) {
 	if err != nil || res.Model != "worker-x" {
 		t.Fatalf("worker model: %+v, %v", res, err)
 	}
-	want := `Model "` + grokName + `" can't be used for text; use one of these model names exactly as written: "chat-a", "chat-b", "worker-x".`
+	want := `Model "` + grokName + `" can't be used for text; use one of these, by id or by model name exactly as written:` + listed(`"chat-a", "chat-b", "worker-x"`)
 	if got := e.check(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Model: grokName, Prompt: "hi"}); got != want {
 		t.Errorf("chat model with worker models set = %q, want %q", got, want)
 	}
@@ -117,19 +118,19 @@ func TestTaskModelHost_UnknownModelListsNames(t *testing.T) {
 	}{
 		{
 			toolsagents.TaskModelRequest{Kind: "text", Model: "grok-none", Prompt: "hi"},
-			`Model "grok-none" can't be used for text; use one of these model names exactly as written: "chat-a", "chat-b", "` + grokName + `".`,
+			`Model "grok-none" can't be used for text; use one of these, by id or by model name exactly as written:` + listed(`"chat-a", "chat-b", "`+grokName+`"`),
 		},
 		{
 			toolsagents.TaskModelRequest{Kind: "image", Model: "dall-e", Prompt: "draw"},
-			`Model "dall-e" can't be used for images; use one of these model names exactly as written: "chat-a", "imgapi", "claude".`,
+			`Model "dall-e" can't be used for images; use one of these, by id or by model name exactly as written:` + listed(`"chat-a", "imgapi", "claude"`),
 		},
 		{
 			toolsagents.TaskModelRequest{Kind: "tts", Model: "nope", Prompt: "hi"},
-			`Model "nope" can't be used for speech; use one of these model names exactly as written: "tts-1", "gemini-tts", "eleven".`,
+			`Model "nope" can't be used for speech; use one of these, by id or by model name exactly as written:` + listed(`"tts-1", "gemini-tts", "eleven"`),
 		},
 		{
 			toolsagents.TaskModelRequest{Kind: "stt", Model: "nope", Files: []string{"files/clip.ogg"}},
-			`Model "nope" can't be used for transcription; use one of these model names exactly as written: "whisper", "eleven".`,
+			`Model "nope" can't be used for transcription; use one of these, by id or by model name exactly as written:` + listed(`"whisper", "eleven"`),
 		},
 	} {
 		if got := e.check(t, "alice", tc.req); got != tc.want {
@@ -157,7 +158,7 @@ func TestTaskModelHost_OwnModelOnlyForText(t *testing.T) {
 		{toolsagents.TaskModelRequest{Kind: "stt", Model: grokName, Files: []string{"files/clip.ogg"}}, "transcription"},
 	} {
 		got := e.check(t, "alice", tc.req)
-		prefix := `Model "` + grokName + `" can't be used for ` + tc.kind + "; use one of these model names exactly as written: "
+		prefix := `Model "` + grokName + `" can't be used for ` + tc.kind + "; use one of these, by id or by model name exactly as written:"
 		if !strings.HasPrefix(got, prefix) || strings.Count(got, grokName) != 1 {
 			t.Errorf("%s = %q, want a refusal not listing the own model", tc.req.Kind, got)
 		}
@@ -177,7 +178,7 @@ func TestTaskModelHost_UnusableNamedModel(t *testing.T) {
 		}
 	}
 	for _, model := range []string{"chat-b", "orphan", grokName} {
-		want := `Model "` + model + `" can't be used for text; use one of these model names exactly as written: "chat-a".`
+		want := `Model "` + model + `" can't be used for text; use one of these, by id or by model name exactly as written:` + listed(`"chat-a"`)
 		if got := e.check(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Model: model, Prompt: "hi"}); got != want {
 			t.Errorf("%s = %q, want %q", model, got, want)
 		}
@@ -233,7 +234,7 @@ func TestNewSpawner_TextCallOnOwnModel(t *testing.T) {
 			t.Errorf("%s: %+v, %v", id, res, err)
 		}
 		res, err = sp.Spawn(context.Background(), global.SpawnRequest{Mode: global.SpawnAndWait, Label: "bad", Kind: "text", Model: "grok-none", Task: "write"})
-		if err != nil || !res.IsError || !strings.Contains(res.ForLLM, `"`+grokName+`"`) {
+		if err != nil || !res.IsError || !strings.Contains(res.ForLLM, "\n  "+grokName) {
 			t.Errorf("%s unknown model: %+v, %v", id, res, err)
 		}
 	}
@@ -452,7 +453,7 @@ func TestTaskModelHost_NameNotAPIID(t *testing.T) {
 		t.Fatalf("named beta: %+v, %v, body %s", res, err, e.vendor.lastBody())
 	}
 	for _, id := range []string{"grok-wire", "chat-a-wire", "beta-wire"} {
-		want := `Model "` + id + `" can't be used for text; use one of these model names exactly as written: "alpha", "beta", "chat-a", "` + grokName + `".`
+		want := `Model "` + id + `" can't be used for text; use one of these, by id or by model name exactly as written:` + listed(`"alpha", "beta", "chat-a", "`+grokName+`"`)
 		if got := e.check(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Model: id, Prompt: "hi"}); got != want {
 			t.Errorf("API id %s = %q, want %q", id, got, want)
 		}
@@ -494,7 +495,7 @@ func TestTaskModelHost_UnusableNamedModelEveryKind(t *testing.T) {
 			if tc.kind == "stt" {
 				req = toolsagents.TaskModelRequest{Kind: tc.kind, Model: tc.model, Files: []string{"files/clip.ogg"}}
 			}
-			want := `Model "` + tc.model + `" can't be used for ` + tc.label + "; use one of these model names exactly as written: " + tc.want + "."
+			want := `Model "` + tc.model + `" can't be used for ` + tc.label + "; use one of these, by id or by model name exactly as written:" + listed(tc.want)
 			if got := e.check(t, "alice", req); got != want {
 				t.Errorf("Check = %q, want %q", got, want)
 			}
@@ -524,7 +525,7 @@ func TestNewSpawner_CloneNamesItsOwnModels(t *testing.T) {
 		t.Fatalf("source: %+v, %v", res, serr)
 	}
 	res, err := spawner(cloneID).Spawn(context.Background(), req)
-	want := `Model "` + grokName + `" can't be used for text; use one of these model names exactly as written: "chat-a", "chat-b".`
+	want := `Model "` + grokName + `" can't be used for text; use one of these, by id or by model name exactly as written:` + listed(`"chat-a", "chat-b"`)
 	if err != nil || !res.IsError || res.ForLLM != want {
 		t.Errorf("clone: %+v, %v; want %q", res, err, want)
 	}
@@ -675,5 +676,55 @@ func TestTaskModelHost_OutputFallbackCallback(t *testing.T) {
 	rows := taskAuditRows(t)
 	if len(rows) != 1 || rows[0].Outcome != "ok" || !strings.Contains(rows[0].Summary, "The text could not be saved to files/race.md") {
 		t.Errorf("audit rows = %+v", rows)
+	}
+}
+
+// listed renders a list of quoted names (`"a", "b"`) as a task-model
+// refusal lists models without an id: one indented line each.
+func listed(quoted string) string {
+	var b strings.Builder
+	for q := range strings.SplitSeq(quoted, ", ") {
+		b.WriteString("\n  " + strings.Trim(q, `"`))
+	}
+	return b.String()
+}
+
+// A task model may be named by its id as well as by its name, in every
+// kind; the id of a model the call can't use is refused like its name, and
+// the refusal lists each usable model as "<id>  <name>". A name is matched
+// before an id.
+func TestTaskModelHost_ModelByID(t *testing.T) {
+	e := newTaskHostEnv(t, func(cfg *config.Config) {
+		for i := range cfg.Models {
+			cfg.Models[i].ID = fmt.Sprintf("a0000%d", i)
+		}
+	})
+	e.write(t, "files/clip.ogg", []byte("OggS"))
+	for _, tc := range []struct {
+		req  toolsagents.TaskModelRequest
+		want string
+	}{
+		{toolsagents.TaskModelRequest{Kind: "text", Model: " A00001 ", Prompt: "hi"}, "chat-b"},
+		{toolsagents.TaskModelRequest{Kind: "image", Model: "a00002", Prompt: "draw"}, "imgapi"},
+		{toolsagents.TaskModelRequest{Kind: "tts", Model: "a00004", Prompt: "hi"}, "gemini-tts"},
+		{toolsagents.TaskModelRequest{Kind: "stt", Model: "a00005", Files: []string{"files/clip.ogg"}}, "eleven"},
+	} {
+		model, err := e.host.namedModel(e.cfg, kindUse(tc.req.Kind), tc.req.Model)
+		if err != nil || model != tc.want {
+			t.Errorf("%s %q = %q, %v; want %q", tc.req.Kind, tc.req.Model, model, err, tc.want)
+		}
+		if got := e.check(t, "alice", tc.req); got != "" {
+			t.Errorf("%s %q refused: %s", tc.req.Kind, tc.req.Model, got)
+		}
+	}
+	want := "Model \"a00003\" can't be used for text; use one of these, by id or by model name exactly as written:\n" +
+		"  a00000  chat-a\n  a00001  chat-b"
+	if got := e.check(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Model: "a00003", Prompt: "hi"}); got != want {
+		t.Errorf("tts model's id for text = %q\nwant %q", got, want)
+	}
+	e.cfg.Models[1].ModelName = "a00000" // a name that is another model's id
+	e.cfg.TaskModels.TextModels[1].Model = "a00000"
+	if model, err := e.host.namedModel(e.cfg, config.TaskUseText, "a00000"); err != nil || model != "a00000" {
+		t.Errorf("name like an id = %q, %v; want the model named so", model, err)
 	}
 }

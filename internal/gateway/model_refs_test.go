@@ -88,8 +88,8 @@ func TestRuntimeConfig_InvalidModelStaysInFile(t *testing.T) {
 	body := `{
 		"providers": [{"name": "p", "protocol": "openai-chat", "base_url": "https://example.invalid/v1", "api_key": "k"}],
 		"models": [
-			{"model_name": "good", "model": "gpt-4o", "provider": "p", "enabled": true},
-			{"model_name": "orphan", "model": "gpt-4o", "provider": "no-such-provider", "enabled": true}
+			{"id": "a00001", "model_name": "good", "model": "gpt-4o", "provider": "p", "enabled": true},
+			{"id": "a00002", "model_name": "orphan", "model": "gpt-4o", "provider": "no-such-provider", "enabled": true}
 		],
 		"agents": {
 			"defaults": {"models": []},
@@ -178,8 +178,8 @@ func duplicateNameConfigJSON(marker string) string {
 	return `{
 		"providers": [{"name": "p", "protocol": "openai-chat", "base_url": "https://example.invalid/v1", "api_key": "k"}],
 		"models": [
-			{"model_name": "shared", "model": "gpt-4o", "provider": "p", "enabled": true},
-			{"model_name": "shared", "model": "gpt-4o-mini", "provider": "p", "enabled": true}
+			{"id": "a00001", "model_name": "shared", "model": "gpt-4o", "provider": "p", "enabled": true},
+			{"id": "a00002", "model_name": "shared", "model": "gpt-4o-mini", "provider": "p", "enabled": true}
 		],
 		"agents": {
 			"defaults": {"models": []},
@@ -218,5 +218,42 @@ func TestRuntimeConfig_DuplicateModelNameKeepsFirst(t *testing.T) {
 	}
 	if got := rec.Alerts(); len(got) != 0 {
 		t.Fatalf("alerts = %+v, want none", got)
+	}
+}
+
+// TestRuntimeConfig_GivesModelsIDs: a model entry without an id gets one at
+// boot, written to config.json and reported as a rewrite; the next pass
+// writes nothing. A config whose file cannot be written still runs with ids.
+func TestRuntimeConfig_GivesModelsIDs(t *testing.T) {
+	body := `{
+		"providers": [{"name": "p", "protocol": "openai-chat", "base_url": "https://example.invalid/v1", "api_key": "k"}],
+		"models": [{"model_name": "good", "model": "gpt-4o", "provider": "p", "enabled": true}],
+		"agents": {"defaults": {"models": []}, "list": [{"id": "alice", "name": "Alice", "default": true, "models": ["good"]}]}
+	}`
+	store := openStore(t, t.TempDir(), body)
+	cfg, prune, err := runtimeConfig(store)
+	if err != nil {
+		t.Fatalf("runtimeConfig: %v", err)
+	}
+	id := cfg.Models[0].ID
+	if !config.ValidModelID(id) || !prune.persisted() {
+		t.Fatalf("runtime model %+v, prune %+v; want an id written to the file", cfg.Models[0], prune)
+	}
+	onDisk, err := config.LoadConfig(store.Path())
+	if err != nil || onDisk.Models[0].ID != id {
+		t.Fatalf("file id = %v (err %v), want %q", onDisk, err, id)
+	}
+	_, again, err := runtimeConfig(store)
+	if err != nil || again.persisted() {
+		t.Fatalf("second pass: prune %+v, err %v; want nothing written", again, err)
+	}
+
+	ro := openStore(t, t.TempDir(), body)
+	if err = os.Remove(ro.Path()); err != nil {
+		t.Fatal(err)
+	}
+	cfg, prune, err = runtimeConfig(ro)
+	if err != nil || !config.ValidModelID(cfg.Models[0].ID) || prune.idsSaved {
+		t.Fatalf("unwritable file: model %+v, prune %+v, err %v; want an id in the running config only", cfg.Models[0], prune, err)
 	}
 }

@@ -69,6 +69,12 @@ No two models may have the same `model_name`. Names are compared exactly, includ
 
 Older releases accepted a repeated name in `config.json` but only ever used one of the entries. If your file still has one, Agency starts and keeps using that entry (the first enabled one with the name); it ignores the others and logs `ignoring model with a duplicate name` for each at start and on every reload. Rename or delete the extra entries on the Models page. Until you do, the **Ignored models** row on [Check up](../admin/checkup.md) lists them.
 
+### Model ids
+
+Every model in `config.json` also has an `id`: six lowercase hexadecimal characters, such as `3fa9c1`. Agency assigns it when it first loads a model without one (at start, on a reload, or when the model is added or the configuration saved) and writes it to `config.json`; it never changes after that, also when the model is renamed. You don't see it on the Models page and have no reason to set it: leave it alone, and don't edit or copy it. Agents can give a model's id to `agent_spawn` instead of its name, which is short and hard to mistype; Agency's log lines about tasks and sub-agents show it as `model_id`.
+
+A model entry whose `id` is not six lowercase hexadecimal characters, or is the same as an earlier entry's (for example after copying an entry in `config.json`), is ignored and listed on [Check up](../admin/checkup.md) under **Ignored models**. Delete that entry's `id` line and Agency assigns it a new one.
+
 ## Cooldowns
 
 A model that keeps failing is taken out of rotation for a while, so each turn does not wait on it again. This is a **cooldown**. While a model is cooling down, Agency skips it and goes straight to the next model in the chain.

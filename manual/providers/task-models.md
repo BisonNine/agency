@@ -208,17 +208,23 @@ its reply is saved for the agent. Each kind uses its list:
   or **file_read_bytes**, and each file must be within
   `agents.defaults.max_media_size`) or `media` (attachments from the
   conversation).
-- `model` names the one model to run, by its model name only (case, quotes
-  and extra spaces are ignored; the API model id, which several models may
-  share, is not accepted): a model in the kind's list or, for `text` only,
+- `model` names the one model to run, by its model name (case, quotes and
+  extra spaces are ignored) or by its [id](concepts.md#model-ids), never by
+  the API model id, which several models may share: a model in the kind's
+  list or, for `text` only,
   also one of the agent's own models (its sub-agent models when it has any,
   else its models), so an agent can compare its models on the same prompt.
   Without it, the kind's list is tried in order, skipping any model in
   cooldown and moving on when one fails. A name the call can't use, or a
   model that is disabled on the **Models** page or whose provider is not
-  configured, is refused before anything runs, with every name the agent can
-  use, for example: `Model "grok-none" can't be used for text; use one of
-  these model names exactly as written: "fast", "Grok None (thinking off)".`
+  configured, is refused before anything runs, listing the id and name of
+  every model the agent can use, one per line:
+
+  ```
+  Model "grok-none" can't be used for text; use one of these, by id or by model name exactly as written:
+    3fa9c1  fast
+    7b20e4  Grok None (thinking off)
+  ```
 - Output is saved in the agent's workspace (a clone's: its source's) under
   `files/generated/<date>/`. The result gives the paths; images and audio are
   never put in the agent's context, so it sends them with `msg_send_file`.

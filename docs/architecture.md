@@ -42,6 +42,24 @@ Agency is an independent Go project; it began as a fork on 2026-03-20 (the READM
   `invalidEntries`; `Config.IgnoredModels()` exposes its models, and Check up's
   **Ignored models** row (`report/ignored_models.go`) calls it on `store.Current()`,
   which holds the file as last (re)loaded, not the pruned copy.
+  Every model entry also has an `id` (`modelspec.Model.ID`; `config/model_ids.go`):
+  six lowercase hex characters from crypto/rand, unique in the config, never
+  changed once assigned (a rename keeps it), invisible in the WebUI
+  (`/api/models` leaves it out; `PUT /api/models/{i}` keeps the stored one,
+  `POST` ignores one sent). Assigned in two places only: `Store.SaveModelIDs`,
+  called by `runtimeConfig` at boot and on every reload, writes the missing ones
+  into the file member by member (`writeModelIDs`, every other key copied
+  through; a failed write is a WARN and the running copy keeps the ids), and
+  `Store.Update` gives a save's entries without one an id, the same-named
+  entry's of the config before the save when free (a client writing models back
+  without ids keeps them), else a new one. A malformed id, or one an earlier
+  entry has, is never replaced: `invalidEntries` ignores the entry
+  (`ModelInvalid` / `ModelDuplicateID`) and `ValidateModels` refuses it on a
+  full save. `agent_spawn` resolves `model` by name first, then by id
+  (`Config.ModelNameByID`), in both modes, among the same models
+  (`SubagentManager.matchWorkerModel`, `taskModelHost.namedModel`); refusals
+  list `<id>  <name>` lines (`toolsagents.ModelChoices`); task and spawn log
+  lines carry `model_id`.
   Handlers must not call `config.LoadConfig` themselves. Secret fields may hold
   `env:NAME` / `file:/path` references (`config/secrets.go`), resolved at load and written
   back on save; unknown keys are warned at load (`config/unknown_keys.go`).
@@ -741,13 +759,14 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   check (`agents.list[].task_models {text, image, tts, stt}`,
   `AgentConfig.TaskModelAllowed`, "Alice is not allowed to use task models
   for images."), candidates (the named one, else the kind's list in order;
-  a name is matched by `namedModel` on the model name only
-  (`MatchCandidate` over names; an API id, shared by several models, is
-  refused) against `nameableModels`: the kind's
+  a name is matched by `namedModel` on the model name
+  (`MatchCandidate` over names), then the model id (`Config.ModelNameByID`);
+  an API id, shared by several models, is refused; against
+  `nameableModels`: the kind's
   list, and for text also the caller's own worker candidates
   (`taskModelHost.ownModels`, the same closure as the spawner's
   `SelfResolver`, so a clone's are its own), usable ones only
-  (`taskModelProblem`); otherwise refused at Check listing every name), cooldown skip and
+  (`taskModelProblem`); otherwise refused at Check listing every id and name), cooldown skip and
   fallback, files read like `msg_send_file`
   (`toolsmsg.OpenReadable`, needs a file-reading tool), `output` checked at
   Check with `files.Writer.CheckNew` (needs `file_write`,

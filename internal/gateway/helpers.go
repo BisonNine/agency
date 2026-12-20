@@ -66,7 +66,8 @@ func openConfigStore(path string) (*config.Store, error) {
 }
 
 // runtimeConfig returns the private copy of the store's configuration the
-// gateway runs on. References to models that do not exist are first removed
+// gateway runs on. A model entry without an id is first given one, written
+// to config.json (saveModelIDs). References to models that do not exist are first removed
 // from config.json through the store (pruneStoredModelReferences); if that
 // write fails the reason is logged at WARN and they are dropped from the
 // running copy only, never aborting startup or a reload. Invalid
@@ -82,6 +83,7 @@ func openConfigStore(path string) (*config.Store, error) {
 // so they cannot drift apart.
 func runtimeConfig(store *config.Store) (*config.Config, modelRefPrune, error) {
 	var prune modelRefPrune
+	prune.idsSaved = saveModelIDs(store)
 	removed, perr := pruneStoredModelReferences(store)
 	if perr != nil {
 		logger.WarnCF("gateway", "could not remove references to unknown models from the config file; skipping them in the running config only", map[string]any{
@@ -112,6 +114,25 @@ func runtimeConfig(store *config.Store) (*config.Config, modelRefPrune, error) {
 	}
 	prune.skipped = pruneModelReferences(cfg)
 	return cfg, prune, nil
+}
+
+// saveModelIDs gives every model entry without an id one and writes the ids
+// to config.json (config.Store.SaveModelIDs), logging the models at INFO. A
+// failed write is logged at WARN: the running config keeps the ids, and the
+// next save writes them. It reports whether the file was rewritten.
+func saveModelIDs(store *config.Store) bool {
+	names, err := store.SaveModelIDs()
+	if len(names) == 0 {
+		return false
+	}
+	if err != nil {
+		logger.WarnCF("config", "could not write the new model ids to the config file; they last until the next restart or save",
+			map[string]any{"path": store.Path(), "models": strings.Join(names, ", "), "error": err.Error()})
+		return false
+	}
+	logger.InfoCF("config", "gave model entries an id in the config file",
+		map[string]any{"path": store.Path(), "models": strings.Join(names, ", ")})
+	return true
 }
 
 // newMergedWebServer constructs the in-process WebUI server bundle (API

@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -171,10 +172,11 @@ func (h *taskModelHost) prepare(agentID, workspace string, req toolsagents.TaskM
 }
 
 // namedModel is the model a call of use runs when it names model: one of
-// nameableModels, matched by its model name only (case, surrounding quotes
-// and spaces aside, as a spawn's worker model is matched), never by the API's
-// model id, which several models may share. When none matches, the refusal
-// names model and lists every name the call could use.
+// nameableModels, matched by its model name (case, surrounding quotes and
+// spaces aside, as a spawn's worker model is matched), else by its id
+// (config.ValidModelID), never by the API's model id, which several models
+// may share. When none matches, the refusal names model and lists every
+// model the call could use, each by its id and name.
 func (h *taskModelHost) namedModel(cfg *config.Config, use config.TaskUse, model string) (string, error) {
 	names := h.nameableModels(cfg, use)
 	byName := make([]models.Candidate, len(names))
@@ -184,16 +186,19 @@ func (h *taskModelHost) namedModel(cfg *config.Config, use config.TaskUse, model
 	if c, ok := toolsagents.MatchCandidate(byName, model); ok {
 		return c.Name, nil
 	}
+	if name, ok := cfg.ModelNameByID(model); ok && slices.Contains(names, name) {
+		return name, nil
+	}
 	kind := config.TaskSpawnKindName(use)
 	if len(names) == 0 {
 		return "", fmt.Errorf("Model %q can't be used for %s: no model is available for %s.", strings.TrimSpace(model), kind, kind) //nolint:staticcheck // ST1005: user-facing sentence
 	}
-	quoted := make([]string, len(names))
+	choices := make([]toolsagents.ModelChoice, len(names))
 	for i, n := range names {
-		quoted[i] = strconv.Quote(n)
+		choices[i] = toolsagents.ModelChoice{ID: cfg.ModelID(n), Name: n}
 	}
-	return "", fmt.Errorf("Model %q can't be used for %s; use one of these model names exactly as written: %s.", //nolint:staticcheck // ST1005: user-facing sentence
-		strings.TrimSpace(model), kind, strings.Join(quoted, ", "))
+	return "", fmt.Errorf("Model %q can't be used for %s; use one of these, by id or by model name exactly as written:\n%s",
+		strings.TrimSpace(model), kind, toolsagents.ModelChoices(choices))
 }
 
 // nameableModels are the names of the models a call of use may name, usable

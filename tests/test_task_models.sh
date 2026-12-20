@@ -382,9 +382,12 @@ OUT="$(mcp "$ALICE" agent_spawn '{"kind":"text","task":"Again.","output":"files/
 expect "output: an existing file is refused" "$OUT" "files/drafts/chat.md already exists; choose another path."
 if [ "$(cat "$WS/files/drafts/chat.md")" = "TEXT-REPLY" ]; then pass "output: the existing file is left as it was"; else fail "output: the existing file changed"; fi
 OUT="$(mcp "$ALICE" agent_spawn '{"kind":"text","model":"grok-none","task":"Hi.","mode":"wait","name":"o3"}')"
-expect "model: a name Alice can't use is refused with the names she can" "$OUT" "can't be used for text; use one of these model names exactly as written:" "txt-down" "txt" "chat"
+expect "model: a name Alice can't use is refused with the names she can" "$OUT" "can't be used for text; use one of these, by id or by model name exactly as written:" "txt-down" "txt" "chat"
+TXT_ID="$(grep -oE '[0-9a-f]{6}  txt([^-a-z]|$)' <<<"$OUT" | head -1 | cut -c1-6)"
+OUT="$(mcp "$ALICE" agent_spawn '{"kind":"text","model":"'"$TXT_ID"'","task":"Hi.","mode":"wait","name":"o3id"}')"
+expect "model: a model given by its id runs" "$OUT" "kind text): ok." "TEXT-REPLY"
 OUT="$(mcp "$ALICE" agent_spawn '{"kind":"image","model":"chat","task":"A cat.","mode":"wait","name":"o4"}')"
-expect "model: an own model is not offered for images" "$OUT" "can't be used for images; use one of these model names exactly as written:" "imgchat" "imgapi"
+expect "model: an own model is not offered for images" "$OUT" "can't be used for images; use one of these, by id or by model name exactly as written:" "imgchat" "imgapi"
 OUT="$(mcp "$BOB" agent_spawn '{"kind":"text","model":"txt","task":"Hi.","output":"files/b.md","mode":"wait","name":"o5"}')"
 expect "output: Bob, without file_write, is refused" "$OUT" "output needs the file_write tool, which Bob doesn't have."
 

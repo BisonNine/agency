@@ -215,7 +215,7 @@ func (sm *SubagentManager) runTaskModel(ctx context.Context, tr *taskRun, mode s
 	rec := tr.rec
 	logger.InfoCF("subagent", "Task model call started", map[string]any{
 		"uuid": rec.UUID, "name": rec.Name, "agent": sm.ownerAgentID, "kind": rec.Kind,
-		"model": rec.Model, "mode": mode, "files": len(rec.Files) + len(rec.Media), "output": rec.Output,
+		"model": rec.Model, "model_id": sm.modelID(rec.Model), "mode": mode, "files": len(rec.Files) + len(rec.Media), "output": rec.Output,
 		"relaunch": resumed,
 	})
 	if sm.taskRunner == nil {

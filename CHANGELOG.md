@@ -18,6 +18,32 @@
 
 ### Added
 
+- **Every model has an id, and `agent_spawn` accepts it.** Each entry in
+  `models` in `config.json` gets a new key, `id`: six lowercase hexadecimal
+  characters, such as `3fa9c1`, unique in the file. Agency assigns it
+  automatically: a model without one gets one at start, on a reload, and when
+  it is added or the configuration is saved, and the file is updated (only
+  the `id` keys are written at start and reload; nothing else in the file
+  changes, and a file that already has every id is not rewritten). An id
+  never changes, also when the model is renamed. It is safe to leave alone
+  and must not be edited or copied: an entry whose `id` is not six lowercase
+  hexadecimal characters, or is the same as an earlier entry's, is ignored,
+  logged (`ignoring invalid model`, `ignoring model with a duplicate id`) and
+  listed under **Ignored models** on Check up; delete that `id` line and a
+  new one is assigned. A full configuration save (`PUT`/`PATCH /api/config`)
+  with such an id is refused. The id is not shown on the Models page or in
+  `GET /api/models`, and the model endpoints keep it whatever a request
+  sends. `agent_spawn`'s `model` now takes a model's id as well as its name,
+  with and without `kind`: a name is matched first, then an id (case and
+  surrounding spaces ignored), among the same models as before. A refusal
+  lists each model the agent can use on its own line as `<id>  <name>`, for
+  example `model "gpt-9" is not available for agent "alice"; choose one of
+  its worker models, by id or by name:` then `  3fa9c1  Fast`. The `model`
+  argument's description says so. Log lines that name a sub-agent's or task
+  model's model (`subagent.spawn.launched`, `subagent.runsync.launched`,
+  `subagent.runsync.finished`, `Task model call started`) add `model_id`. In
+  the `ignoring model with a duplicate name` line, added in this version, the
+  API model id is now `api_model`.
 - **Check up shows model entries Agency ignores.** A new marked row,
   **Ignored models**, appears when `config.json` has model entries the
   running instance does not use, the same ones it logs at start and reload
@@ -137,9 +163,10 @@
   their own list, and without `model` a text call still uses **Generate
   text** in order. A `model` the call can't use, or one
   disabled on the **Models** page or whose provider is not configured, is
-  refused before anything runs with every name it can use, for example
-  `Model "grok-none" can't be used for text; use one of these model names
-  exactly as written: "fast", "Grok None (thinking off)".` This replaces
+  refused before anything runs, listing the id and name of every model it
+  can use, one per line (see "Every model has an id" above), for example
+  `Model "grok-none" can't be used for text; use one of these, by id or by
+  model name exactly as written:` then `  3fa9c1  fast`. This replaces
   "Model X is not in Generate text; add it on the Task models page." The
   tool's description now says plainly that a `kind` call is one model call
   with no tools, context, or file access, whose reply is saved for the agent.

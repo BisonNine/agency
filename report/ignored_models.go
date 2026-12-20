@@ -47,6 +47,11 @@ func ignoredModelReason(cfg *config.Config, m config.IgnoredModel) string {
 		used := cfg.Models[m.UsedIndex]
 		return "only one entry named " + strconv.Quote(m.Model.ModelName) + " is used, the one with " +
 			modelDetail(used.Model, used.Provider)
+	case config.ModelDuplicateID:
+		earlier := cfg.Models[m.UsedIndex]
+		return "its id " + strconv.Quote(m.Model.ID) + " is also the id of " +
+			modelEntryLabel(earlier.ModelName, earlier.Model, earlier.Provider, m.UsedIndex) +
+			"; remove this entry's \"id\" in config.json and a new one is assigned"
 	case config.ModelUnknownProvider:
 		if m.ProviderIgnored {
 			return "its provider " + strconv.Quote(m.Model.Provider) + " is invalid and not used"

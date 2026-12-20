@@ -12,7 +12,9 @@ import (
 	"testing"
 
 	"go.bison9.com/agent/models"
+	"go.bison9.com/agent/modelspec"
 
+	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/global"
 )
 
@@ -174,5 +176,59 @@ func TestSpawner_WorkerModelCheck(t *testing.T) {
 				t.Errorf("worker ran %d times, want %d", ran, want)
 			}
 		})
+	}
+}
+
+// A worker model may be given by its id as well as by its name: the worker
+// runs the model, named by its name; an id of a model that is not a worker
+// model is refused like a name, and the refusal lists each worker model as
+// "<id>  <name>". A name is matched before an id.
+func TestSpawner_ModelByID(t *testing.T) {
+	cfg := &config.Config{Models: []modelspec.Model{
+		{ID: "3fa9c1", ModelName: "Flash"},
+		{ID: "7b20e4", ModelName: "Pro"},
+		{ID: "c0ffee", ModelName: "Other"},
+		{ID: "d00d00", ModelName: "3fa9c1"},
+	}}
+	var gotModel string
+	mgr := NewSubagentManager(SubagentManagerConfig{
+		Workspace: t.TempDir(), Live: NewLiveSet(), CallerAgentID: "alice",
+		SelfResolver: func() []models.Candidate {
+			return append(candList(), models.Candidate{Provider: "p", Model: "odd-wire", Name: "3fa9c1"})
+		},
+		Config: func() *config.Config { return cfg },
+		RunFull: func(_ context.Context, _, task, model, _ string, _ []string) (*global.SyncResult, func(), error) {
+			gotModel = model
+			return &global.SyncResult{Content: task, Iterations: 1}, func() {}, nil
+		},
+	})
+	sp := NewSpawner(mgr)
+	for _, tc := range []struct{ in, want string }{
+		{" 7B20E4 ", "Pro"},
+		{"Pro", "Pro"},
+		{"flash-wire", "flash-wire"},
+		{"3fa9c1", "3fa9c1"}, // a model named like another's id is matched by name
+	} {
+		gotModel = ""
+		res, err := sp.Spawn(context.Background(), global.SpawnRequest{Mode: global.SpawnAndWait, Task: "do it", Model: tc.in})
+		if err != nil || res.IsError {
+			t.Fatalf("Spawn(%q) = %+v, %v", tc.in, res, err)
+		}
+		if gotModel != tc.want {
+			t.Errorf("Spawn(%q) ran model %q, want %q", tc.in, gotModel, tc.want)
+		}
+	}
+
+	res, err := sp.Spawn(context.Background(), global.SpawnRequest{Mode: global.SpawnAndWait, Task: "do it", Model: "c0ffee"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "model \"c0ffee\" is not available for agent \"alice\"; choose one of its worker models, by id or by name:\n" +
+		"  3fa9c1  Flash\n  7b20e4  Pro\n  d00d00  3fa9c1"
+	if !res.IsError || res.ForLLM != want {
+		t.Fatalf("refusal = %q\nwant %q", res.ForLLM, want)
+	}
+	if _, err := sp.RunSync(context.Background(), "do it", "7b20e4"); err != nil || gotModel != "Pro" {
+		t.Fatalf("RunSync by id: %v, ran %q", err, gotModel)
 	}
 }

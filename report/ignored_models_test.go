@@ -70,6 +70,21 @@ func TestIgnoredModelsRow(t *testing.T) {
 			want:  `Not used: unnamed entry 2 (model b-1, provider p): model_name is required` + tail,
 		},
 		{
+			name: "duplicate id",
+			extra: []modelspec.Model{
+				{ID: "3fa9c1", ModelName: "bob", Model: "b-1", Provider: "p", Enabled: true},
+				{ID: "3fa9c1", ModelName: "carol", Model: "c-1", Provider: "p", Enabled: true},
+			},
+			want: `Not used: "carol" (model c-1, provider p): its id "3fa9c1" is also the id of "bob" (model b-1, provider p); ` +
+				`remove this entry's "id" in config.json and a new one is assigned` + tail,
+		},
+		{
+			name:  "malformed id",
+			extra: []modelspec.Model{{ID: "3FA9C1", ModelName: "bob", Model: "b-1", Provider: "p", Enabled: true}},
+			want: `Not used: "bob" (model b-1, provider p): id "3FA9C1" is not 6 lowercase hexadecimal characters; ` +
+				`remove the entry's "id" in config.json and a new one is assigned` + tail,
+		},
+		{
 			name: "several, in config order",
 			extra: []modelspec.Model{
 				{ModelName: "bob", Model: "b-1", Provider: "ghost", Enabled: true},

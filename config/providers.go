@@ -190,8 +190,10 @@ func (c *Config) ValidateProviders() error {
 }
 
 // ValidateModels validates all ModelConfig entries in the models, including
-// that each model's provider reference resolves to a configured provider and
-// that no two models share a model_name (SameModelName).
+// that each model's provider reference resolves to a configured provider,
+// that no two models share a model_name (SameModelName), and that each id
+// is well formed and not an earlier entry's (an entry without one is given
+// one on save).
 func (c *Config) ValidateModels() error {
 	for i := range c.Models {
 		if err := ValidateModel(&c.Models[i]); err != nil {
@@ -204,6 +206,9 @@ func (c *Config) ValidateModels() error {
 		}
 		if _, err := c.GetProvider(c.Models[i].Provider); err != nil {
 			return fmt.Errorf("models[%d] (%q): %w", i, c.Models[i].ModelName, err)
+		}
+		if problem, _ := c.modelIDProblem(i); problem != "" {
+			return fmt.Errorf("models[%d]: %s", i, problem)
 		}
 	}
 	return nil
@@ -298,13 +303,19 @@ func (c *Config) PruneInvalid() (droppedProviders, droppedModels int) {
 				"model":    m.Model.ModelName,
 				"provider": m.Model.Provider,
 			})
+		case ModelDuplicateID:
+			logger.WarnCF("config", "ignoring model with a duplicate id", map[string]any{
+				"model":    m.Model.ModelName,
+				"model_id": m.Model.ID,
+				"reason":   m.Err.Error(),
+			})
 		case ModelDuplicateName:
 			used := c.Models[m.UsedIndex]
 			logger.WarnCF("config", "ignoring model with a duplicate name", map[string]any{
-				"model":    m.Model.ModelName,
-				"provider": m.Model.Provider,
-				"model_id": m.Model.Model,
-				"reason":   fmt.Sprintf("another entry named %q (model %q, provider %q) is used; rename or remove this one", used.ModelName, used.Model, used.Provider),
+				"model":     m.Model.ModelName,
+				"provider":  m.Model.Provider,
+				"api_model": m.Model.Model,
+				"reason":    fmt.Sprintf("another entry named %q (model %q, provider %q) is used; rename or remove this one", used.ModelName, used.Model, used.Provider),
 			})
 		}
 		dropModel[m.Index] = true
@@ -340,6 +351,10 @@ const (
 	// ModelDuplicateName: another valid entry has the same model_name
 	// (SameModelName) and is the one used; IgnoredModel.UsedIndex is it.
 	ModelDuplicateName
+	// ModelDuplicateID: an earlier entry has the same id; IgnoredModel.UsedIndex
+	// is it and IgnoredModel.Err says what to do. A malformed id is
+	// ModelInvalid.
+	ModelDuplicateID
 )
 
 // IgnoredModel is a model entry PruneInvalid drops from the running config.
@@ -348,13 +363,14 @@ type IgnoredModel struct {
 	Index  int
 	Model  modelspec.Model
 	Reason IgnoredModelReason
-	// Err is the validation error (ModelInvalid only).
+	// Err is the validation error (ModelInvalid and ModelDuplicateID only).
 	Err error
 	// ProviderIgnored: the provider is configured but invalid
 	// (ModelUnknownProvider only).
 	ProviderIgnored bool
 	// UsedIndex is the position in Config.Models of the entry with the same
-	// name that is used (ModelDuplicateName only).
+	// name that is used (ModelDuplicateName), or of the earlier entry with
+	// the same id (ModelDuplicateID).
 	UsedIndex int
 }
 
@@ -375,9 +391,10 @@ type invalidProvider struct {
 
 // invalidEntries is the one rule PruneInvalid applies: the providers and
 // models it drops, in config order. A provider needs a name not used by an
-// earlier one and a valid protocol. A model must pass ValidateModel and name
-// a provider that is kept; of the models left, those that repeat a name keep
-// only the entry that ran before names had to be unique (modelInUse).
+// earlier one and a valid protocol. A model must pass ValidateModel, have
+// a well-formed id no earlier entry has (or none yet), and name a provider
+// that is kept; of the models left, those that repeat a name keep only the
+// entry that ran before names had to be unique (modelInUse).
 func (c *Config) invalidEntries() ([]invalidProvider, []IgnoredModel) {
 	var providers []invalidProvider
 	seen := make(map[string]struct{}, len(c.Providers))
@@ -407,6 +424,14 @@ func (c *Config) invalidEntries() ([]invalidProvider, []IgnoredModel) {
 		m := c.Models[i]
 		if err := ValidateModel(&m); err != nil {
 			models = append(models, IgnoredModel{Index: i, Model: m, Reason: ModelInvalid, Err: err})
+			continue
+		}
+		if problem, earlier := c.modelIDProblem(i); problem != "" {
+			reason := ModelInvalid
+			if earlier >= 0 {
+				reason = ModelDuplicateID
+			}
+			models = append(models, IgnoredModel{Index: i, Model: m, Reason: reason, Err: errors.New(problem), UsedIndex: earlier})
 			continue
 		}
 		if _, ok := valid[m.Provider]; !ok {
