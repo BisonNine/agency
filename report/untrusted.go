@@ -6,110 +6,109 @@
 package report
 
 import (
-	"slices"
 	"strings"
 
 	"go.bison9.com/agent/modelspec"
 
 	"go.bison9.com/agency/config"
-	"go.bison9.com/agency/forum/forumfs"
 	"go.bison9.com/agency/msgtoken"
 )
 
-// itemUntrustedExposurePrefix starts the Check Up item for an agent that
-// combines untrusted external input with high-impact capabilities.
-const itemUntrustedExposurePrefix = "Untrusted input with sensitive tools ("
+// itemShellOutsideInputPrefix starts the Check Up item for an agent that can
+// run commands and appears to accept input from sources other than the user.
+const itemShellOutsideInputPrefix = "Shell access with outside input ("
 
-const untrustedAgentsLink = "/agents"
+const shellOutsideInputLink = "/agents"
 
-// untrustedRowLink links an untrusted-exposure Check Up row to the Agents page.
-func untrustedRowLink(item string) string {
-	if strings.HasPrefix(item, itemUntrustedExposurePrefix) {
-		return untrustedAgentsLink
+// shellOutsideInputRowLink links a shell-access-with-outside-input Check Up
+// row to the Agents page.
+func shellOutsideInputRowLink(item string) string {
+	if strings.HasPrefix(item, itemShellOutsideInputPrefix) {
+		return shellOutsideInputLink
 	}
 	return ""
 }
 
-// fileWriteTools are internal tools that modify or delete files, relevant when
-// restrict_to_workspace is off.
-var fileWriteTools = []string{
-	"file_write", "file_edit", "file_append", "file_copy",
-	"file_delete", "file_move", "file_mkdir", "file_rmdir",
-	"file_edit_lines", "file_insert_lines", "file_delete_lines",
-	"file_edit_bytes", "file_insert_bytes", "file_delete_bytes",
-}
-
-// untrustedExposureRows returns one marked assessment row per enabled
-// non-human agent that can ingest untrusted external content while holding
-// high-impact execution, exfiltration, persistence or shell-delegation
-// capabilities. It never blocks the configuration; it surfaces the combination
-// on both Check Up and the full report so the operator can verify it is
-// intentional or split ingestion onto a restricted agent.
-func untrustedExposureRows(cfg *config.Config, dd string) []assessRow {
-	store, storeErr := msgtoken.NewNamedStore(msgtoken.NamedTokenPath(dd))
-	if storeErr != nil {
-		store = nil
-	}
-	agents := enabledAgents(cfg)
-	shellAgents := shellAgentIDs(agents)
+// shellOutsideInputRows returns one unmarked assessment row per enabled
+// non-human agent that can run commands (shell_exec, or a CLI provider with
+// permission checks bypassed) and appears to accept input from sources other
+// than the user. The row is a recommendation, not a warning: it carries no
+// action mark, so it does not count toward the rows needing action.
+func shellOutsideInputRows(cfg *config.Config, dd string) []assessRow {
+	store := namedTokenStore(dd)
 	var rows []assessRow
-	for _, a := range agents {
+	for _, a := range enabledAgents(cfg) {
 		if cfg.IsHumanAgent(a.ID) {
 			continue
 		}
-		inputs := agentUntrustedInputs(cfg, a, store)
-		caps := agentHighImpactCapabilities(cfg, a, shellAgents)
-		if len(inputs) == 0 || len(caps) == 0 {
+		access := agentCommandAccess(cfg, a)
+		if access == "" {
 			continue
 		}
-		status := "Receives untrusted input (" + strings.Join(inputs, ", ") +
-			") and holds high-impact capabilities (" + strings.Join(caps, ", ") +
-			"). Verify this is intended, or isolate untrusted ingestion in a restricted agent."
+		inputs := agentOutsideInputs(cfg, a, store)
+		if len(inputs) == 0 {
+			continue
+		}
+		name := a.DisplayName()
 		rows = append(rows, assessRow{
-			action: true,
-			item:   itemUntrustedExposurePrefix + a.DisplayName() + ")",
-			status: status,
+			item: itemShellOutsideInputPrefix + name + ")",
+			status: name + " can run commands (" + access + ") and appears to accept input from sources other than you (" +
+				strings.Join(inputs, ", ") + "). Consider the risks and whether this level of access is required.",
 		})
 	}
 	return rows
 }
 
-// untrustedAgentSetting summarizes an agent's untrusted input sources and
-// high-impact capabilities for its subsection in the Agents section of the
-// full report, highlighting the row when both are present on an enabled
-// non-human agent.
-func untrustedAgentSetting(cfg *config.Config, dd string, a *config.AgentConfig) (value string, highlight bool) {
+// shellOutsideInputSetting summarizes, for an agent's subsection in the
+// Agents section of the full report, the sources other than the user it
+// appears to accept input from and how it can run commands. It is never
+// highlighted.
+func shellOutsideInputSetting(cfg *config.Config, dd string, a *config.AgentConfig) string {
 	if cfg.IsHumanAgent(a.ID) {
-		return "n/a (person)", false
+		return "n/a (person)"
 	}
-	store, storeErr := msgtoken.NewNamedStore(msgtoken.NamedTokenPath(dd))
-	if storeErr != nil {
-		store = nil
+	inputs := "none"
+	if in := agentOutsideInputs(cfg, a, namedTokenStore(dd)); len(in) > 0 {
+		inputs = strings.Join(in, ", ")
 	}
-	inputs := agentUntrustedInputs(cfg, a, store)
-	caps := agentHighImpactCapabilities(cfg, a, shellAgentIDs(enabledAgents(cfg)))
-	if len(inputs) == 0 {
-		return "none configured", false
+	access := agentCommandAccess(cfg, a)
+	if access == "" {
+		access = "no"
 	}
-	if len(caps) == 0 {
-		return "inputs: " + strings.Join(inputs, ", ") + "; no high-impact tools", false
-	}
-	return "inputs: " + strings.Join(inputs, ", ") + "; high-impact capabilities: " + strings.Join(caps, ", "), a.IsEnabled()
+	return "outside input: " + inputs + "; runs commands: " + access
 }
 
-func shellAgentIDs(agents []*config.AgentConfig) []string {
-	var out []string
-	for _, a := range agents {
-		if agentHasTool(a, config.ShellExecTool) {
-			out = append(out, a.ID)
-		}
+// namedTokenStore opens the integration-token store, or returns nil when it
+// cannot be read (no tokens are then reported).
+func namedTokenStore(dd string) *msgtoken.NamedStore {
+	store, err := msgtoken.NewNamedStore(msgtoken.NamedTokenPath(dd))
+	if err != nil {
+		return nil
 	}
-	return out
+	return store
 }
 
-// agentUntrustedInputs lists the configured untrusted or external input paths
-// that reach agent a, without ever exposing secret values.
-func agentUntrustedInputs(cfg *config.Config, a *config.AgentConfig, namedTokens *msgtoken.NamedStore) []string {
+// agentCommandAccess describes how agent a can run commands: shell_exec,
+// CLI providers with permission checks bypassed, or both. It is empty when
+// the agent has neither.
+func agentCommandAccess(cfg *config.Config, a *config.AgentConfig) string {
+	var parts []string
+	if agentHasTool(a, config.ShellExecTool) {
+		parts = append(parts, config.ShellExecTool)
+	}
+	switch cli := agentCLIBypassProviders(cfg, a); len(cli) {
+	case 0:
+	case 1:
+		parts = append(parts, "CLI provider "+cli[0]+" with permission checks bypassed")
+	default:
+		parts = append(parts, "CLI providers "+joinAnd(cli)+" with permission checks bypassed")
+	}
+	return strings.Join(parts, ", plus ")
+}
+
+// agentOutsideInputs lists the configured paths by which input from sources
+// other than the user reaches agent a, without ever exposing secret values.
+func agentOutsideInputs(cfg *config.Config, a *config.AgentConfig, namedTokens *msgtoken.NamedStore) []string {
 	var in []string
 	if a.Message != nil && a.Message.WindowMinutes > 0 {
 		in = append(in, "rotating message tokens")
@@ -216,40 +215,9 @@ func hasWatchedAllowedFolder(a *config.AgentConfig) bool {
 	return false
 }
 
-// agentHighImpactCapabilities lists the sensitive execution, unconfined-write,
-// outbound-messaging, code-installation, scheduling or shell-delegation
-// capabilities held by agent a.
-func agentHighImpactCapabilities(cfg *config.Config, a *config.AgentConfig, shellAgents []string) []string {
-	var caps []string
-	if agentHasTool(a, config.ShellExecTool) {
-		caps = append(caps, config.ShellExecTool)
-	}
-	if cli := agentCLIBypassProviders(cfg, a); len(cli) > 0 {
-		caps = append(caps, "CLI bypass ("+strings.Join(cli, ", ")+")")
-	}
-	if !cfg.Agents.Defaults.RestrictToWorkspace && slices.ContainsFunc(fileWriteTools, func(t string) bool { return agentHasTool(a, t) }) {
-		caps = append(caps, "unconfined file writes")
-	}
-	if agentHasTool(a, "msg_send") {
-		caps = append(caps, "msg_send")
-	}
-	if agentHasTool(a, "msg_send_file") {
-		caps = append(caps, "msg_send_file")
-	}
-	if agentHasTool(a, "skill_install") {
-		caps = append(caps, "skill_install")
-	}
-	if agentHasTool(a, "cron_schedule") {
-		caps = append(caps, "cron_schedule")
-	}
-	canDelegate := agentHasTool(a, "agent_spawn") || agentHasTool(a, "agent_message") ||
-		(cfg.ForumOn(a) && !a.IsToolDenied(forumfs.LaunchTool))
-	if canDelegate && !agentHasTool(a, config.ShellExecTool) && a.Subagents != nil && slices.ContainsFunc(shellAgents, a.Subagents.Allows) {
-		caps = append(caps, "delegation to shell agent")
-	}
-	return caps
-}
-
+// agentCLIBypassProviders lists, once each, the enabled CLI providers with
+// permission checks bypassed behind agent a's models (its own, else the
+// defaults).
 func agentCLIBypassProviders(cfg *config.Config, a *config.AgentConfig) []string {
 	models := a.Models
 	if len(models) == 0 {
@@ -272,4 +240,17 @@ func agentCLIBypassProviders(cfg *config.Config, a *config.AgentConfig) []string
 		}
 	}
 	return out
+}
+
+// joinAnd joins items as prose: "a", "a and b", "a, b, and c".
+func joinAnd(items []string) string {
+	switch len(items) {
+	case 0:
+		return ""
+	case 1:
+		return items[0]
+	case 2:
+		return items[0] + " and " + items[1]
+	}
+	return strings.Join(items[:len(items)-1], ", ") + ", and " + items[len(items)-1]
 }

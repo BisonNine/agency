@@ -86,6 +86,22 @@
   running."; a new install prints the summary as before.
 
 ## [0.6.12]
+- **Check up: "Untrusted input with sensitive tools" is now "Shell access
+  with outside input", a recommendation rather than a warning.** The old row
+  was marked as needing action for nearly every agent: any outside input
+  combined with any of `shell_exec`, a CLI provider with permission checks
+  bypassed, unconfined file writes, `msg_send`, `msg_send_file`,
+  `skill_install`, `cron_schedule`, or delegation to a shell agent. The new
+  row appears only for an enabled agent that can run commands (`shell_exec`,
+  or a CLI provider with permission checks bypassed) and appears to accept
+  input from sources other than you (message API tokens, an open `*` channel,
+  `web_fetch`, `web_search`, MCP or Fusion tools, classifiers, or a watched
+  allowed folder), for example `Alice can run commands (shell_exec)
+  and appears to accept input from sources other than you (web_fetch).
+  Consider the risks and whether this level of access is required.` It is not
+  marked and no longer counts among the rows needing action. In the full
+  report, each agent's **Untrusted input exposure** setting is now **Shell
+  access with outside input** and is no longer highlighted.
 
 ### Security
 

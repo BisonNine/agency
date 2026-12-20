@@ -397,10 +397,10 @@ func collectAssessment(ctx context.Context, cfg *config.Config, env Environment)
 		ifStr(len(named) == 0, "None: every allow_from entry is a sender id.",
 			strings.Join(named, "; ")+". A username admits nobody (\"id|name\" still admits the id); list the sender's id."))
 
-	// Flag (never block) any agent that combines untrusted external input with
-	// high-impact tools or CLI bypass so the operator sees it on both Check Up
-	// and the PDF report.
-	for _, r := range untrustedExposureRows(cfg, dd) {
+	// Recommend (unmarked, never block) a review of any agent that can run
+	// commands and appears to accept input from sources other than the user,
+	// on both Check Up and the PDF report.
+	for _, r := range shellOutsideInputRows(cfg, dd) {
 		add(r.action, r.item, r.status)
 	}
 
