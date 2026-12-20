@@ -341,6 +341,20 @@ func mergeMessages(batch []bus.InboundMessage) bus.InboundMessage {
 	}
 	// Someone's message merged with agency's own is someone's.
 	merged.Internal = !slices.ContainsFunc(batch, func(m bus.InboundMessage) bool { return !m.Internal })
+	var stored []func()
+	for _, m := range batch {
+		if m.OnStored != nil {
+			stored = append(stored, m.OnStored)
+		}
+	}
+	merged.OnStored = nil
+	if len(stored) > 0 {
+		merged.OnStored = func() {
+			for _, fn := range stored {
+				fn()
+			}
+		}
+	}
 	return merged
 }
 

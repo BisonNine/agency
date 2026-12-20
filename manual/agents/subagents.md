@@ -38,6 +38,8 @@ The `agent_spawn` tool takes:
 
 In `callback` mode the result is written to the agent's `tasks/` folder and the agent is told where; `agent_status` and `agent_list` show progress. A task's status is `running`, `done`, `error` or `cancelled`.
 
+A `callback` task interrupted by a restart, a crash or a reboot is started again from the beginning, at most three times; after that it ends with the error "gave up after 3 interrupted restarts", and the agent is told, as for any finished task. A task started by one of the agent's own `callback` sub-agents (not one with `agent_id`) that was itself interrupted is not started again, since that sub-agent starts its own tasks again: it ends with an error saying so. A result that had not yet reached the agent when Agency stopped is delivered to the agent after the restart; the chat is not sent the task notification again.
+
 A sub-agent's model calls are billed to the agent's current [billing code](../admin/billing.md), or to the one `billing` names. The sub-agent may change its own code with its `billing` tool; the agent's code stays as it is, and a task restarted after a restart keeps the code it had.
 
 ## Stopping sub-agents

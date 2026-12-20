@@ -601,6 +601,7 @@ func publishMCPAsyncToLLM(ctx context.Context, msgBus *bus.MessageBus, rec sessi
 		ChatID:     chatID,
 		Content:    content,
 		SessionKey: targetSession,
+		OnStored:   tools.ResultReceipt(ctx),
 		// The re-entered turn keeps the call's turn's inherited code and
 		// origin.
 		Metadata: bus.SetOrigin(bus.SetBilling(bus.SetSpawnDepth(map[string]string{

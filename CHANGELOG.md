@@ -131,6 +131,27 @@
   `old_text` then applies to the new content or says its text is no longer
   there. This covers Agency's file tools within one Agency process, not
   another program (an editor, a CLI agent, a shell command) writing the file.
+- **A background `agent_spawn` task that gives up after restarts now tells
+  the agent.** A task interrupted by a restart, crash or reboot is started
+  again at most 3 times. After that its status became `error` ("gave up after
+  3 interrupted restarts") but nothing was sent, so the agent and the chat
+  never heard of it unless someone polled `agent_status`. The agent and the
+  chat are now notified as for any failed task, with that error.
+- **A finished `agent_spawn` result is no longer lost when Agency stops
+  before the agent has read it.** A background task's result waits in memory
+  while the agent is busy with another reply; a restart, crash or reboot in
+  that moment lost it for good, although the task's status said `done`. The
+  result is now delivered to the agent after the restart. The chat is not
+  sent the task notification a second time. Tasks finished before the
+  upgrade are not delivered again.
+- **A task started by an interrupted sub-agent is no longer run twice.**
+  When a restart interrupted a background `agent_spawn` sub-agent of the
+  agent's own (not one with `agent_id`) and the task it had itself started,
+  both were started again: the sub-agent from the beginning, so it started
+  that task anew, and the old task as well, whose result went nowhere and
+  whose model calls were paid for twice. The old task now ends with the error
+  "interrupted by a restart and not relaunched: the task that started it was
+  interrupted too".
 
 ## [0.6.13]
 

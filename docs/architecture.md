@@ -1091,7 +1091,35 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   `/cancel all`, cascading to the tasks it started) first settles the record
   (`cancelRun`: status `cancelled`, marker cleared, live entry removed, results file
   marked `incomplete` with any partial output), then cancels the context; no
-  callback fires and neither the supervisor nor a restart relaunches it. Maestro
+  callback fires and neither the supervisor nor a restart relaunches it. The
+  supervisor (`SuperviseOnce`, every `TaskSupervisorInterval`) relaunches a
+  `callback` task left with a run marker and no live worker after its
+  `RetryAfter`; one relaunched `TaskMaxRestarts` times is given up (`giveUp`:
+  status `error`, "gave up after N interrupted restarts") and that error is
+  delivered through `cbFor` like a finished task's result. A task started in a
+  task whose record says it was interrupted too (still `running`, given up,
+  `interruptedWaitError`, or itself such a task) is not relaunched but ended
+  `error`, `orphanedChildError` (`parentInterrupted`, same tasks folder only,
+  checked after the cooldown so a fresh child of a running parent is never
+  taken for one). A result is in memory until the turn it re-enters stores it,
+  so its delivery is tracked: when a task whose result goes to a conversation
+  (`resultGoesToConversation`: not an internal channel, or `agent_message`)
+  ends, its record gets `AwaitingDelivery` before the callback fires, and the
+  receipt (`resultStored`) clears it. The receipt reaches the turn with the
+  message: the task registers it on the call's context (`tools.SetResultReceipt`;
+  `tools.CallContext` gives both hosts' calls the slot) or the supervisor puts it
+  on the callback's (`tools.WithResultReceipt`); `asyncToolCallback`,
+  `publishMCPAsyncToLLM` and `taskPointerCallback` copy it to
+  `bus.InboundMessage.OnStored` (merged messages keep every one), and
+  `processSystemMessage` calls it from `startModelLoop` (`processOptions.OnStored`),
+  once the message is stored, or at once when it drops the message for good. A
+  wait task's result returns in its call and a cancelled task sends none, so
+  neither is tracked. The first supervisor pass of each manager
+  (`redeliverResults`) delivers again, `Silent` (to the agent, not the chat),
+  each finished record still awaiting delivery that the process's `LiveSet` has
+  not handed on itself (`handed`, set before the record is written), so a
+  result is never delivered twice by one process; a record written before
+  `AwaitingDelivery` existed counts as delivered. Maestro
   dispatch (`RunSync`) is not registered: Maestro runs its tasks on a context
   detached from the tool call, and cancels leave them alone. A worker runs on the agent's **worker models**
   (`subagents.models` → `AgentInstance.WorkerCandidates`, resolved in

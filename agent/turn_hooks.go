@@ -388,6 +388,11 @@ func (al *AgentLoop) startModelLoop(ctx context.Context, agent *AgentInstance, o
 	// recorded with it, so a restart's replay still owes the sender.
 	al.recordPendingTurnSource(ctx, agent, opts)
 	st.pendingSource = true
+	// The message is in the session: a background result it carries no
+	// longer needs its record to deliver it again after a restart.
+	if opts.OnStored != nil {
+		opts.OnStored()
+	}
 	// Partial-text streaming: a channel that opts in gets the model's text as
 	// it is generated, coalesced into sentence/length chunks. One forwarder
 	// serves every model call in the turn; any other turn asks for none.

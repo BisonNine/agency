@@ -42,6 +42,9 @@ type taskRun struct {
 	// detachTo receives the result once the turn waiting for the task
 	// stopped waiting (await, detach).
 	detachTo toolkit.AsyncCallback
+	// receipt: whoever delivers the result to cb or detachTo hands on its
+	// receipt (resultStored), so its record can await delivery.
+	receipt bool
 }
 
 // cancelledTaskError is the error a cancelled task's record carries.
@@ -75,7 +78,10 @@ func (sm *SubagentManager) launch(parent context.Context, rec *TaskRecord, cb to
 // (the supervisor), which a task cancelled as it starts (its parent was
 // cancelled) must then not take again.
 func (sm *SubagentManager) launchTask(parent context.Context, rec *TaskRecord, cb toolkit.AsyncCallback, resumed, wait bool, askChain []string, settleHeld bool) *taskRun {
-	tr := &taskRun{rec: rec, cb: cb, settleHeld: settleHeld}
+	// A relaunch's callback (SuperviseOnce's cbFor) takes the receipt on
+	// its context; a call's late result takes it from the call's context.
+	receipt := (resumed && cb != nil) || tools.SetResultReceipt(parent, sm.receiptFor(rec.UUID))
+	tr := &taskRun{rec: rec, cb: cb, settleHeld: settleHeld, receipt: receipt}
 	if wait {
 		tr.result, tr.waiting = make(chan *toolkit.Result, 1), true
 	}
@@ -254,11 +260,19 @@ func (sm *SubagentManager) complete(ctx context.Context, tr *taskRun, record fun
 		return
 	}
 	tr.ended = true
+	waiting, cb := tr.waiting, tr.cb
+	// A result handed on to a conversation stays owed, on the record, until
+	// the turn it goes to has stored it: a restart in between delivers it
+	// again (redeliverResults).
+	owed := !waiting && cb != nil && tr.receipt && resultGoesToConversation(tr.rec)
+	if owed {
+		tr.rec.AwaitingDelivery = true
+		sm.live.setHanded(tr.rec.UUID, true)
+	}
 	result := record()
 	dir := sm.tasksDir()
 	clearRun(dir, tr.rec.UUID)
 	sm.live.Remove(tr.rec.UUID)
-	waiting, cb := tr.waiting, tr.cb
 	tr.waiting = false
 	status := tr.rec.Status
 	tr.mu.Unlock()
@@ -279,7 +293,11 @@ func (sm *SubagentManager) complete(ctx context.Context, tr *taskRun, record fun
 			"uuid": tr.rec.UUID, "name": tr.rec.Name, "agent": sm.targetAgent(tr.rec.AgentID),
 			"status": status, "result_file": tr.rec.ResultsPath,
 		})
-		cb(context.WithoutCancel(ctx), result)
+		cbCtx := context.WithoutCancel(ctx)
+		if owed {
+			cbCtx = tools.WithResultReceipt(cbCtx, sm.receiptFor(tr.rec.UUID))
+		}
+		cb(cbCtx, result)
 	}
 }
 

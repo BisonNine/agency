@@ -532,46 +532,83 @@ func (sm *SubagentManager) alertRecordNotWritten(uuid string, err error) {
 // SuperviseOnce scans the workspace for interrupted callback tasks (.run markers
 // with no live worker) and relaunches eligible ones, honoring the retry cooldown
 // and restart cap. Its first pass also marks the wait tasks an earlier process
-// left behind as interrupted (sweepInterruptedWaits); they are never relaunched. cbFor builds the completion callback for a relaunched task
-// (the agent layer wires it to publish a pointer to the task's origin channel).
-// now is unix seconds.
+// left behind as interrupted (sweepInterruptedWaits), never relaunched, and
+// delivers again the results an earlier process handed on but no turn stored
+// (redeliverResults). cbFor builds the callback a relaunched task's result, a
+// given-up task's error and a result delivered again go to (the agent layer
+// wires it to publish a pointer to the task's origin chat); the callback must
+// hand on the receipt on its context (tools.ResultReceipt) with the message
+// it publishes. now is unix seconds.
 func (sm *SubagentManager) SuperviseOnce(now int64, cbFor func(rec *TaskRecord) toolkit.AsyncCallback) {
-	sm.sweepOnce.Do(sm.sweepInterruptedWaits)
+	sm.sweepOnce.Do(func() {
+		sm.sweepInterruptedWaits()
+		sm.redeliverResults(cbFor)
+	})
 	dir := sm.tasksDir()
 	for _, id := range listRunUUIDs(dir) {
 		if sm.hooks.listed != nil {
 			sm.hooks.listed(id)
 		}
-		sm.superviseOne(dir, id, now, cbFor)
+		if deliver := sm.superviseOne(dir, id, now, cbFor); deliver != nil {
+			deliver()
+		}
 	}
+}
+
+// giveUpError is the error of a task interrupted more often than the
+// supervisor relaunches one.
+const giveUpError = "gave up after %d interrupted restarts"
+
+// orphanedChildError is the error of an interrupted task started in a task
+// that was interrupted too: that task runs again from the beginning, or has
+// given up, so this one's result has no one to go to.
+const orphanedChildError = "interrupted by a restart and not relaunched: the task that started it was interrupted too"
+
+// parentInterrupted reports that rec was started in a task whose record, in
+// the same tasks folder, says it was interrupted: still running (it waits
+// for its relaunch, or has been relaunched from the beginning, so it starts
+// its own tasks again), given up, or ended as an interrupted task itself.
+// Called once rec is past its cooldown, so rec is never a task the parent's
+// current run has just started.
+func (sm *SubagentManager) parentInterrupted(dir string, rec *TaskRecord) bool {
+	if rec.Parent == "" {
+		return false
+	}
+	parent, err := readStatus(dir, rec.Parent)
+	if err != nil {
+		return false
+	}
+	switch parent.Status {
+	case StatusRunning:
+		return true
+	case StatusError:
+		return parent.Error == interruptedWaitError || parent.Error == orphanedChildError ||
+			parent.Error == fmt.Sprintf(giveUpError, parent.Restarts)
+	}
+	return false
 }
 
 // superviseOne relaunches task id when its record still says running and
 // nothing runs it, deciding under the process's settle lock so a cancel
-// settling the record is never overtaken.
-func (sm *SubagentManager) superviseOne(dir, id string, now int64, cbFor func(rec *TaskRecord) toolkit.AsyncCallback) {
+// settling the record is never overtaken. It returns the delivery of a
+// task it gave up on, to run once the lock is released, or nil.
+func (sm *SubagentManager) superviseOne(dir, id string, now int64, cbFor func(rec *TaskRecord) toolkit.AsyncCallback) func() {
 	sm.live.settle.Lock()
 	defer sm.live.settle.Unlock()
 	if sm.live.Has(id) {
-		return // actually running in this process
+		return nil // actually running in this process
 	}
 	rec, err := readStatus(dir, id)
 	if err != nil {
 		clearRun(dir, id) // orphan marker with no readable status
-		return
+		return nil
 	}
 	if rec.Status == StatusDone || rec.Status == StatusError || rec.Status == StatusCancelled {
 		clearRun(dir, id) // stale marker for an already-terminal task
-		return
+		return nil
 	}
 	if rec.Restarts >= global.TaskMaxRestarts {
-		rec.Status = StatusError
-		rec.Error = fmt.Sprintf("gave up after %d interrupted restarts", rec.Restarts)
-		rec.FinishedAt = nowRFC()
-		sm.persistResults(dir, errResults(rec, rec.Error))
-		sm.persistStatus(dir, rec)
-		clearRun(dir, id)
-		return
+		return sm.giveUp(dir, rec, cbFor)
 	}
 	if sm.parentCancelled(dir, rec) {
 		// Its parent was cancelled while it waited to be relaunched: it is
@@ -580,10 +617,22 @@ func (sm *SubagentManager) superviseOne(dir, id string, now int64, cbFor func(re
 		sm.persistStatus(dir, rec)
 		sm.persistResults(dir, cancelledResults(rec, ""))
 		clearRun(dir, id)
-		return
+		return nil
 	}
 	if now < rec.RetryAfter {
-		return // cooling down
+		return nil // cooling down
+	}
+	if sm.parentInterrupted(dir, rec) {
+		// Its parent starts its own tasks again, or has given up: relaunching
+		// this one would only repeat its work for no one.
+		rec.Status, rec.Error, rec.FinishedAt = StatusError, orphanedChildError, nowRFC()
+		sm.persistResults(dir, errResults(rec, rec.Error))
+		sm.persistStatus(dir, rec)
+		clearRun(dir, id)
+		logger.InfoCF("subagent", "Interrupted task not relaunched: the task that started it was interrupted too", map[string]any{
+			"uuid": id, "name": rec.Name, "owner": sm.ownerAgentID, "parent": rec.Parent,
+		})
+		return nil
 	}
 	if sm.hooks.decided != nil {
 		sm.hooks.decided(id)
@@ -599,6 +648,37 @@ func (sm *SubagentManager) superviseOne(dir, id string, now int64, cbFor func(re
 		cb = cbFor(rec)
 	}
 	sm.launchTask(context.Background(), rec, cb, true, false, nil, true)
+	return nil
+}
+
+// giveUp ends interrupted task rec, relaunched as often as the supervisor
+// relaunches one, as an error, and returns the delivery of that error to
+// where its result would have gone (cbFor), as a finished task's is.
+func (sm *SubagentManager) giveUp(dir string, rec *TaskRecord, cbFor func(rec *TaskRecord) toolkit.AsyncCallback) func() {
+	var cb toolkit.AsyncCallback
+	if cbFor != nil {
+		cb = cbFor(rec)
+	}
+	owed := cb != nil && resultGoesToConversation(rec)
+	if owed {
+		rec.AwaitingDelivery = true
+		sm.live.setHanded(rec.UUID, true)
+	}
+	runErr := fmt.Errorf(giveUpError, rec.Restarts)
+	var result *toolkit.Result
+	if rec.Kind != "" {
+		result = sm.recordTaskResults(rec, nil, runErr)
+	} else {
+		result = sm.recordResults(rec, "", 0, runErr)
+	}
+	clearRun(dir, rec.UUID)
+	logger.WarnCF("subagent", "Interrupted task given up", map[string]any{
+		"uuid": rec.UUID, "name": rec.Name, "owner": sm.ownerAgentID, "kind": taskKind(rec), "restarts": rec.Restarts,
+	})
+	if cb == nil {
+		return nil
+	}
+	return func() { sm.deliverOwed(rec, cb, result, owed) }
 }
 
 // TaskStatus returns the task with the given uuid, or status "unknown".

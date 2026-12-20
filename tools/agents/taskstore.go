@@ -110,6 +110,15 @@ type TaskRecord struct {
 	// ReplyOrigin is the inherited origin of the turn that started the task,
 	// beside ReplyBilling; empty when that turn had none.
 	ReplyOrigin string `json:"reply_origin_agent,omitempty"`
+	// AwaitingDelivery marks a finished background task whose result has
+	// been handed on but not yet stored in the conversation it goes to; it
+	// is cleared once it is. The supervisor's first pass after a restart
+	// delivers the result of each record that still has it. Only a task
+	// whose result goes to a conversation sets it: never a wait task (its
+	// result returns in the call), a cancelled one (it sends none) or one
+	// whose result has no chat. A record written before it existed counts as
+	// delivered.
+	AwaitingDelivery bool `json:"awaiting_delivery,omitempty"`
 }
 
 // TaskResults is the worker's output payload, persisted to <uuid>-results.json.
@@ -166,6 +175,19 @@ func readStatus(dir, uuid string) (*TaskRecord, error) {
 		return nil, err
 	}
 	return &rec, nil
+}
+
+// readResults loads a task's results file.
+func readResults(dir, uuid string) (*TaskResults, error) {
+	data, err := os.ReadFile(resultsPath(dir, uuid))
+	if err != nil {
+		return nil, err
+	}
+	var res TaskResults
+	if err := json.Unmarshal(data, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
 }
 
 // writeResults persists the worker output payload.

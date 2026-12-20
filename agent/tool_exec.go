@@ -82,6 +82,7 @@ func (al *AgentLoop) asyncToolCallback(ctx context.Context, agent *AgentInstance
 			ChatID:     opts.ChatID,
 			Content:    content,
 			SessionKey: resultSessionKey,
+			OnStored:   tools.ResultReceipt(ctx),
 			// The re-entered turn runs at this turn's depth, never lower.
 			Metadata: bus.SetOrigin(bus.SetBilling(bus.SetSpawnDepth(map[string]string{
 				metadataKeyPreresolvedAgentID: resultAgentID, bus.MetaOriginChannel: opts.Channel,

@@ -19,11 +19,16 @@ type LiveSet struct {
 	// supervisor's relaunch decisions with the cancels that settle a record
 	// (cancelRun, cancelRecord).
 	settle sync.Mutex
+	// handed holds the uuids of finished tasks whose result this process
+	// has handed on for delivery and whose receiving turn has not yet
+	// stored it: their records await delivery, but no restart came between,
+	// so the supervisor must not deliver them again.
+	handed map[string]struct{}
 }
 
 // NewLiveSet returns an empty LiveSet.
 func NewLiveSet() *LiveSet {
-	return &LiveSet{m: make(map[string]struct{})}
+	return &LiveSet{m: make(map[string]struct{}), handed: make(map[string]struct{})}
 }
 
 // Add marks a uuid as running.
@@ -53,6 +58,33 @@ func (l *LiveSet) Has(uuid string) bool {
 	}
 	l.mu.Lock()
 	_, ok := l.m[uuid]
+	l.mu.Unlock()
+	return ok
+}
+
+// setHanded records whether this process has handed uuid's result on for
+// delivery (on) or its receiving turn has stored it (off).
+func (l *LiveSet) setHanded(uuid string, on bool) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	if on {
+		l.handed[uuid] = struct{}{}
+	} else {
+		delete(l.handed, uuid)
+	}
+	l.mu.Unlock()
+}
+
+// wasHanded reports whether this process has handed uuid's result on for
+// delivery and it has not yet been stored.
+func (l *LiveSet) wasHanded(uuid string) bool {
+	if l == nil {
+		return false
+	}
+	l.mu.Lock()
+	_, ok := l.handed[uuid]
 	l.mu.Unlock()
 	return ok
 }

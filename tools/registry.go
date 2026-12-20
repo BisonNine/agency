@@ -241,9 +241,11 @@ func (r *ToolRegistry) View(allow toolkit.AllowChecker) *toolkit.Set {
 }
 
 // CallContext returns ctx carrying who a call is for, as ExecuteWithContext
-// sets it: the chat, and the turn's agent id copied from spawnllm's key.
+// sets it: the chat, and the turn's agent id copied from spawnllm's key. It
+// also gives the call a receipt slot for its late result (SetResultReceipt):
+// both hosts that call it hand receipts on with the result.
 func CallContext(ctx context.Context, channel, chatID string) context.Context {
-	return withCallAgent(toolkit.WithChat(ctx, channel, chatID))
+	return withResultReceiptSlot(withCallAgent(toolkit.WithChat(ctx, channel, chatID)))
 }
 
 // CallGate is the per-call grant check ExecuteWithContext runs (AllowGate),

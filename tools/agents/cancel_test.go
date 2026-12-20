@@ -25,19 +25,6 @@ import (
 	"go.bison9.com/agency/tools"
 )
 
-// readResults reads a task's results file.
-func readResults(dir, id string) (*TaskResults, error) {
-	b, err := os.ReadFile(resultsPath(dir, id))
-	if err != nil {
-		return nil, err
-	}
-	var r TaskResults
-	if err := json.Unmarshal(b, &r); err != nil {
-		return nil, err
-	}
-	return &r, nil
-}
-
 // cancelFixture is Alice's manager over a worker that runs until its
 // context ends, reporting what it saw then.
 type cancelFixture struct {

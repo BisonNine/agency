@@ -567,9 +567,11 @@ func (al *AgentLoop) runTaskSupervision() {
 	}
 }
 
-// taskPointerCallback builds the completion callback for a relaunched task: it
+// taskPointerCallback builds the completion callback for a task the
+// supervisor relaunched, gave up on or delivers again after a restart: it
 // publishes the compact completion pointer to the task's origin channel (the
-// agent reads the referenced result file). Mirrors the inline async-tool callback
+// agent reads the referenced result file), with the receipt on the callback's
+// context (tools.ResultReceipt). Mirrors the inline async-tool callback
 // used for the initial in-turn spawn. spawnDepth is the spawning turn's depth,
 // carried on the re-injected message so the re-entered turn is not lower;
 // replyBilling and replyOrigin, the spawning turn's inherited billing code
@@ -609,6 +611,7 @@ func (al *AgentLoop) taskPointerCallback(channel, chatID, ownerAgentID string, s
 			ChatID:   chatID,
 			Content:  content,
 			Metadata: map[string]string{bus.MetaOriginChannel: channel},
+			OnStored: tools.ResultReceipt(cbCtx),
 		}
 		if ownerAgentID != "" {
 			msg.Metadata[metadataKeyPreresolvedAgentID] = ownerAgentID

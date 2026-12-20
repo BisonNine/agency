@@ -49,6 +49,11 @@ type InboundMessage struct {
 	// agent loop runs a chat's queued messages as one turn); their reply is
 	// this message's.
 	Merged []string `json:"-"`
+	// OnStored, when set, is called once the turn handling the message has
+	// stored it in the agent's conversation, or the message is dropped for
+	// good: a background result whose record waits for that
+	// (tools.ResultReceipt). A message merged with others calls each one's.
+	OnStored func() `json:"-"`
 }
 
 type OutboundMessage struct {
