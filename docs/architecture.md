@@ -5,7 +5,7 @@ code is put together and which invariants it keeps; when the code and this
 file disagree, the code wins — fix this file.
 
 ## Process, listeners, configuration and data directory
-Agency is an independent Go project forked from sipeed/picoclaw on 2026-03-20.
+Agency is an independent Go project; it began as a fork on 2026-03-20 (the README tells the story).
 - Module: `go.bison9.com/agency`
 - Binary: `agency` (main.go at repo root) — the agent runtime, the WebUI HTTP layer, the session
   API, and the embedded frontend all share one process and one HTTP mux. The mux is
@@ -130,8 +130,7 @@ Agency is an independent Go project forked from sipeed/picoclaw on 2026-03-20.
   The package follows the maintainer's standard `app/` template.
   The two release-signing public keys are `app/keys.go` (`app.ReleasePublicKeys()`).
 
-This is **not** a picoclaw fork for upstream PR purposes — it is an independent project.
-Upstream picoclaw docs are not carried in this repo.
+This is an independent project: it takes no upstream PRs and carries no upstream docs.
 
 ## Product name — only in `app`
 
@@ -189,27 +188,10 @@ from the first `/api/auth/status` answer. The store makes the names i18next
 defaults, so any locale string can say `{{name}}`, `{{shortName}}` or
 `{{binaryName}}`, and a change to them re-renders translated components.
 
-Two guards, both part of `make test`, keep the product's old name out of the
-tree:
-
-- `app/productname_guard_test.go` reads every file git tracks (a walk of the
-  tree when git is not available; binary files skipped) and fails on the old
-  name anywhere in a word or a file name, in any case. Allowed are only the
-  third-party names that contain it (`thirdPartyNames`: OpenClaw and the
-  `openclaw` link, PicoClaw, ClawHub, `clawdbot-gateway`, the Claw to Talk
-  app), the files in `skipFiles` (the two guards, the BIP39 word list), the CHANGELOG sections already released, and a line
-  marked `rename-guard:old-name` (a test checking that an old name is
-  ignored).
-- `web/frontend/src/product-name-guard.test.ts` does the same for every
-  file of the frontend (`src/`, `index.html`, `public/`).
-
 `web/frontend/src/i18n/keys.test.ts` fails when a literal `t("…")` key in the
 frontend is missing from `en.json` (a missing key renders as the raw key).
 
-A new fixed identifier is a constant in `global/identifiers.go`. To allow
-another third-party name that contains the old one, add the narrowest pattern
-that matches only it, with a comment saying what it names, to
-`thirdPartyNames` (Go) and the allow-list in the frontend guard.
+A new fixed identifier is a constant in `global/identifiers.go`.
 
 
 ## Key architecture notes

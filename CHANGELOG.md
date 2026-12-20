@@ -4791,10 +4791,10 @@ on, and breaking one is a deliberate decision rather than a free move.
 
 ### Removed
 
-- **The `hw_i2c` and `hw_spi` tools.** Inherited from the picoclaw fork, where
+- **The `hw_i2c` and `hw_spi` tools.** Inherited from the original fork, where
   they drove sensors over the Linux I2C/SPI buses on the original SBC.
 - **`docs/config.example.json` and `docs/env-example`.** The example config had
-  drifted so far it no longer loaded, and described picoclaw's model shape rather
+  drifted so far it no longer loaded, and described the original fork's model shape rather
   than ClawEh's. ClawEh writes a complete `~/.claw/config.json` on first run,
   generated from the config types, so it cannot drift — that file is now the
   reference. Every variable in `env-example` was dead, including a Feishu channel

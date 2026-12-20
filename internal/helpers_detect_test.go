@@ -97,11 +97,11 @@ func TestSeedConfig_UnwritableDirectory(t *testing.T) {
 func TestGetAgencyHome_OldNamesIgnored(t *testing.T) {
 	withoutInstallRoot(t)
 	home := t.TempDir()
-	old := filepath.Join(home, ".claw") // rename-guard:old-name
+	old := filepath.Join(home, ".claw")
 	require.NoError(t, os.MkdirAll(old, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(old, "config.json"), []byte("{}"), 0o600))
 	t.Setenv("HOME", home)
-	t.Setenv("CLAW_HOME", old) // rename-guard:old-name
+	t.Setenv("CLAW_HOME", old)
 
 	t.Run("default", func(t *testing.T) {
 		t.Setenv("AGENCY_HOME", "")

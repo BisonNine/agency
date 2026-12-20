@@ -8,8 +8,7 @@ package global
 // Fixed identifiers: the names of real files, services and protocol keys that
 // installs, scripts and other programs already depend on. They are not the
 // product's label — that is app.Name / app.ShortName — and they do not change
-// when the product is renamed. Each is defined here once; the product-name
-// guard (app/productname_guard_test.go) exempts this file and nothing else.
+// when the product is renamed. Each is defined here once.
 const (
 	// InstalledBinaryName is the file name of the installed binary and of the
 	// binary inside a release archive. It is not what the user typed; that is
