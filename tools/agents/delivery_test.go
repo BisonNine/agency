@@ -321,8 +321,20 @@ func TestSupervise_ChildOfInterruptedParent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			mgr, ws := newTestManager(t)
 			// A relaunched parent is still running when the child is judged.
+			// Released at the end, it writes its record: the cleanup waits for
+			// it to end, since the workspace's own cleanup (registered first,
+			// so run after this one) would otherwise remove the folder while
+			// it writes.
 			hold := make(chan struct{})
-			t.Cleanup(func() { close(hold) })
+			t.Cleanup(func() {
+				close(hold)
+				for deadline := time.Now().Add(10 * time.Second); mgr.live.Has("a-parent"); time.Sleep(time.Millisecond) {
+					if time.Now().After(deadline) {
+						t.Error("the relaunched parent did not end")
+						return
+					}
+				}
+			})
 			mgr.runFull = func(ctx context.Context, agentID, task, model, card string, media []string) (*global.SyncResult, func(), error) {
 				if task == interruptionNote+"\n\nplan" {
 					<-hold
