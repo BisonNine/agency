@@ -419,6 +419,36 @@
     },
     {
       "type": "function",
+      "name": "fusiontest_echo",
+      "description": "Print a fixed marker line and the parameters received.",
+      "parameters": {
+        "properties": {
+          "name": {
+            "description": "A name to echo back",
+            "type": "string"
+          },
+          "note": {
+            "description": "An optional note to echo back",
+            "type": "string"
+          },
+          "style": {
+            "default": "plain",
+            "description": "Reply style, passed to the script in the environment (default: plain) (valid: [plain loud])",
+            "enum": [
+              "plain",
+              "loud"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "function",
       "name": "get_tool_details",
       "description": "Show the full input schema of a tool found via search_tools. Pass the exact tool name from the search results.",
       "parameters": {
@@ -2462,188 +2492,6 @@
         "required": [
           "query"
         ],
-        "type": "object"
-      }
-    },
-    {
-      "type": "function",
-      "name": "wxca_city_current",
-      "description": "Environment and Climate Change Canada Weather: Get only the compact English current observations for one forecast-location feature ID, such as on-118 or qc-147: temperature, condition, wind direction/speed/gust, wind chill, humidity, dewpoint, pressure, station, observation time, and any active warnings. No forecast is included; use city_get for the 7-day day/night outlook or city_hourly for the next 24 hours.",
-      "parameters": {
-        "properties": {
-          "identifier": {
-            "description": "Weather Canada city-page feature ID returned by city_search or city_list, for example on-118, qc-147, bc-74, or ns-19. (length: 4-32) (pattern: ^[a-z]{2}-[a-z0-9]+$)",
-            "examples": [
-              "on-118",
-              "qc-147",
-              "bc-74"
-            ],
-            "maxLength": 32,
-            "minLength": 4,
-            "pattern": "^[a-z]{2}-[a-z0-9]+$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "identifier"
-        ],
-        "type": "object"
-      }
-    },
-    {
-      "type": "function",
-      "name": "wxca_city_get",
-      "description": "Environment and Climate Change Canada Weather: Get a compact English city-page weather record for one forecast-location feature ID, such as on-118 or qc-147. Returns current observations (temperature, condition, wind, gust, humidity, dewpoint, pressure, wind chill, station, observation time) and the official day/night forecast periods covering about seven days (forecast text plus high/low temperatures), with sunrise/sunset and any active warnings. Hourly forecasts are not included here; use city_hourly for those.",
-      "parameters": {
-        "properties": {
-          "identifier": {
-            "description": "Weather Canada city-page feature ID returned by city_search or city_list, for example on-118, qc-147, bc-74, or ns-19. (length: 4-32) (pattern: ^[a-z]{2}-[a-z0-9]+$)",
-            "examples": [
-              "on-118",
-              "qc-147",
-              "bc-74"
-            ],
-            "maxLength": 32,
-            "minLength": 4,
-            "pattern": "^[a-z]{2}-[a-z0-9]+$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "identifier"
-        ],
-        "type": "object"
-      }
-    },
-    {
-      "type": "function",
-      "name": "wxca_city_list",
-      "description": "Environment and Climate Change Canada Weather: List Weather Canada city-page locations and their feature IDs. Use this when free-text search is unavailable or when resolving an ambiguous place name. Page with limit and offset, then call city_get with the chosen feature ID.",
-      "parameters": {
-        "properties": {
-          "bbox": {
-            "description": "Optional west,south,east,north bounding box in longitude/latitude. (pattern: ^-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?$)",
-            "pattern": "^-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?$",
-            "type": "string"
-          },
-          "lang": {
-            "default": "en",
-            "description": "Metadata language. (default: en) (valid: [en fr])",
-            "enum": [
-              "en",
-              "fr"
-            ],
-            "type": "string"
-          },
-          "limit": {
-            "default": 100,
-            "description": "Number of locations to return. (default: 100) (range: 1-500)",
-            "maximum": 500,
-            "minimum": 1,
-            "type": "number"
-          },
-          "offset": {
-            "default": 0,
-            "description": "Zero-based result offset. (default: 0) (min: 0)",
-            "minimum": 0,
-            "type": "number"
-          }
-        },
-        "type": "object"
-      }
-    },
-    {
-      "type": "function",
-      "name": "wxca_city_near_coordinates",
-      "description": "Environment and Climate Change Canada Weather: Find Weather Canada city-page forecast locations near known coordinates. Supply a small west,south,east,north bounding box around the point. Select the closest returned feature by geometry, then call city_get with its ID.",
-      "parameters": {
-        "properties": {
-          "bbox": {
-            "description": "Required bounding box as west,south,east,north in longitude/latitude. For a point, start with roughly ±0.5 degrees and widen if no location is returned. (pattern: ^-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?$)",
-            "examples": [
-              "-76.2,44.9,-75.2,45.9"
-            ],
-            "pattern": "^-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?$",
-            "type": "string"
-          },
-          "lang": {
-            "default": "en",
-            "description": "Metadata language. (default: en) (valid: [en fr])",
-            "enum": [
-              "en",
-              "fr"
-            ],
-            "type": "string"
-          },
-          "limit": {
-            "default": 20,
-            "description": "Maximum nearby forecast locations. (default: 20) (range: 1-100)",
-            "maximum": 100,
-            "minimum": 1,
-            "type": "number"
-          }
-        },
-        "required": [
-          "bbox"
-        ],
-        "type": "object"
-      }
-    },
-    {
-      "type": "function",
-      "name": "wxca_city_schema",
-      "description": "Environment and Climate Change Canada Weather: Return the current schema for the experimental city-page weather collection. Use this to interpret fields or diagnose upstream schema changes.",
-      "parameters": {
-        "properties": {},
-        "type": "object"
-      }
-    },
-    {
-      "type": "function",
-      "name": "wxca_city_search",
-      "description": "Environment and Climate Change Canada Weather: Find Weather Canada city-page forecast locations. Use q for a city or community name when supported by the API. A bbox can instead restrict results geographically. Returns only the feature id, name, region, and coordinates for each match (not the full weather record); pass a selected id to city_get. For ambiguous names, inspect name and region before choosing.",
-      "parameters": {
-        "properties": {
-          "bbox": {
-            "description": "Optional bounding box as west,south,east,north in longitude/latitude (EPSG:4326), for example -75.9,45.2,-75.4,45.6 for the Ottawa area. (pattern: ^-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?$)",
-            "examples": [
-              "-75.9,45.2,-75.4,45.6"
-            ],
-            "pattern": "^-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?$",
-            "type": "string"
-          },
-          "lang": {
-            "default": "en",
-            "description": "Metadata language. (default: en) (valid: [en fr])",
-            "enum": [
-              "en",
-              "fr"
-            ],
-            "type": "string"
-          },
-          "limit": {
-            "default": 20,
-            "description": "Maximum number of matching locations to return. (default: 20) (range: 1-100)",
-            "maximum": 100,
-            "minimum": 1,
-            "type": "number"
-          },
-          "offset": {
-            "default": 0,
-            "description": "Zero-based result offset for paging. (default: 0) (min: 0)",
-            "minimum": 0,
-            "type": "number"
-          },
-          "q": {
-            "description": "Free-text location search, such as Ottawa, Montréal, Saint John, or Yellowknife. If the server does not support free-text search for this collection, use bbox or city_list instead.",
-            "examples": [
-              "Ottawa",
-              "Montréal",
-              "Saint John"
-            ],
-            "type": "string"
-          }
-        },
         "type": "object"
       }
     }

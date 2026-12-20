@@ -1544,17 +1544,44 @@ if [ -n "$CONFIG_FILE" ] && [ -f "$CONFIG_FILE" ]; then
 fi
 
 ################################################################################
-# 8. Fusion service gating on the running binary
+# 8. Fusion service gating and a command call on the running binary
 ################################################################################
-# The gate's instance defines one Fusion service (FUSION_SERVICE). The agent
-# behind SESSION_TOKEN lists it in mcp_tools; the agent behind
-# UNGRANTED_SERVICE_TOKEN has Fusion on and lists nothing. The first must be
-# able to call the service's tools, the second must be refused with the
-# not-enabled message. Pins the per-agent gating end to end, so a refactor that
-# stops consulting mcp_tools for Fusion tools fails here, not in production.
+# The gate's instance defines one local Fusion command service (FUSION_SERVICE,
+# from tests/fusion/test.json), whose tools run tests/fusion/fusiontest.sh: no
+# network. Its echo tool takes "name" (required, an argument), "note"
+# (optional, an argument) and "style" (optional, the environment, default
+# "plain"); the script prints "fusiontest: ok" and one "key=value" line per
+# parameter, "(none)" for one it did not get. The agent behind SESSION_TOKEN
+# lists the service in mcp_tools; the agent behind UNGRANTED_SERVICE_TOKEN has
+# Fusion on and lists nothing. The first must be able to call the tool and get
+# the script's real output, the second must be refused with the not-enabled
+# message. Pins the per-agent gating and the MCP -> Fusion -> command path end
+# to end, so a refactor that stops consulting mcp_tools for Fusion tools, or
+# breaks how parameters reach a command, fails here, not in production.
+
+# fusion_expect <name> <output> <line>... passes when the output is a
+# successful run of the script (exit code 0, the marker line) and holds every
+# <line> as a whole line.
+fusion_expect() {
+    local test_name="$1" out="$2"
+    shift 2
+    local missing=""
+    for want in "Exit Code: 0" "fusiontest: ok" "$@"; do
+        grep -qxF "$want" <<<"$out" || missing="$missing [$want]"
+    done
+    if [ -z "$missing" ] && ! grep -qiE "Tool call failed|not enabled for this agent" <<<"$out"; then
+        echo "    ${GREEN}PASS${NC}: $test_name"
+        PASS_COUNT=$((PASS_COUNT + 1))
+    else
+        echo "    ${RED}FAIL${NC}: $test_name; missing:${missing:- none, but the call was refused}"
+        echo "$out" | sed -n '/Tool Call Result/,$p' | head -20 | sed 's/^/      /'
+        FAIL_COUNT=$((FAIL_COUNT + 1))
+    fi
+}
+
 if [ -n "$FUSION_SERVICE" ]; then
-    print_section "8. Fusion service gating ($FUSION_SERVICE)"
-    FUSION_TOOL="${FUSION_SERVICE}_city_search"
+    print_section "8. Fusion service gating and a command call ($FUSION_SERVICE)"
+    FUSION_TOOL="${FUSION_SERVICE}_echo"
 
     echo "  8.1 tools/list publishes the granted agent's Fusion tools"
     if grep -qF "$FUSION_TOOL" <<<"$LIST_OUT"; then
@@ -1565,19 +1592,11 @@ if [ -n "$FUSION_SERVICE" ]; then
         FAIL_COUNT=$((FAIL_COUNT + 1))
     fi
 
-    echo "  8.2 the agent listing the service may call its tools"
+    echo "  8.2 the agent listing the service may call its tools and gets the command's output"
     if [ -n "$SESSION_TOKEN" ]; then
-        fg=$(probe_call_auth "$FUSION_TOOL" '{"q":"Ottawa"}')
-        if grep -qi "not enabled for this agent" <<<"$fg"; then
-            echo "    ${RED}FAIL${NC}: refused although mcp_tools lists $FUSION_SERVICE"
-            echo "$fg" | head -5 | sed 's/^/      /'
-            FAIL_COUNT=$((FAIL_COUNT + 1))
-        else
-            # The call reached the Fusion handler; a network failure past that
-            # point is not a gating result.
-            echo "    ${GREEN}PASS${NC}: call reached the Fusion tool"
-            PASS_COUNT=$((PASS_COUNT + 1))
-        fi
+        fg=$(probe_call_auth "$FUSION_TOOL" '{"name":"Alice","note":"hello world"}')
+        fusion_expect "the script ran with the required name and the optional note" "$fg" \
+            "name=Alice" "note=hello world"
     else
         echo "    SKIP: needs SESSION_TOKEN"
     fi
@@ -1585,8 +1604,8 @@ if [ -n "$FUSION_SERVICE" ]; then
     echo "  8.3 the agent listing no service is refused"
     if [ -n "$UNGRANTED_SERVICE_TOKEN" ]; then
         ug=$("$PROBE_PATH" -url "$FULL_URL" -transport http \
-            -call "$FUSION_TOOL" -params "$(printf '{"q":"Ottawa","session_token":"%s"}' "$UNGRANTED_SERVICE_TOKEN")" 2>&1)
-        if grep -qi "not enabled for this agent" <<<"$ug"; then
+            -call "$FUSION_TOOL" -params "$(printf '{"name":"Bob","session_token":"%s"}' "$UNGRANTED_SERVICE_TOKEN")" 2>&1)
+        if grep -qi "not enabled for this agent" <<<"$ug" && ! grep -qxF "fusiontest: ok" <<<"$ug"; then
             echo "    ${GREEN}PASS${NC}: refused with the not-enabled message"
             PASS_COUNT=$((PASS_COUNT + 1))
         else
@@ -1596,6 +1615,40 @@ if [ -n "$FUSION_SERVICE" ]; then
         fi
     else
         echo "    SKIP: needs UNGRANTED_SERVICE_TOKEN"
+    fi
+
+    echo "  8.4 optional parameters left out: the note is absent, the style takes its default"
+    if [ -n "$SESSION_TOKEN" ]; then
+        fd=$(probe_call_auth "$FUSION_TOOL" '{"name":"Bob"}')
+        fusion_expect "note absent and style at its default" "$fd" \
+            "name=Bob" "note=(none)" "style=plain"
+    else
+        echo "    SKIP: needs SESSION_TOKEN"
+    fi
+
+    echo "  8.5 an optional parameter given reaches the command through the environment"
+    if [ -n "$SESSION_TOKEN" ]; then
+        fs=$(probe_call_auth "$FUSION_TOOL" '{"name":"Alice","style":"loud"}')
+        fusion_expect "style passed in the environment" "$fs" \
+            "name=Alice" "note=(none)" "style=loud"
+    else
+        echo "    SKIP: needs SESSION_TOKEN"
+    fi
+
+    echo "  8.6 a call without the required parameter is refused before the command runs"
+    if [ -n "$SESSION_TOKEN" ]; then
+        fr=$(probe_call_auth "$FUSION_TOOL" '{"note":"no name"}')
+        if grep -qF "Tool call failed" <<<"$fr" && grep -qF '"name" is required' <<<"$fr" \
+            && ! grep -qxF "fusiontest: ok" <<<"$fr"; then
+            echo "    ${GREEN}PASS${NC}: refused with: \"name\" is required"
+            PASS_COUNT=$((PASS_COUNT + 1))
+        else
+            echo "    ${RED}FAIL${NC}: expected a refusal containing: \"name\" is required"
+            echo "$fr" | sed -n '/Tool Call Result/,$p' | head -10 | sed 's/^/      /'
+            FAIL_COUNT=$((FAIL_COUNT + 1))
+        fi
+    else
+        echo "    SKIP: needs SESSION_TOKEN"
     fi
 fi
 

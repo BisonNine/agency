@@ -1314,8 +1314,9 @@ shortcoming in the module, never here.
 ### Capability changes — the golden fixture and the BREAKING entry
 
 What an existing configuration lets each agent do is pinned by
-`tests/capabilities`: a production-shaped fixture (`testdata/fixture.json`, one
-Fusion service under `testdata/fusion/`) resolved into `testdata/effective.golden`,
+`tests/capabilities`: a production-shaped fixture (`testdata/fixture.json`, plus
+the local Fusion test service `tests/fusion/test.json`) resolved into
+`testdata/effective.golden`,
 per agent (native tools, suites, the Fusion tools the real engine registers,
 MCP grants) and per CLI model (the exact command line and environment). It
 exists because two changes passed every unit test and still cost agents their
@@ -1334,7 +1335,7 @@ gating disappearing when MCPFusion was folded in.
   learns of it from the running system, not from a failed job. It is not an
   alert: alerts are for outages, and a configuration state is not one.
 - The MCP integration test (`tests/test_mcpserver.sh`, section 8) checks the
-  Fusion gating on the running binary; the opt-in CLI smoke test
+  Fusion gating, and a real command call through Fusion, on the running binary; the opt-in CLI smoke test
   (`AGENCY_TEST_CLI=1`, `tests/test_cli_provider.sh`) exercises a real CLI's
   permission path, and `tests/test_cli_ccv3.sh` (same switch, run by `test.sh`
   against the live integration gateway) has a real CLI model call the `ccv3`

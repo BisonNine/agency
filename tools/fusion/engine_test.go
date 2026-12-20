@@ -36,7 +36,7 @@ func fusionConfig(t *testing.T) *config.Config {
 	t.Helper()
 	t.Setenv(global.EnvVarHome, t.TempDir())
 	cfg := config.DefaultConfig()
-	cfg.Agents.List = []config.AgentConfig{{ID: "alice", Fusion: true, MCPTools: []string{"wxca"}}}
+	cfg.Agents.List = []config.AgentConfig{{ID: "alice", Fusion: true, MCPTools: []string{"records"}}}
 	return cfg
 }
 
@@ -146,6 +146,14 @@ func commandGroupFile(key, id string) string {
     "parameters": [{"name": "command", "description": "fixed", "type": "string", "required": false, "location": "argument", "default": "true"}]}]}}}`
 }
 
+// restServiceFile defines one REST service under key with one endpoint id. It
+// is only registered, never called.
+func restServiceFile(key, id string) string {
+	return `{"services": {"` + key + `": {"name": "Records", "baseURL": "http://127.0.0.1:1", "auth": {"type": "none", "config": {}},
+  "endpoints": [{"id": "` + id + `", "name": "Get", "description": "test endpoint", "method": "GET", "path": "/records",
+    "parameters": [], "response": {"type": "json"}}]}}}`
+}
+
 // A command group in the fusion folder is listed by ServiceNames beside the
 // services (once when a service shares its key, sorted), and its tools
 // (<group>_<id>) are granted only to an agent whose mcp_tools names the group.
@@ -154,17 +162,13 @@ func TestCommandGroups_ListedAndGranted(t *testing.T) {
 	cfg := fusionConfig(t)
 	cfg.Agents.List = []config.AgentConfig{
 		{ID: "alice", Fusion: true, MCPTools: []string{"weather"}},
-		{ID: "bob", Fusion: true, MCPTools: []string{"wxca"}},
+		{ID: "bob", Fusion: true, MCPTools: []string{"records"}},
 	}
-	service, err := os.ReadFile(filepath.Join("..", "..", "tests", "capabilities", "testdata", "fusion", "wxca.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeFusionFile(t, cfg, "wxca.json", string(service))
+	writeFusionFile(t, cfg, "records.json", restServiceFile("records", "get"))
 	writeFusionFile(t, cfg, "weather.json", commandGroupFile("weather", "weather"))
-	writeFusionFile(t, cfg, "wxca_commands.json", commandGroupFile("wxca", "uv"))
+	writeFusionFile(t, cfg, "records_commands.json", commandGroupFile("records", "count"))
 
-	if got, want := ServiceNames(cfg), []string{"weather", "wxca"}; !slices.Equal(got, want) {
+	if got, want := ServiceNames(cfg), []string{"records", "weather"}; !slices.Equal(got, want) {
 		t.Errorf("ServiceNames = %v, want %v", got, want)
 	}
 
@@ -181,8 +185,8 @@ func TestCommandGroups_ListedAndGranted(t *testing.T) {
 		t.Errorf("alice (weather) tools = %v, want [weather_weather]", alice)
 	}
 	bob := toolNames("bob")
-	if slices.Contains(bob, "weather_weather") || !slices.Contains(bob, "wxca_uv") {
-		t.Errorf("bob (wxca) tools = %v, want wxca_uv and no weather_weather", bob)
+	if slices.Contains(bob, "weather_weather") || !slices.Contains(bob, "records_count") || !slices.Contains(bob, "records_get") {
+		t.Errorf("bob (records) tools = %v, want records_count and records_get and no weather_weather", bob)
 	}
 }
 

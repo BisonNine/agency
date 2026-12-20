@@ -41,12 +41,24 @@ frontend-deps`, or `pnpm install --frozen-lockfile` in `web/frontend`; the gate
 does not install them itself. A missing `oxlint` skips only the lint step.
 
 **MCP integration.** Builds the binary, starts a real Agency instance in a temporary
-`AGENCY_HOME` with the MCP host enabled and one Fusion service (the MCPFusion
-module's `wxca` sample), drives it with the `probe` tool (MCPProbe) and checks
-workspace, PID-file and restart behaviour, then tears everything down. Section 8
-of `tests/test_mcpserver.sh` checks per-agent Fusion gating on the running
-binary: the agent whose `mcp_tools` lists the service can call its tools, the
-agent with Fusion on and nothing listed is refused. `probe` must be on `PATH`
+`AGENCY_HOME` with the MCP host enabled and one local Fusion command service,
+drives it with the `probe` tool (MCPProbe) and checks workspace, PID-file and
+restart behaviour, then tears everything down. The Fusion service is
+`tests/fusion/test.json` (service `fusiontest`, installed in the instance's
+`fusion/` folder) and the script its tools run, `tests/fusion/fusiontest.sh`
+(installed in the instance's `bin/` folder, the one area whose files keep their
+execute bit; `test.json` finds it through `${AGENCY_HOME}`, which Fusion
+expands). It makes no network call: `fusiontest_echo` takes `name` (required),
+`note` (optional) and `style` (optional, passed in the environment, default
+`plain`) and prints `fusiontest: ok` and one `key=value` line per parameter;
+`fusiontest_ping` takes nothing and prints `fusiontest: pong`. Section 8 of
+`tests/test_mcpserver.sh` checks per-agent Fusion gating and the MCP to Fusion
+to command path on the running binary: the agent whose `mcp_tools` lists the
+service can call `fusiontest_echo` and gets the script's output with the
+parameters it passed (optional ones absent or at their default when left out),
+a call without `name` is refused, and the agent with Fusion on and nothing
+listed is refused. The capabilities test (below) and `tests/toollist` load the same
+`test.json`. `probe` must be on `PATH`
 (or set `PROBE_PATH`); if it is not found this section counts as a failure,
 because the full suite did not run. Every test gateway runs with the
 variables in `tests/lib/gateway_env.sh` exported empty, so it never takes the

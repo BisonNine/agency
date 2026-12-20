@@ -18,8 +18,8 @@
        "tools": ["file_read_lines", "file_list", "web_search", "time_now", "shell_exec"],
        "fusion": true,
        "character_card": "sherlock",
-       "mcp_tools": ["github", "wxca", "simpledoc_document"],
-       "deny_tools": ["shell_exec", "wxca_city_hourly"]},
+       "mcp_tools": ["github", "fusiontest", "simpledoc_document"],
+       "deny_tools": ["shell_exec", "fusiontest_ping"]},
       {"id": "bob", "name": "Bob", "models": ["Claude CLI Opus", "Codex CLI"],
        "tools": ["*"],
        "fusion": true,
@@ -29,7 +29,7 @@
        "mcp_tools": ["simpledoc"]},
       {"id": "carol", "name": "Carol",
        "tools": ["file_read_lines", "shell_exec"],
-       "mcp_tools": ["wxca"]}
+       "mcp_tools": ["fusiontest"]}
     ]
   },
   "tools": {
@@ -37,7 +37,7 @@
       "servers": {
         "github": {"type": "http", "url": "http://127.0.0.1:1/mcp", "enabled": true},
         "simpledoc": {"type": "http", "url": "http://127.0.0.1:1/simpledoc", "enabled": true},
-        "wxca": {"type": "stdio", "command": "wxca-mcp", "enabled": true}
+        "fusiontest": {"type": "stdio", "command": "fusiontest-mcp", "enabled": true}
       }
     }
   }

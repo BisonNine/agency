@@ -3,14 +3,14 @@ agent alice
   character card: sherlock
   task models: (none)
   native tools: file_list, file_read_lines, time_now, web_search
-  fusion tools: wxca_city_current, wxca_city_get, wxca_city_hourly (denied), wxca_city_list, wxca_city_near_coordinates, wxca_city_schema, wxca_city_search
+  fusion tools: fusiontest_echo, fusiontest_ping (denied)
   forum tools: (none)
   ccv3 tool: (none)
   billing tool: billing
   classifier tools: (none)
-  mcp servers: github=yes, simpledoc=no, wxca=yes
-  mcp_tools: github, wxca, simpledoc_document
-  deny_tools: shell_exec, wxca_city_hourly
+  mcp servers: fusiontest=yes, github=yes, simpledoc=no
+  mcp_tools: github, fusiontest, simpledoc_document
+  deny_tools: shell_exec, fusiontest_ping
 agent bob
   suites: cogmem=on maestro=off fusion=on forum=on ccv3=on classifiers=on
   character card: (none)
@@ -21,7 +21,7 @@ agent bob
   ccv3 tool: ccv3
   billing tool: billing
   classifier tools: classifier_activity, classifier_create, classifier_delete, classifier_get, classifier_list, classifier_readme, classifier_rerun, classifier_status, classifier_test, classifier_update, classifier_validate
-  mcp servers: github=no, simpledoc=yes, wxca=no
+  mcp servers: fusiontest=no, github=no, simpledoc=yes
   mcp_tools: simpledoc
   deny_tools: (none)
 agent carol
@@ -34,8 +34,8 @@ agent carol
   ccv3 tool: (none)
   billing tool: billing
   classifier tools: (none)
-  mcp servers: github=no, simpledoc=no, wxca=yes
-  mcp_tools: wxca
+  mcp servers: fusiontest=yes, github=no, simpledoc=no
+  mcp_tools: fusiontest
   deny_tools: (none)
 models
   Claude CLI Opus: claude-opus-4-7 via Claude CLI (claude-cli) bypass=off

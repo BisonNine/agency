@@ -1,0 +1,87 @@
+{
+  "services": {},
+  "commands": {
+    "fusiontest": {
+      "name": "Fusion Test",
+      "description": "Local test service: runs fusiontest.sh from the instance's bin folder, which prints a fixed reply. No network.",
+      "commands": [
+        {
+          "id": "echo",
+          "name": "Echo",
+          "description": "Print a fixed marker line and the parameters received.",
+          "parameters": [
+            {
+              "name": "name",
+              "description": "A name to echo back",
+              "type": "string",
+              "required": true,
+              "location": "argument",
+              "prefix": "--name"
+            },
+            {
+              "name": "note",
+              "description": "An optional note to echo back",
+              "type": "string",
+              "required": false,
+              "location": "argument",
+              "prefix": "--note"
+            },
+            {
+              "name": "style",
+              "description": "Reply style, passed to the script in the environment",
+              "type": "string",
+              "required": false,
+              "location": "environment",
+              "default": "plain",
+              "validation": {
+                "enum": ["plain", "loud"]
+              }
+            },
+            {
+              "name": "executable",
+              "type": "string",
+              "location": "control",
+              "default": "${AGENCY_HOME}/bin/fusiontest.sh",
+              "static": true
+            },
+            {
+              "name": "timeout",
+              "type": "integer",
+              "location": "control",
+              "default": 10,
+              "static": true
+            }
+          ]
+        },
+        {
+          "id": "ping",
+          "name": "Ping",
+          "description": "Print a fixed reply. Takes no parameters.",
+          "parameters": [
+            {
+              "name": "mode",
+              "type": "string",
+              "location": "argument",
+              "default": "--ping",
+              "static": true
+            },
+            {
+              "name": "executable",
+              "type": "string",
+              "location": "control",
+              "default": "${AGENCY_HOME}/bin/fusiontest.sh",
+              "static": true
+            },
+            {
+              "name": "timeout",
+              "type": "integer",
+              "location": "control",
+              "default": 10,
+              "static": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

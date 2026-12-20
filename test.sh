@@ -536,20 +536,20 @@ PY
                 # Passed only via environment — never written to a config file.
                 TEST_SESSION_TOKEN="SST$(openssl rand -hex 32)"
 
-                # One Fusion service (the MCPFusion module's own wxca sample, no
-                # credentials) so the probe suite can check per-agent Fusion
-                # gating on the running binary: main lists the service, alice
-                # has Fusion on but lists nothing and must get none of its tools.
-                FUSION_SAMPLE="$(go list -m -f '{{.Dir}}' go.bison9.com/mcpfusion 2>/dev/null)/configs/wxca.json"
-                FUSION_SERVICE=""
-                if [ -f "$FUSION_SAMPLE" ]; then
-                    mkdir -p "$INTEG_HOME/fusion"
-                    cp "$FUSION_SAMPLE" "$INTEG_HOME/fusion/wxca.json"
-                    chmod 600 "$INTEG_HOME/fusion/wxca.json"
-                    FUSION_SERVICE="wxca"
-                else
-                    integ_fail "MCPFusion sample service not found at $FUSION_SAMPLE; Fusion gating checks cannot run"
-                fi
+                # One local Fusion command service (tests/fusion: test.json and
+                # the script it runs, no network) so the probe suite can check
+                # per-agent Fusion gating and a real command call on the running
+                # binary: main lists the service, alice has Fusion on but lists
+                # nothing and must get none of its tools. The script goes in the
+                # bin folder, the one area whose files keep their execute bit;
+                # test.json finds it through ${AGENCY_HOME}, which Fusion expands
+                # when it loads the file.
+                mkdir -p "$INTEG_HOME/fusion" "$INTEG_HOME/bin"
+                cp tests/fusion/test.json "$INTEG_HOME/fusion/test.json"
+                chmod 600 "$INTEG_HOME/fusion/test.json"
+                cp tests/fusion/fusiontest.sh "$INTEG_HOME/bin/fusiontest.sh"
+                chmod 700 "$INTEG_HOME/bin/fusiontest.sh"
+                FUSION_SERVICE="fusiontest"
 
                 # With AGENCY_TEST_CLI=1 and a Claude CLI on PATH, the config also
                 # gets a Claude CLI provider and model and an agent "cli" on it
@@ -590,7 +590,7 @@ PY
         "ccv3": true,
         "classifiers": { "enabled": true },
         $CLI_LIVE_ALLOW
-        "mcp_tools": ["wxca"]
+        "mcp_tools": ["fusiontest"]
       },
       {
         "id": "alice",
@@ -732,7 +732,7 @@ PY
       "classifier_test",
       "classifier_rerun",
       "classifier_activity",
-      "wxca"
+      "fusiontest"
     ]
   }
 }
