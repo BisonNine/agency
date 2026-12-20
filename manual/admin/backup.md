@@ -72,6 +72,8 @@ A forum that is running during the backup is copied file by file. After a restor
 - Agent `files/` and `skills/` folders. Back these up like any other folder you own.
 - Logs, the media cache, each agent's `tmp/` and its [shell job logs](../agents/shell.md#output-files) (`state/shell/`).
 - [Temporary agents](../agents/subagents.md#temporary-agents) (sub-agent runs).
+- The `fusion-templates/` folder, which Agency writes again at every start
+  (see [Fusion templates](../mcpfusion.md#shipped-templates)).
 - Earlier backups.
 
 ### Agents with their own workspace

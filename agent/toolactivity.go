@@ -77,7 +77,7 @@ func toolActivitySummary(name string, args map[string]any) string {
 		return head
 	}
 	// Unknown/MCP tool: append a short, privacy-safe summary of its scalar args
-	// (e.g. "get_tool_details wxca_city_get", "metar_get CYOW") so the user gets
+	// (e.g. "get_tool_details microsoft365_mail_search", "metar_get CYOW") so the user gets
 	// basic detail without leaking contents or secrets.
 	if detail := toolArgDetail(args); detail != "" {
 		return head + " " + detail

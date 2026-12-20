@@ -126,7 +126,7 @@ advertises, on top of the agents' permissions:
 - **External MCP tool visibility** for `/mcp`.
 
 Each takes one entry per row: an exact tool name or a prefix (`file`,
-`session_info`, `wxca`), or `*` for everything. With no entries, every tool
+`session_info`, `metar`), or `*` for everything. With no entries, every tool
 is exposed. The preview below each list shows which tools match. The filters
 never grant anything an agent lacks.
 

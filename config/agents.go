@@ -204,7 +204,7 @@ type AgentConfig struct {
 	// tool's <server>_<tool> name (the published mcp_<server>_<tool> with the
 	// mcp_ prefix stripped) or a Fusion tool's <service>_<tool> name: an entry
 	// allows the tool when it equals or is a prefix of that name. So "github"
-	// admits every tool on the github server, "wxca" every tool of the wxca
+	// admits every tool on the github server, "metar" every tool of the metar
 	// Fusion service, "microsoft365_calendar" one group of the microsoft365
 	// service. Empty ⇒ the agent gets no MCP tools and, Fusion on or off, no
 	// Fusion tools. The mcp_ prefix and wildcards are never needed.
@@ -482,7 +482,7 @@ func (a *AgentConfig) MCPToolAllowed(name string) bool {
 // FusionToolAllowed reports whether a Fusion tool (named <service>_<tool>, no
 // mcp_ prefix) is granted to this agent: the Fusion suite must be on and an
 // MCPTools entry must equal or prefix the name under matchMCPEntry's rule, so
-// "wxca" admits every wxca tool and "microsoft365_calendar" one group of the
+// "metar" admits every metar tool and "microsoft365_calendar" one group of the
 // microsoft365 service. Fusion on with no matching entry admits nothing.
 // DenyTools is applied by the caller through IsToolDenied, as for every suite
 // tool.
@@ -516,7 +516,7 @@ func matchMCPEntry(entries []string, bare string) bool {
 // too: underscores are collapsed, a leading mcp_ is stripped, and an entry admits
 // the tool when it equals or is a prefix of the result (case-insensitive). A "*"
 // entry exposes everything; an empty list exposes nothing. So "file" or
-// "session_info" match local tools, and "fusion"/"fusion_wxca" match upstream MCP
+// "session_info" match local tools, and "fusion"/"fusion_metar" match upstream MCP
 // tools without the mcp_ prefix or a glob.
 func MatchVisibility(patterns []string, name string) bool {
 	if len(patterns) == 0 {

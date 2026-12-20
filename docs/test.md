@@ -42,8 +42,9 @@ does not install them itself. A missing `oxlint` skips only the lint step.
 
 **MCP integration.** Builds the binary, starts a real Agency instance in a temporary
 `AGENCY_HOME` with the MCP host enabled and one local Fusion command service,
-drives it with the `probe` tool (MCPProbe) and checks workspace, PID-file and
-restart behaviour, then tears everything down. The Fusion service is
+drives it with the `probe` tool (MCPProbe) and checks workspace, PID-file,
+shipped Fusion templates (`fusion-templates/`) and restart behaviour, then
+tears everything down. The Fusion service is
 `tests/fusion/test.json` (service `fusiontest`, installed in the instance's
 `fusion/` folder) and the script its tools run, `tests/fusion/fusiontest.sh`
 (installed in the instance's `bin/` folder, the one area whose files keep their

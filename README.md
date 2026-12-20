@@ -238,6 +238,7 @@ Note that we have made some different design decisions. For example, agents are 
 | `internal/agency.pid`, `internal/agency.lock` | agency | Mark the running instance, so a second one refuses to start. |
 | `internal/temp/<uuid>/`, `internal/temp_agents.json` | agency | Temporary agents (sub-agent runs): each one's conversation and memory, and the list of those kept across restarts. Deleted when the run ends or after a day idle; not backed up. |
 | `fusion/` | You | Fusion's REST-API service definitions, its env file and `fusion.log`. |
+| `fusion-templates/` | agency | Fusion service definitions shipped with this version, written again at every start. Never loaded: copy or link one into `fusion/` to use it. |
 | `tls/` | agency | The self-signed HTTPS certificate and key (`gateway.tls.cert_file` uses your own instead). |
 | `logs/` | agency | `agency.log`, `error.log`, `alerts.log`, and `dumps/` when diagnostic dumps are on. |
 | `media/` | agency | A temporary cache of files sent and received on channels. |

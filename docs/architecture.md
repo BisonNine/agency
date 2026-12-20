@@ -111,6 +111,23 @@ Agency is an independent Go project; it began as a fork on 2026-03-20 (the READM
   default common dir (`config.ResolveCommonDir()`); relative MCP `env_file` paths resolve
   against `AGENCY_HOME`. There is no `agents/default` pseudo-agent. `internal/layout.Prepare`
   creates these directories at every start; it does not migrate an older layout.
+  **Fusion templates:** `fusion-templates/` (`config.FusionTemplatesPath()`) holds the
+  Fusion service definitions this binary ships, embedded from
+  `internal/fusiontemplates/files/` (`microsoft365.json` and `metar.json` vendored from the
+  MCPFusion module's `configs/`, copied by `make update-deps` (`make fusion-templates`,
+  list `FUSION_UPSTREAM_TEMPLATES`) and checked against the module version in `go.mod` by
+  `TestVendoredTemplates_MatchModule`; `clock.json`, a `/bin/date` command group, is ours).
+  Nothing loads from it: Fusion reads only `fusion/`, where the operator copies or links a
+  template (a link is skipped by `perms.Enforce`, which sets the template itself to the
+  default area's mode; Fusion's loader follows it). `layout.Prepare` ends with
+  `fusiontemplates.Refresh` at every start, so every install route (the Debian package's
+  restart, `agency install`, `agency upgrade`'s restart, a copied binary) refreshes it when
+  the new binary first starts, the only point all routes share and the only one running
+  as the service account with the new binary: each shipped file whose bytes differ is
+  written atomically with the default area's modes; a name in the folder's `.shipped`
+  manifest that is no longer shipped is removed; other files are the operator's and are
+  left alone; a current folder is not written. Default permission area (no area of its
+  own); not in backups (no databases, and it is rewritten at start); a Check Up Data row.
   **Paths inside the data directory are stored relative to it**, so the directory can be
   moved by hand (`config/datapaths.go`): `config.ToStoredPath(home, p)` (inside → relative
   with `/`, outside and relative kept) and `config.ResolvePath(home, p)` (`~` expanded,

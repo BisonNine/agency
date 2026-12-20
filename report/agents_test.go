@@ -307,6 +307,14 @@ func TestCollectAgents_CharacterCard(t *testing.T) {
 	}
 }
 
+func TestCollectData_FusionTemplates(t *testing.T) {
+	cfg, env := fixtureConfig(t)
+	_, r := findRow(t, findTable(t, collectData(t.Context(), cfg, env), "Storage"), "Fusion templates")
+	if r[1] != cfg.FusionTemplatesPath() || !strings.Contains(r[2], "not loaded until copied or linked into "+cfg.FusionPath()) {
+		t.Errorf("fusion templates row = %v", r)
+	}
+}
+
 func TestCollectData_CharacterCards(t *testing.T) {
 	cfg, env := fixtureConfig(t)
 	tb := findTable(t, collectData(t.Context(), cfg, env), "Storage")

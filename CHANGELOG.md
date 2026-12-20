@@ -13,7 +13,20 @@
   which), its provider does not exist or is invalid, or the entry itself is
   invalid. The item links to the Models page, where the entry is renamed,
   fixed, or deleted. The row is gone once the file is fixed and reloaded.
-
+- **Fusion templates.** Agency ships ready-made Fusion service definitions
+  in a new folder of the data directory, `fusion-templates/`
+  (`/opt/agency/fusion-templates/` for the Debian package and a system
+  install): `microsoft365.json` (service `microsoft365`; needs
+  `MS365_CLIENT_ID` and `MS365_TENANT_ID` in `fusion/env`), `metar.json`
+  (service `metar`, tool `metar_get`; no secrets) and `clock.json` (command
+  group `clock`, tool `clock_date`, which runs `/bin/date`; no secrets).
+  Nothing in the folder is loaded: copy or link a template into `fusion/`
+  and restart to use it. Agency writes the folder at every start, so it
+  matches the running version after any install or update (`apt`,
+  `agency install`, `agency upgrade` or a replaced binary): a template
+  changed there is put back and one no longer shipped is removed; files you
+  add to the folder are left alone, and a start with nothing to change
+  writes nothing. Check Up lists the folder under Data; backups leave it out.
 - **`file_edit` makes several changes to one file in one call.** A new
   optional argument `edits`: a list of 1 to 50 `{old_text, new_text}` pairs,
   given instead of `old_text` and `new_text`. They are applied in order, each

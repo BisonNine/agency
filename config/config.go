@@ -315,6 +315,17 @@ func (c *Config) FusionPath() string {
 	return filepath.Join(c.dataDir, "fusion")
 }
 
+// FusionTemplatesDirName is the folder under the data directory holding the
+// Fusion service definitions shipped with this version.
+const FusionTemplatesDirName = "fusion-templates"
+
+// FusionTemplatesPath returns the shipped Fusion templates folder
+// (~/.agency/fusion-templates). Nothing in it is loaded: a template is used
+// only once the operator copies or links it into FusionPath.
+func (c *Config) FusionTemplatesPath() string {
+	return filepath.Join(c.dataDir, FusionTemplatesDirName)
+}
+
 // FusionTokensPath returns the shared SQLite store for fusion OAuth tokens and
 // auth codes (~/.agency/internal/fusion-tokens.db).
 func (c *Config) FusionTokensPath() string {

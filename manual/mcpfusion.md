@@ -7,34 +7,72 @@ how it signs in, and its endpoints) in a file; every endpoint becomes a tool.
 Weather services, Microsoft 365, Google Workspace, Trello and similar APIs
 are typical.
 
+## Shipped templates
+
+Agency ships ready-made service definitions in the `fusion-templates/`
+folder of the data directory (`<AGENCY_HOME>/fusion-templates/`, by default
+`~/.agency/fusion-templates/`; `/opt/agency/fusion-templates/` for the Debian
+package and a system install). Nothing in that folder is loaded: a template
+is used only once you copy or link it into `fusion/`.
+
+| File | Service or group | Tools | Names for `fusion/env` |
+|---|---|---|---|
+| `microsoft365.json` | `microsoft365`: mail, calendar, contacts and files in Microsoft 365, signed in per agent with a code | `microsoft365_calendar_read_summary`, `microsoft365_mail_search`, `microsoft365_files_search` and more | `MS365_CLIENT_ID` and `MS365_TENANT_ID` (from your Microsoft Entra app registration) |
+| `metar.json` | `metar`: aviation weather observations from aviationweather.gov, no sign-in | `metar_get` | none |
+| `clock.json` | `clock`: an example command group that runs `/bin/date` on the Agency machine | `clock_date` | none |
+
+Agency writes the folder again at every start, so it always matches the
+version that is running: after an install, an `apt` upgrade, `agency
+upgrade` or a replaced binary, the next start puts back a template you
+changed there and removes one that is no longer shipped. Files you add to
+the folder yourself are left alone. Make your changes in a copy in
+`fusion/`, not in the template.
+
 ## Add a service
 
 Services are defined by files, not in the WebUI.
 
-1. Get a service definition: a JSON file with a `services` object. The
-   MCPFusion project publishes ready-made definitions (for example
-   Microsoft 365, Google Workspace, weather services) in its `configs/`
-   folder, and its configuration guide describes the format.
-2. Copy the file into the `fusion/` folder of the data directory
-   (`<AGENCY_HOME>/fusion/`, by default `~/.agency/fusion/`). Every `*.json` file
-   there is loaded.
+1. Get a service definition: a JSON file with a `services` object. Start
+   from a [shipped template](#shipped-templates). For other services, the
+   MCPFusion project publishes more definitions (for example Google
+   Workspace and Trello) in its `configs/` folder, and its configuration
+   guide describes the format.
+2. Put the file in the `fusion/` folder of the data directory
+   (`<AGENCY_HOME>/fusion/`, by default `~/.agency/fusion/`). Every `*.json`
+   file there is loaded. For a shipped template, either copy it, to make
+   changes of your own:
+
+   ```
+   cp ~/.agency/fusion-templates/metar.json ~/.agency/fusion/
+   ```
+
+   or link it, so that it follows the template as Agency updates it:
+
+   ```
+   ln -s ../fusion-templates/metar.json ~/.agency/fusion/metar.json
+   ```
+
+   A linked template that a later version no longer ships stops loading;
+   the log names the file. For the Debian package or a system install, run
+   these as the `agency` account (`sudo -u agency …`) with `/opt/agency` in
+   place of `~/.agency`.
 3. Put the secrets the definition refers to (written as `${NAME}` in the
    file, such as a client ID or an API key) in `<AGENCY_HOME>/fusion/env`, one
    `NAME=value` per line. Keep that file readable by the service user only.
 4. Restart Agency. Changes in the `fusion/` folder are read only at start.
 
 The service's name is its key in the file's `services` object, such as
-`microsoft365` or `wxca`. Its tools are named after it:
-`microsoft365_calendar_read_summary`, `wxca_city_current`.
+`microsoft365` or `metar`. Its tools are named after it:
+`microsoft365_calendar_read_summary`, `metar_get`.
 
 A file may also define command groups in a `commands` object. A command
 group is listed under **Fusion services** and granted the same way as a
 service. Its tools are named `<group>_<id>`, after the group's key in the
-`commands` object and each command's `id`: a group `weather` with a command
-`weather` gives the tool `weather_weather`.
+`commands` object and each command's `id`: the shipped group `clock` with a
+command `date` gives the tool `clock_date`.
 
-The [Check up](admin/checkup.md) report lists the `fusion/` folder and the token store under
-Data.
+The [Check up](admin/checkup.md) report lists the `fusion/` and
+`fusion-templates/` folders and the token store under Data.
 
 ## Sending a command's output straight to the user
 
@@ -137,7 +175,7 @@ names in the agent's `mcp_tools` list (shared with
 {
   "id": "alice",
   "fusion": true,
-  "mcp_tools": ["wxca", "microsoft365_calendar"]
+  "mcp_tools": ["metar", "microsoft365_calendar"]
 }
 ```
 

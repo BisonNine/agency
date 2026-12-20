@@ -1,4 +1,4 @@
-.PHONY: all build agency-auth install uninstall uninstall-all clean help require-golangci-lint govulncheck test test-race test-coverage test-cover-html test-regression test-maestro-host test-deb generate vet fmt fmt-check lint fix deps update-deps check run frontend frontend-deps manual manual-deps manual-check frontend-typecheck frontend-lint frontend-test release-checksums release-sign sbom
+.PHONY: all build agency-auth install uninstall uninstall-all clean help require-golangci-lint govulncheck test test-race test-coverage test-cover-html test-regression test-maestro-host test-deb generate vet fmt fmt-check lint fix deps update-deps fusion-templates check run frontend frontend-deps manual manual-deps manual-check frontend-typecheck frontend-lint frontend-test release-checksums release-sign sbom
 
 # Binary names
 BINARY_NAME=agency
@@ -407,10 +407,24 @@ deps:
 	@$(GO) mod download
 	@$(GO) mod verify
 
-## update-deps: Update dependencies
+## update-deps: Update dependencies, then the Fusion templates vendored from MCPFusion
 update-deps:
 	@$(GO) get -u ./...
 	@$(GO) mod tidy
+	@$(MAKE) --no-print-directory fusion-templates
+
+# The shipped Fusion templates copied from the MCPFusion module's configs/
+# folder (internal/fusiontemplates/files; clock.json there is our own). A test
+# in that package fails when a copy differs from the module in go.mod.
+FUSION_UPSTREAM_TEMPLATES := microsoft365.json metar.json
+FUSION_TEMPLATES_DIR := internal/fusiontemplates/files
+
+## fusion-templates: Copy the vendored Fusion templates from the MCPFusion module in go.mod
+fusion-templates:
+	@dir=$$($(GO) list -m -f '{{.Dir}}' go.bison9.com/mcpfusion) && \
+	  for f in $(FUSION_UPSTREAM_TEMPLATES); do \
+	    install -m 0644 "$$dir/configs/$$f" "$(FUSION_TEMPLATES_DIR)/$$f" || exit 1; \
+	  done
 
 ## fmt-check: Verify formatting without rewriting anything (`make fmt` fixes)
 fmt-check: require-golangci-lint
