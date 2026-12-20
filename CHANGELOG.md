@@ -2,6 +2,20 @@
 
 ## [0.6.14]
 
+### Security
+
+- **A Fusion tool's static parameters can no longer be overridden by the
+  caller** (MCPFusion 0.4.20). A parameter marked `"static": true` in a file
+  in the `fusion/` folder now always takes the value in that file. An agent
+  could previously replace it by sending an argument of the same name, even
+  though static parameters are not shown in the tool's schema: for a command
+  tool that included the program it runs (`executable`), its timeout, shell
+  use, static arguments and static environment values; for an API tool, a
+  static body field, and the file path or file name of a file upload, so a
+  different local file could have been read and uploaded. A command tool now
+  refuses such a call (see Changed); an API tool ignores the agent's value
+  and sends the configured one.
+
 ### Added
 
 - **Check up shows model entries Agency ignores.** A new marked row,
@@ -76,6 +90,24 @@
 
 ### Changed
 
+- **BREAKING: a Fusion command tool refuses an argument it does not
+  define** (MCPFusion 0.4.20). The call fails before the command runs, with
+  an error naming each such argument and listing the accepted ones, for
+  example `validation failed for argument colour: not a parameter of this
+  tool (accepted: name, note)`. This includes the name of a static
+  parameter. Such arguments used to be ignored (or, for a static parameter,
+  used). An argument that is `null` or an empty string counts as absent.
+  Migration: remove the argument from the call, or define it as a parameter
+  of the command in its file in the `fusion/` folder. Fusion API tools still
+  ignore arguments they do not define.
+- **BREAKING: a Fusion command tool refuses a value outside a parameter's
+  `validation.enum`** (MCPFusion 0.4.20), before the command runs, for
+  example `validation failed for parameter style: value must be one of:
+  plain, loud (value: weird)`. Such a value used to be passed to the
+  command. The match is exact and case-sensitive; an absent or empty
+  argument still takes its default. Migration: add the value to the
+  parameter's `enum`, or remove the `enum`. Fusion API tools already refused
+  such values.
 - **BREAKING: two models may no longer have the same `model_name`.**
   Earlier releases accepted a repeated name in `models` and described it as
   load balancing, but only one of the entries was ever used (the first
