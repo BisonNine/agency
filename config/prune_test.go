@@ -148,3 +148,66 @@ func TestRenameModelReferences(t *testing.T) {
 		t.Error("no-op rename mutated config")
 	}
 }
+
+// IgnoredModels names exactly the entries PruneInvalid drops, each with why.
+func TestIgnoredModels(t *testing.T) {
+	cfg := &Config{
+		Providers: []modelspec.Provider{
+			{Name: "p", Protocol: "openai-chat", BaseURL: "https://api.example.com/v1"},
+			{Name: "stale", Protocol: "openai", BaseURL: "https://api.example.com/v1"}, // unknown protocol
+		},
+		Models: []modelspec.Model{
+			{ModelName: "a", Model: "a-1", Provider: "p", Enabled: true},
+			{ModelName: "a", Model: "a-2", Provider: "p", Enabled: true},
+			{ModelName: "b", Model: "b-off", Provider: "p", Enabled: false},
+			{ModelName: "b", Model: "b-on", Provider: "p", Enabled: true},
+			{ModelName: "c", Model: "c-1", Provider: "ghost", Enabled: true},
+			{ModelName: "d", Model: "d-1", Provider: "stale", Enabled: true},
+			{ModelName: "e", Provider: "p", Enabled: true}, // no model id
+		},
+	}
+
+	got := cfg.IgnoredModels()
+	type want struct {
+		index, used     int
+		reason          IgnoredModelReason
+		providerIgnored bool
+	}
+	wants := []want{
+		{index: 1, used: 0, reason: ModelDuplicateName},
+		{index: 2, used: 3, reason: ModelDuplicateName},
+		{index: 4, reason: ModelUnknownProvider},
+		{index: 5, reason: ModelUnknownProvider, providerIgnored: true},
+		{index: 6, reason: ModelInvalid},
+	}
+	if len(got) != len(wants) {
+		t.Fatalf("IgnoredModels() = %+v, want %d entries", got, len(wants))
+	}
+	for i, w := range wants {
+		g := got[i]
+		if g.Index != w.index || g.Reason != w.reason || g.ProviderIgnored != w.providerIgnored {
+			t.Errorf("entry %d = {Index:%d Reason:%d ProviderIgnored:%v}, want %+v", i, g.Index, g.Reason, g.ProviderIgnored, w)
+		}
+		if w.reason == ModelDuplicateName && g.UsedIndex != w.used {
+			t.Errorf("entry %d UsedIndex = %d, want %d", i, g.UsedIndex, w.used)
+		}
+		if w.reason == ModelInvalid && g.Err == nil {
+			t.Errorf("entry %d Err = nil, want the validation error", i)
+		}
+		if g.Model.Model != cfg.Models[g.Index].Model {
+			t.Errorf("entry %d Model = %q, want the entry at Index", i, g.Model.Model)
+		}
+	}
+
+	// The same rule as PruneInvalid: what it drops is what IgnoredModels lists.
+	pruned, err := cfg.Clone()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, dm := pruned.PruneInvalid(); dm != len(got) {
+		t.Errorf("PruneInvalid dropped %d models, IgnoredModels lists %d", dm, len(got))
+	}
+	if left := pruned.IgnoredModels(); len(left) != 0 {
+		t.Errorf("IgnoredModels() after pruning = %+v, want none", left)
+	}
+}

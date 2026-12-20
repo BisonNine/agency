@@ -276,11 +276,114 @@ func (c *Config) ValidateProvider(idx int) error {
 // before names had to be unique (modelInUse) and drops the others. It mutates
 // the in-memory config only — it never writes to disk.
 func (c *Config) PruneInvalid() (droppedProviders, droppedModels int) {
+	providers, models := c.invalidEntries()
+	dropProvider := make(map[int]bool, len(providers))
+	for _, p := range providers {
+		logger.WarnCF("config", "ignoring invalid provider", map[string]any{
+			"provider": c.Providers[p.index].Name,
+			"reason":   p.reason,
+		})
+		dropProvider[p.index] = true
+	}
+	dropModel := make(map[int]bool, len(models))
+	for _, m := range models {
+		switch m.Reason {
+		case ModelInvalid:
+			logger.WarnCF("config", "ignoring invalid model", map[string]any{
+				"model":  m.Model.ModelName,
+				"reason": m.Err.Error(),
+			})
+		case ModelUnknownProvider:
+			logger.WarnCF("config", "ignoring model with unknown provider", map[string]any{
+				"model":    m.Model.ModelName,
+				"provider": m.Model.Provider,
+			})
+		case ModelDuplicateName:
+			used := c.Models[m.UsedIndex]
+			logger.WarnCF("config", "ignoring model with a duplicate name", map[string]any{
+				"model":    m.Model.ModelName,
+				"provider": m.Model.Provider,
+				"model_id": m.Model.Model,
+				"reason":   fmt.Sprintf("another entry named %q (model %q, provider %q) is used; rename or remove this one", used.ModelName, used.Model, used.Provider),
+			})
+		}
+		dropModel[m.Index] = true
+	}
+
+	keptProviders := make([]modelspec.Provider, 0, len(c.Providers)-len(providers))
+	for i := range c.Providers {
+		if !dropProvider[i] {
+			keptProviders = append(keptProviders, c.Providers[i])
+		}
+	}
+	keptModels := make([]modelspec.Model, 0, len(c.Models)-len(models))
+	for i := range c.Models {
+		if !dropModel[i] {
+			keptModels = append(keptModels, c.Models[i])
+		}
+	}
+	c.Providers = keptProviders
+	c.Models = keptModels
+	return len(providers), len(models)
+}
+
+// IgnoredModelReason is why PruneInvalid drops a model entry.
+type IgnoredModelReason int
+
+const (
+	// ModelInvalid: the entry fails ValidateModel; IgnoredModel.Err says why.
+	ModelInvalid IgnoredModelReason = iota
+	// ModelUnknownProvider: no valid provider has the entry's provider name.
+	// IgnoredModel.ProviderIgnored is set when a provider with that name is in
+	// the config but is itself dropped as invalid.
+	ModelUnknownProvider
+	// ModelDuplicateName: another valid entry has the same model_name
+	// (SameModelName) and is the one used; IgnoredModel.UsedIndex is it.
+	ModelDuplicateName
+)
+
+// IgnoredModel is a model entry PruneInvalid drops from the running config.
+type IgnoredModel struct {
+	// Index is the entry's position in Config.Models.
+	Index  int
+	Model  modelspec.Model
+	Reason IgnoredModelReason
+	// Err is the validation error (ModelInvalid only).
+	Err error
+	// ProviderIgnored: the provider is configured but invalid
+	// (ModelUnknownProvider only).
+	ProviderIgnored bool
+	// UsedIndex is the position in Config.Models of the entry with the same
+	// name that is used (ModelDuplicateName only).
+	UsedIndex int
+}
+
+// IgnoredModels returns the model entries PruneInvalid would drop from c, in
+// config order, each with why. Called on the configuration as it is in the
+// file (config.Store.Current), it is the list the running instance ignores.
+func (c *Config) IgnoredModels() []IgnoredModel {
+	_, models := c.invalidEntries()
+	return models
+}
+
+// invalidProvider is a provider entry PruneInvalid drops: its position in
+// Config.Providers and why.
+type invalidProvider struct {
+	index  int
+	reason string
+}
+
+// invalidEntries is the one rule PruneInvalid applies: the providers and
+// models it drops, in config order. A provider needs a name not used by an
+// earlier one and a valid protocol. A model must pass ValidateModel and name
+// a provider that is kept; of the models left, those that repeat a name keep
+// only the entry that ran before names had to be unique (modelInUse).
+func (c *Config) invalidEntries() ([]invalidProvider, []IgnoredModel) {
+	var providers []invalidProvider
 	seen := make(map[string]struct{}, len(c.Providers))
 	valid := make(map[string]struct{}, len(c.Providers))
-	keptProviders := make([]modelspec.Provider, 0, len(c.Providers))
 	for i := range c.Providers {
-		p := c.Providers[i]
+		p := &c.Providers[i]
 		var reason string
 		if strings.TrimSpace(p.Name) == "" {
 			reason = "name is required"
@@ -290,58 +393,37 @@ func (c *Config) PruneInvalid() (droppedProviders, droppedModels int) {
 			reason = err.Error()
 		}
 		if reason != "" {
-			logger.WarnCF("config", "ignoring invalid provider", map[string]any{
-				"provider": p.Name,
-				"reason":   reason,
-			})
-			droppedProviders++
+			providers = append(providers, invalidProvider{index: i, reason: reason})
 			continue
 		}
 		seen[p.Name] = struct{}{}
 		valid[p.Name] = struct{}{}
-		keptProviders = append(keptProviders, p)
 	}
-	c.Providers = keptProviders
 
-	keptModels := make([]modelspec.Model, 0, len(c.Models))
+	var models []IgnoredModel
+	kept := make([]modelspec.Model, 0, len(c.Models))
+	keptIndex := make([]int, 0, len(c.Models))
 	for i := range c.Models {
 		m := c.Models[i]
 		if err := ValidateModel(&m); err != nil {
-			logger.WarnCF("config", "ignoring invalid model", map[string]any{
-				"model":  m.ModelName,
-				"reason": err.Error(),
-			})
-			droppedModels++
+			models = append(models, IgnoredModel{Index: i, Model: m, Reason: ModelInvalid, Err: err})
 			continue
 		}
 		if _, ok := valid[m.Provider]; !ok {
-			logger.WarnCF("config", "ignoring model with unknown provider", map[string]any{
-				"model":    m.ModelName,
-				"provider": m.Provider,
-			})
-			droppedModels++
+			configured := slices.ContainsFunc(c.Providers, func(p modelspec.Provider) bool { return p.Name == m.Provider })
+			models = append(models, IgnoredModel{Index: i, Model: m, Reason: ModelUnknownProvider, ProviderIgnored: configured})
 			continue
 		}
-		keptModels = append(keptModels, m)
+		kept = append(kept, m)
+		keptIndex = append(keptIndex, i)
 	}
-
-	unique := make([]modelspec.Model, 0, len(keptModels))
-	for i := range keptModels {
-		m := keptModels[i]
-		if inUse := modelInUse(keptModels, m.ModelName); inUse != i {
-			logger.WarnCF("config", "ignoring model with a duplicate name", map[string]any{
-				"model":    m.ModelName,
-				"provider": m.Provider,
-				"model_id": m.Model,
-				"reason":   fmt.Sprintf("another entry named %q (model %q, provider %q) is used; rename or remove this one", keptModels[inUse].ModelName, keptModels[inUse].Model, keptModels[inUse].Provider),
-			})
-			droppedModels++
-			continue
+	for k := range kept {
+		if inUse := modelInUse(kept, kept[k].ModelName); inUse != k {
+			models = append(models, IgnoredModel{Index: keptIndex[k], Model: kept[k], Reason: ModelDuplicateName, UsedIndex: keptIndex[inUse]})
 		}
-		unique = append(unique, m)
 	}
-	c.Models = unique
-	return droppedProviders, droppedModels
+	slices.SortStableFunc(models, func(a, b IgnoredModel) int { return a.Index - b.Index })
+	return providers, models
 }
 
 func MergeAPIKeys(apiKey string, apiKeys []string) []string {

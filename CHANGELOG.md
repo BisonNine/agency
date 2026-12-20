@@ -4,6 +4,16 @@
 
 ### Added
 
+- **Check up shows model entries Agency ignores.** A new marked row,
+  **Ignored models**, appears when `config.json` has model entries the
+  running instance does not use, the same ones it logs at start and reload
+  (`ignoring model with a duplicate name`, `ignoring model with unknown
+  provider`, `ignoring invalid model`). It names each entry by its name,
+  model and provider and says why: only one entry with a name is used (and
+  which), its provider does not exist or is invalid, or the entry itself is
+  invalid. The item links to the Models page, where the entry is renamed,
+  fixed, or deleted. The row is gone once the file is fixed and reloaded.
+
 - **`file_edit` makes several changes to one file in one call.** A new
   optional argument `edits`: a list of 1 to 50 `{old_text, new_text}` pairs,
   given instead of `old_text` and `new_text`. They are applied in order, each

@@ -67,7 +67,7 @@ If every model fails, the reply starts with `All models failed` and lists each m
 
 No two models may have the same `model_name`. Names are compared exactly, including upper and lower case, ignoring spaces at either end. The Models page refuses a name already in use, and a saved configuration with a repeated name is refused, naming both entries.
 
-Older releases accepted a repeated name in `config.json` but only ever used one of the entries. If your file still has one, Agency starts and keeps using that entry (the first enabled one with the name); it ignores the others and logs `ignoring model with a duplicate name` for each at start and on every reload. Rename or delete the extra entries on the Models page.
+Older releases accepted a repeated name in `config.json` but only ever used one of the entries. If your file still has one, Agency starts and keeps using that entry (the first enabled one with the name); it ignores the others and logs `ignoring model with a duplicate name` for each at start and on every reload. Rename or delete the extra entries on the Models page. Until you do, the **Ignored models** row on [Check up](../admin/checkup.md) lists them.
 
 ## Cooldowns
 

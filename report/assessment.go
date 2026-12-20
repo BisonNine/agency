@@ -291,6 +291,12 @@ func collectAssessment(ctx context.Context, cfg *config.Config, env Environment)
 			"Not used: folder "+strconv.Quote(m.Path)+" for "+strconv.Quote(m.Name)+" not found.")
 	}
 
+	// Model entries in the file the running instance drops: they look
+	// configured on the Models page but nothing can use them.
+	if r, ok := ignoredModelsRow(cfg); ok {
+		add(r.action, r.item, r.status)
+	}
+
 	// A built-in use with no task model: voice is not transcribed, images are
 	// not described for text-only models.
 	for _, r := range taskModelAssessment(cfg) {

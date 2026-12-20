@@ -41,6 +41,7 @@ var assessmentLinks = map[string]string{
 	itemSTT:             taskModelsLink,
 	itemVision:          taskModelsLink,
 	itemHomeDir:         homeDirLink,
+	itemIgnoredModels:   modelsLink,
 }
 
 // rowLink is the WebUI location of a row: assessmentLinks, else the shell
