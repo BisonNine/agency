@@ -285,28 +285,38 @@ func TestSupervise_NoRedeliveryOfResultHandedOnHere(t *testing.T) {
 }
 
 // An interrupted task started in a task that was interrupted too (still
-// running: waiting for its relaunch or relaunched from the beginning; given
-// up; an interrupted wait; itself such a task) is ended with an error, not
-// relaunched. One whose parent finished, or whose parent's record is not in
-// the folder, is relaunched; one cooling down is left alone.
+// running: waiting for its relaunch or relaunched from the beginning;
+// relaunched since it was created, however that run ended; given up; an
+// interrupted wait; itself such a task) is ended with an error, not
+// relaunched; so is one that has reached the restart cap, never given up.
+// One whose parent's run that started it finished, or whose parent's record
+// is not in the folder, is relaunched; one cooling down is left alone; one
+// whose parent was cancelled is cancelled, at the cap too.
 func TestSupervise_ChildOfInterruptedParent(t *testing.T) {
 	giveUp := fmt.Sprintf(giveUpError, global.TaskMaxRestarts)
+	later := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	earlier := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
 	for _, tc := range []struct {
 		name       string
 		parent     *TaskRecord // nil: no record
 		parentRun  bool        // the parent has a run marker (relaunched first)
+		restarts   int         // the child's
 		retryAfter int64
 		want       string // the child's status
 	}{
-		{"parent waits for its relaunch", &TaskRecord{Status: StatusRunning}, false, -1, StatusError},
-		{"parent relaunched first", &TaskRecord{Status: StatusRunning, RetryAfter: 0}, true, -1, StatusError},
-		{"parent given up", &TaskRecord{Status: StatusError, Error: giveUp, Restarts: global.TaskMaxRestarts}, false, -1, StatusError},
-		{"parent an interrupted wait", &TaskRecord{Status: StatusError, Error: interruptedWaitError, Mode: "wait"}, false, -1, StatusError},
-		{"parent itself orphaned", &TaskRecord{Status: StatusError, Error: orphanedChildError}, false, -1, StatusError},
-		{"parent finished", &TaskRecord{Status: StatusDone}, false, -1, StatusDone},
-		{"parent failed on its own", &TaskRecord{Status: StatusError, Error: "model refused"}, false, -1, StatusDone},
-		{"parent record elsewhere", nil, false, -1, StatusDone},
-		{"child cooling down", &TaskRecord{Status: StatusRunning}, false, 3600, StatusRunning},
+		{"parent waits for its relaunch", &TaskRecord{Status: StatusRunning}, false, 0, -1, StatusError},
+		{"parent relaunched first", &TaskRecord{Status: StatusRunning, RetryAfter: 0}, true, 0, -1, StatusError},
+		{"parent relaunched and finished", &TaskRecord{Status: StatusDone, Restarts: 1, StartedAt: later}, false, 0, -1, StatusError},
+		{"parent given up", &TaskRecord{Status: StatusError, Error: giveUp, Restarts: global.TaskMaxRestarts}, false, 0, -1, StatusError},
+		{"parent an interrupted wait", &TaskRecord{Status: StatusError, Error: interruptedWaitError, Mode: "wait"}, false, 0, -1, StatusError},
+		{"parent itself orphaned", &TaskRecord{Status: StatusError, Error: orphanedChildError}, false, 0, -1, StatusError},
+		{"child at the cap, parent interrupted", &TaskRecord{Status: StatusRunning}, false, global.TaskMaxRestarts, -1, StatusError},
+		{"child at the cap, parent cancelled", &TaskRecord{Status: StatusCancelled}, false, global.TaskMaxRestarts, -1, StatusCancelled},
+		{"parent finished", &TaskRecord{Status: StatusDone}, false, 0, -1, StatusDone},
+		{"parent finished a relaunch before the restart", &TaskRecord{Status: StatusDone, Restarts: 1, StartedAt: earlier}, false, 0, -1, StatusDone},
+		{"parent failed on its own", &TaskRecord{Status: StatusError, Error: "model refused"}, false, 0, -1, StatusDone},
+		{"parent record elsewhere", nil, false, 0, -1, StatusDone},
+		{"child cooling down", &TaskRecord{Status: StatusRunning}, false, 0, 3600, StatusRunning},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mgr, ws := newTestManager(t)
@@ -334,9 +344,9 @@ func TestSupervise_ChildOfInterruptedParent(t *testing.T) {
 					}
 				}
 			}
-			writeInterrupted(t, dir, "b-child", "child", 0, nowEpoch()+tc.retryAfter)
+			writeInterrupted(t, dir, "b-child", "child", tc.restarts, nowEpoch()+tc.retryAfter)
 			child := mustRead(t, dir, "b-child")
-			child.Parent = "a-parent"
+			child.Parent, child.Channel = "a-parent", "telegram"
 			if err := writeStatus(dir, child); err != nil {
 				t.Fatal(err)
 			}
@@ -351,8 +361,8 @@ func TestSupervise_ChildOfInterruptedParent(t *testing.T) {
 			if got.Status != tc.want {
 				t.Fatalf("child = %+v, want status %s", got, tc.want)
 			}
-			if tc.want == StatusError {
-				if got.Error != orphanedChildError || got.Restarts != 0 {
+			if tc.want == StatusError || tc.want == StatusCancelled {
+				if got.Restarts != tc.restarts || (tc.want == StatusError && got.Error != orphanedChildError) {
 					t.Fatalf("child = %+v, want it ended unrelaunched", got)
 				}
 				if slices.Contains(listRunUUIDs(dir), "b-child") {
@@ -365,5 +375,46 @@ func TestSupervise_ChildOfInterruptedParent(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A wait task whose turn stopped waiting goes on in the background; its
+// result is then owed, and its receipt comes through the call's slot.
+func TestDetach_ResultOwedWithTheCallsReceipt(t *testing.T) {
+	ws := t.TempDir()
+	release := make(chan struct{})
+	mgr := NewSubagentManager(SubagentManagerConfig{
+		Workspace: ws, Live: NewLiveSet(), CallerAgentID: "alice",
+		RunFull: func(ctx context.Context, agentID, task, model, card string, media []string) (*global.SyncResult, func(), error) {
+			<-release
+			return echoRunFull(ctx, agentID, task, model, card, media)
+		},
+	})
+	callCtx, stop := context.WithCancel(tools.CallContext(context.Background(), "telegram", "42"))
+	delivered := make(chan *toolkit.Result, 1)
+	stop() // the turn has stopped waiting before the task finishes
+	res, err := mgr.Run(callCtx, "work", "job", "", "telegram", "42", "", "", nil,
+		func(_ context.Context, r *toolkit.Result) { delivered <- r })
+	if err != nil || !strings.Contains(res.ForLLM, "Stopped waiting") {
+		t.Fatalf("Run = %+v, %v; want it detached", res, err)
+	}
+	close(release)
+	select {
+	case <-delivered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the detached task's result was not delivered")
+	}
+	dir := filepath.Join(ws, "tasks")
+	recs := listStatusRecords(dir)
+	if len(recs) != 1 || !recs[0].AwaitingDelivery || recs[0].Mode != "callback" {
+		t.Fatalf("records = %+v, want one detached task owed its delivery", recs)
+	}
+	receipt := tools.ResultReceipt(callCtx)
+	if receipt == nil {
+		t.Fatal("the call's slot holds no receipt")
+	}
+	receipt()
+	if mustRead(t, dir, recs[0].UUID).AwaitingDelivery {
+		t.Fatal("the receipt did not clear the record")
 	}
 }

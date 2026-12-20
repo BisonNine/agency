@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/tenebris-tech/alerter"
@@ -567,9 +568,10 @@ const orphanedChildError = "interrupted by a restart and not relaunched: the tas
 // parentInterrupted reports that rec was started in a task whose record, in
 // the same tasks folder, says it was interrupted: still running (it waits
 // for its relaunch, or has been relaunched from the beginning, so it starts
-// its own tasks again), given up, or ended as an interrupted task itself.
-// Called once rec is past its cooldown, so rec is never a task the parent's
-// current run has just started.
+// its own tasks again), given up, or ended as an interrupted task itself; or
+// relaunched after rec was created (its current run, however it ended, is
+// not the one that started rec). Called only for a task that is not one the
+// parent's current run has just started (past its cooldown, or relaunched).
 func (sm *SubagentManager) parentInterrupted(dir string, rec *TaskRecord) bool {
 	if rec.Parent == "" {
 		return false
@@ -577,6 +579,9 @@ func (sm *SubagentManager) parentInterrupted(dir string, rec *TaskRecord) bool {
 	parent, err := readStatus(dir, rec.Parent)
 	if err != nil {
 		return false
+	}
+	if parent.Restarts > 0 && startedAfter(parent.StartedAt, rec.CreatedAt) {
+		return true
 	}
 	switch parent.Status {
 	case StatusRunning:
@@ -586,6 +591,17 @@ func (sm *SubagentManager) parentInterrupted(dir string, rec *TaskRecord) bool {
 			parent.Error == fmt.Sprintf(giveUpError, parent.Restarts)
 	}
 	return false
+}
+
+// startedAfter reports that RFC 3339 time started is later than created;
+// false when either does not parse.
+func startedAfter(started, created string) bool {
+	s, err := time.Parse(time.RFC3339, started)
+	if err != nil {
+		return false
+	}
+	c, err := time.Parse(time.RFC3339, created)
+	return err == nil && s.After(c)
 }
 
 // superviseOne relaunches task id when its record still says running and
@@ -607,9 +623,6 @@ func (sm *SubagentManager) superviseOne(dir, id string, now int64, cbFor func(re
 		clearRun(dir, id) // stale marker for an already-terminal task
 		return nil
 	}
-	if rec.Restarts >= global.TaskMaxRestarts {
-		return sm.giveUp(dir, rec, cbFor)
-	}
 	if sm.parentCancelled(dir, rec) {
 		// Its parent was cancelled while it waited to be relaunched: it is
 		// cancelled with it.
@@ -619,10 +632,9 @@ func (sm *SubagentManager) superviseOne(dir, id string, now int64, cbFor func(re
 		clearRun(dir, id)
 		return nil
 	}
-	if now < rec.RetryAfter {
-		return nil // cooling down
-	}
-	if sm.parentInterrupted(dir, rec) {
+	// A task in its first cooldown may be one its parent's current run has
+	// just started (its worker not yet live): not judged by its parent yet.
+	if (rec.Restarts > 0 || now >= rec.RetryAfter) && sm.parentInterrupted(dir, rec) {
 		// Its parent starts its own tasks again, or has given up: relaunching
 		// this one would only repeat its work for no one.
 		rec.Status, rec.Error, rec.FinishedAt = StatusError, orphanedChildError, nowRFC()
@@ -633,6 +645,12 @@ func (sm *SubagentManager) superviseOne(dir, id string, now int64, cbFor func(re
 			"uuid": id, "name": rec.Name, "owner": sm.ownerAgentID, "parent": rec.Parent,
 		})
 		return nil
+	}
+	if rec.Restarts >= global.TaskMaxRestarts {
+		return sm.giveUp(dir, rec, cbFor)
+	}
+	if now < rec.RetryAfter {
+		return nil // cooling down
 	}
 	if sm.hooks.decided != nil {
 		sm.hooks.decided(id)

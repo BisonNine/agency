@@ -421,6 +421,11 @@ func (al *AgentLoop) processSessionMessage(ctx context.Context, msg bus.InboundM
 	if al.isCancelCommand(msg.Content) {
 		cause := &userCancelError{chat: queuedChat(msg)}
 		dropped := ss.cancel(cause)
+		// Dropped for good: a background result among them is not owed
+		// any more.
+		for _, m := range dropped {
+			msgDropped(m)
+		}
 		al.publishCancelledReplies(ctx, dropped, cause)
 		al.runTurn(ctx, ctx, msg)
 		return

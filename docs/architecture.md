@@ -1098,10 +1098,13 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   status `error`, "gave up after N interrupted restarts") and that error is
   delivered through `cbFor` like a finished task's result. A task started in a
   task whose record says it was interrupted too (still `running`, given up,
-  `interruptedWaitError`, or itself such a task) is not relaunched but ended
-  `error`, `orphanedChildError` (`parentInterrupted`, same tasks folder only,
-  checked after the cooldown so a fresh child of a running parent is never
-  taken for one). A result is in memory until the turn it re-enters stores it,
+  `interruptedWaitError`, itself such a task, or relaunched since the child
+  was created: `Restarts` > 0 and its `StartedAt` after the child's
+  `CreatedAt`, however that run ended) is not relaunched but ended `error`,
+  `orphanedChildError` (`parentInterrupted`, same tasks folder only, never
+  for a child in its first cooldown, which may be a fresh child of the
+  parent's current run). The cancelled-parent and interrupted-parent checks
+  run before the restart cap, so such a child never gets a give-up delivery. A result is in memory until the turn it re-enters stores it,
   so its delivery is tracked: when a task whose result goes to a conversation
   (`resultGoesToConversation`: not an internal channel, or `agent_message`)
   ends, its record gets `AwaitingDelivery` before the callback fires, and the
@@ -1112,7 +1115,11 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   `publishMCPAsyncToLLM` and `taskPointerCallback` copy it to
   `bus.InboundMessage.OnStored` (merged messages keep every one), and
   `processSystemMessage` calls it from `startModelLoop` (`processOptions.OnStored`),
-  once the message is stored, or at once when it drops the message for good. A
+  once the message is stored, or at once when it drops the message for good
+  (no origin, internal channel, agent gone, or dropped from the queue by
+  `/cancel`). `BeforeLoop` runs after the SDK has stored the message and
+  assembled the context, not at the store itself, so an assembly failure
+  leaves the record owed until the next restart delivers it again. A
   wait task's result returns in its call and a cancelled task sends none, so
   neither is tracked. The first supervisor pass of each manager
   (`redeliverResults`) delivers again, `Silent` (to the agent, not the chat),

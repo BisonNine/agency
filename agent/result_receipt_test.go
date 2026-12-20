@@ -7,10 +7,14 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"go.bison9.com/agent/spawnllm"
 	"go.bison9.com/agent/toolkit"
@@ -18,6 +22,7 @@ import (
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/routing"
 	"go.bison9.com/agency/tools"
+	toolsagents "go.bison9.com/agency/tools/agents"
 )
 
 // A background result goes to the agent with the receipt its task
@@ -125,5 +130,62 @@ func TestMergeMessages_KeepsEveryReceipt(t *testing.T) {
 	}
 	if none := mergeMessages([]bus.InboundMessage{{Content: "one"}, {Content: "two"}}); none.OnStored != nil {
 		t.Fatal("merged messages without receipts have one")
+	}
+}
+
+// A background result /cancel drops from the queue is dropped for good: its
+// receipt is called, so a restart does not deliver it again.
+func TestCancel_DroppedResultIsNotOwed(t *testing.T) {
+	al, msgBus, p := newBlockingLoop(t, newTestConfig(t))
+	agent := al.registry.Default()
+	dir := filepath.Join(agent.Workspace, "tasks")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const id = "11111111-2222-3333-4444-555555555555"
+	writeRecord := func() {
+		data, err := json.Marshal(map[string]any{
+			"uuid": id, "name": "report", "owner_agent_id": agent.ID, "mode": "callback", "task": "t",
+			"channel": "test", "chat_id": "c1", "status": "done", "awaiting_delivery": true,
+			"created_at": time.Now().UTC().Format(time.RFC3339), "results_path": "tasks/" + id + "-results.json",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, id+"-status.json"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeRecord()
+
+	go dispatch(al, inbound("c1", "id1", "m1"))
+	p.waitStarted(t)
+	al.runTaskSupervision() // the first pass delivers the owed result again
+	result, ok := msgBus.ConsumeInbound(context.Background())
+	if !ok || result.OnStored == nil || !strings.Contains(result.Content, id) {
+		t.Fatalf("redelivered result = %+v", result)
+	}
+	dispatch(al, result) // queued behind the running turn
+	dispatch(al, inbound("c1", "id3", "/cancel"))
+	nextOutbound(t, msgBus)
+	al.activeRequests.Wait()
+
+	owed := func() bool {
+		data, err := os.ReadFile(filepath.Join(dir, id+"-status.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Contains(string(data), "awaiting_delivery")
+	}
+	if owed() {
+		t.Fatal("the result /cancel dropped is still owed")
+	}
+	redelivered := 0
+	toolsagents.NewSubagentManager(toolsagents.SubagentManagerConfig{Workspace: agent.Workspace, Live: toolsagents.NewLiveSet()}).
+		SuperviseOnce(time.Now().Unix(), func(*toolsagents.TaskRecord) toolkit.AsyncCallback {
+			return func(context.Context, *toolkit.Result) { redelivered++ }
+		})
+	if redelivered != 0 {
+		t.Fatalf("delivered %d results after a restart", redelivered)
 	}
 }
