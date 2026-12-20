@@ -113,6 +113,14 @@
 
 ### Fixed
 
+- **Stopping the device channel now ends every device connection before it
+  returns.** On a stop, restart, or config reload, connections still in their
+  handshake were left open until the 15-second handshake timeout, and the
+  handlers of closed connections could still run (and log) after the channel
+  reported "Device channel stopped". The channel now closes both and waits
+  for their handlers, up to 10 seconds, logging a warning if any is still
+  running then. A connection attempt that reaches a stopped channel is
+  refused with HTTP 503.
 - **`agent_spawn` transcribes again without a `task`.** A call with `kind`
   `stt` and no `task` was refused with `"task" is required`, although
   transcription takes none. `task` is no longer marked required in the tool's

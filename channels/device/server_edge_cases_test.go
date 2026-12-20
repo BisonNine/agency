@@ -331,14 +331,47 @@ func TestHandshake_BestEffortWrites(t *testing.T) {
 	})
 }
 
-// A device that completes its handshake after the server stopped is closed
-// with "going away" before hello-ok.
+// A request that arrives after the server stopped is refused before the
+// upgrade.
 func TestHandshake_AfterCloseAll(t *testing.T) {
 	srv, _, wsURL := newTestServer(t, ServerOptions{ServerVersion: "test-1", AutoApprove: true})
-	srv.CloseAll()
-	_, _, code := rawConnect(t, newEmulator(t), wsURL, connectOpts{role: gatewayproto.RoleNode, wantClosed: true})
-	if code != websocket.CloseGoingAway {
-		t.Fatalf("close code = %d, want %d", code, websocket.CloseGoingAway)
+	srv.CloseAll(context.Background())
+	conn, status, err := dial(t, wsURL)
+	if err == nil || conn != nil {
+		t.Fatal("dial after CloseAll succeeded, want it refused")
+	}
+	if status != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want %d", status, http.StatusServiceUnavailable)
+	}
+}
+
+// CloseAll closes authenticated connections with "going away", closes
+// connections still in their handshake, and returns only once every
+// connection handler has exited, so nothing of a stopped channel runs on.
+func TestCloseAll_WaitsForHandlers(t *testing.T) {
+	srv, _, wsURL := newTestServer(t, ServerOptions{ServerVersion: "test-1", AutoApprove: true})
+	authed := mustOpen(t, newEmulator(t), wsURL, "")
+	dialRaw(t, wsURL) // upgraded, challenge read, connect never sent
+	if n := srv.preauth.Load(); n != 1 {
+		t.Fatalf("pre-auth connections = %d, want 1", n)
+	}
+
+	start := time.Now()
+	srv.CloseAll(context.Background())
+	if elapsed := time.Since(start); elapsed >= handshakeTimeout {
+		t.Fatalf("CloseAll took %v; the pending handshake was not closed", elapsed)
+	}
+	if n := srv.preauth.Load(); n != 0 {
+		t.Errorf("pre-auth handlers still running after CloseAll: %d", n)
+	}
+	srv.liveMu.Lock()
+	live, pending := len(srv.live), len(srv.pending)
+	srv.liveMu.Unlock()
+	if live != 0 || pending != 0 {
+		t.Errorf("after CloseAll: %d live and %d pending connections, want none", live, pending)
+	}
+	if code := readUntilClose(t, authed, 2*time.Second); code != websocket.CloseGoingAway {
+		t.Errorf("authenticated connection close code = %d, want %d", code, websocket.CloseGoingAway)
 	}
 }
 

@@ -50,6 +50,10 @@ const (
 	// deviceSendQueueSize is how many frames may wait for a connection's
 	// writer. Senders never block: a connection whose queue is full is closed.
 	deviceSendQueueSize = 256
+	// handlerDrainTimeout caps how long CloseAll waits for the connection
+	// handlers it closed to exit. Each is bounded on its own by the write
+	// timeouts above; this only guards a stop against one that is not.
+	handlerDrainTimeout = 10 * time.Second
 )
 
 // ServerOptions configures a gateway protocol Server.
@@ -93,11 +97,16 @@ type Server struct {
 	conns       sync.Map // chatID -> *liveConn (the newest connection per device)
 
 	// live is every post-handshake connection, so a stop or a device removal
-	// can close all of them, not only the newest per device. stopped refuses
-	// connections that finish their handshake after CloseAll.
-	liveMu  sync.Mutex
-	live    map[*liveConn]struct{}
-	stopped bool
+	// can close all of them, not only the newest per device. pending is every
+	// upgraded connection still in its handshake, so a stop can close those
+	// too. stopped refuses new requests, and connections that finish their
+	// handshake, after CloseAll. handlers counts the HandleWS calls (and
+	// their writers) admitted before CloseAll, which waits for them to exit.
+	liveMu   sync.Mutex
+	live     map[*liveConn]struct{}
+	pending  map[*connWriter]struct{}
+	stopped  bool
+	handlers sync.WaitGroup
 
 	throttle *authThrottle
 	preauth  atomic.Int32        // connections upgraded but not yet authenticated
@@ -413,6 +422,40 @@ func (w *connWriter) ping() error {
 	return w.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(deviceWriteTimeout))
 }
 
+// admit counts a HandleWS call for CloseAll to wait on; false once CloseAll
+// has run. The Add happens under liveMu before stopped is set, so it never
+// races CloseAll's Wait.
+func (s *Server) admit() bool {
+	s.liveMu.Lock()
+	defer s.liveMu.Unlock()
+	if s.stopped {
+		return false
+	}
+	s.handlers.Add(1)
+	return true
+}
+
+// trackPending records an upgraded connection still in its handshake; false
+// once CloseAll has run.
+func (s *Server) trackPending(cw *connWriter) bool {
+	s.liveMu.Lock()
+	defer s.liveMu.Unlock()
+	if s.stopped {
+		return false
+	}
+	if s.pending == nil {
+		s.pending = map[*connWriter]struct{}{}
+	}
+	s.pending[cw] = struct{}{}
+	return true
+}
+
+func (s *Server) untrackPending(cw *connWriter) {
+	s.liveMu.Lock()
+	delete(s.pending, cw)
+	s.liveMu.Unlock()
+}
+
 // register records a post-handshake connection; false once CloseAll has run.
 func (s *Server) register(lc *liveConn) bool {
 	s.liveMu.Lock()
@@ -420,6 +463,7 @@ func (s *Server) register(lc *liveConn) bool {
 	if s.stopped {
 		return false
 	}
+	delete(s.pending, lc.cw)
 	if s.live == nil {
 		s.live = map[*liveConn]struct{}{}
 	}
@@ -446,15 +490,41 @@ func (s *Server) liveConns(keep func(*liveConn) bool) []*liveConn {
 	return out
 }
 
-// CloseAll closes every open device connection with a going-away close frame
-// and refuses connections that complete their handshake afterwards. The
-// channel calls it when it stops, so devices reconnect to its replacement at
-// once instead of staying attached to a dead channel.
-func (s *Server) CloseAll() {
+// CloseAll closes every open device connection, authenticated ones with a
+// going-away close frame, refuses new requests and connections that complete
+// their handshake afterwards, and waits for every connection handler to exit
+// (until ctx is done or handlerDrainTimeout passes). The channel calls it when
+// it stops, so devices reconnect to its replacement at once instead of staying
+// attached to a dead channel, and nothing of the stopped channel runs on.
+// http.Server.Close does not track hijacked WebSockets, so this is what ends
+// them.
+func (s *Server) CloseAll(ctx context.Context) {
 	s.liveMu.Lock()
 	s.stopped = true
+	pending := make([]*connWriter, 0, len(s.pending))
+	for cw := range s.pending {
+		pending = append(pending, cw)
+	}
 	s.liveMu.Unlock()
+	for _, cw := range pending {
+		cw.close()
+	}
 	closeAll(s.liveConns(func(*liveConn) bool { return true }), websocket.CloseGoingAway, "server shutdown")
+
+	drained := make(chan struct{})
+	go func() {
+		s.handlers.Wait()
+		close(drained)
+	}()
+	timer := time.NewTimer(handlerDrainTimeout)
+	defer timer.Stop()
+	select {
+	case <-drained:
+	case <-ctx.Done():
+		logger.WarnC("device", "stopped waiting for device connection handlers: "+ctx.Err().Error())
+	case <-timer.C:
+		logger.WarnC("device", "device connection handlers still running after "+handlerDrainTimeout.String())
+	}
 }
 
 // closeAll closes conns in parallel, so a stuck socket's close-frame timeout
@@ -489,6 +559,11 @@ func (s *Server) stillAuthorized(ctx context.Context, lc *liveConn) bool {
 
 // HandleWS upgrades an HTTP request to the gateway protocol and runs the handshake.
 func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
+	if !s.admit() {
+		http.Error(w, "server shutting down", http.StatusServiceUnavailable)
+		return
+	}
+	defer s.handlers.Done()
 	if s.preauth.Add(1) > channels.DeviceMaxPreauthConns {
 		s.preauth.Add(-1)
 		logger.WarnCF("device", "too many connections awaiting authentication", map[string]any{"remoteIp": clientIP(r)})
@@ -509,6 +584,11 @@ func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
 	// payload limit, which applies only once the handshake has succeeded.
 	conn.SetReadLimit(gatewayproto.MaxPreauthPayloadBytes)
 	cw := newConnWriter(conn)
+	if !s.trackPending(cw) {
+		cw.close()
+		return
+	}
+	defer s.untrackPending(cw)
 
 	connID := randomToken(16)
 	nonce := randomToken(16)
@@ -561,7 +641,7 @@ func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
 	if err := cw.writeJSON(gatewayproto.NewOKResponse(hello.id, hello.payload)); err != nil {
 		return
 	}
-	go cw.run()
+	s.handlers.Go(cw.run)
 
 	setReadDeadline(conn, time.Time{})
 	s.serveLoop(r.Context(), lc)
@@ -909,6 +989,12 @@ func (s *Server) serveLoop(ctx context.Context, lc *liveConn) {
 	defer ping.Stop()
 
 	done := make(chan struct{})
+	// Whichever way the loop ends, close the connection and wait for the
+	// reader, so nothing of this connection outlives its handler.
+	defer func() {
+		lc.cw.close()
+		<-done
+	}()
 	go func() {
 		defer close(done)
 		for {

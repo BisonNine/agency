@@ -464,10 +464,10 @@ func newDeviceServer(addr string, handler http.Handler) *http.Server {
 
 // Stop shuts down the device listener, closes every open device connection
 // (http.Server.Close does not track the hijacked WebSockets, so they would
-// otherwise stay attached to a dead channel) and closes the store. It returns
-// once the serve loop has exited, so the port is free for a restarted channel
-// to bind.
-func (c *DeviceChannel) Stop(_ context.Context) error {
+// otherwise stay attached to a dead channel) and waits for their handlers to
+// exit, bounded by ctx, then closes the store. It returns once the serve loop
+// has exited, so the port is free for a restarted channel to bind.
+func (c *DeviceChannel) Stop(ctx context.Context) error {
 	c.SetRunning(false)
 	if c.cancel != nil {
 		c.cancel()
@@ -475,7 +475,7 @@ func (c *DeviceChannel) Stop(_ context.Context) error {
 	if c.loopDone != nil {
 		<-c.loopDone
 	}
-	c.server.CloseAll()
+	c.server.CloseAll(ctx)
 	if c.store != nil {
 		utils.CloseQuietly(c.store)
 	}
