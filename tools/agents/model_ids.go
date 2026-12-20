@@ -57,7 +57,8 @@ func (sm *SubagentManager) modelID(name string) string {
 }
 
 // matchWorkerModel resolves model among a spawn's worker candidates: by name
-// or API model id first (MatchCandidate), else by the model's id.
+// first (MatchCandidate), else by the model's id; never by the provider's API
+// model string.
 func (sm *SubagentManager) matchWorkerModel(cands []models.Candidate, model string) (models.Candidate, bool) {
 	if c, ok := MatchCandidate(cands, model); ok {
 		return c, true

@@ -15,6 +15,13 @@
   different local file could have been read and uploaded. A command tool now
   refuses such a call (see Changed); an API tool ignores the agent's value
   and sends the configured one.
+- **An agent can no longer choose a model by the provider's API model
+  string.** `agent_spawn`'s `model` without `kind`, and a Maestro task's
+  `llm_model_id` and `qa_llm_model_id`, accepted the model entry's `model`
+  (the vendor's model identifier) as well as its name. Several entries may
+  share that string, so an agent could run on a different entry from the one
+  intended. They now take only a model's name or its id; anything else is
+  refused before any model is called (see Changed).
 
 ### Added
 
@@ -132,6 +139,13 @@
 
 ### Changed
 
+- **BREAKING:** `agent_spawn`'s `model` (sub-agent mode, without `kind`) no
+  longer accepts the provider's API model string; neither does a Maestro
+  task's `llm_model_id` or `qa_llm_model_id`. Such a value is refused like an
+  unknown model, with the list of usable models as `<id>  <name>` (a Maestro
+  task fails at once, without retry). Migration: pass the model's name or id;
+  `agent_models` lists them. Task-model mode (`kind`) already took only names
+  and ids.
 - **BREAKING: a Fusion command tool refuses an argument it does not
   define** (MCPFusion 0.4.20). The call fails before the command runs, with
   an error naming each such argument and listing the accepted ones, for

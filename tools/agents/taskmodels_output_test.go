@@ -153,7 +153,7 @@ func TestSpawnToolText(t *testing.T) {
 	if d := desc("output"); !strings.Contains(d, "kind text or stt") || !strings.Contains(d, "must not exist") {
 		t.Errorf("output = %q", d)
 	}
-	if d := desc("model"); !strings.Contains(d, "Without kind") || !strings.Contains(d, "With kind text") || !strings.Contains(d, "exact model name") {
+	if d := desc("model"); !strings.Contains(d, "Without kind") || !strings.Contains(d, "With kind text") || !strings.Contains(d, "exactly as written with kind") || !strings.Contains(d, "never the provider's API model string") {
 		t.Errorf("model = %q", d)
 	}
 	for _, want := range []string{"NOT a subagent", "never to save a file", "'output'", "different 'model'"} {

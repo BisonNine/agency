@@ -59,7 +59,12 @@ Agency is an independent Go project; it began as a fork on 2026-03-20 (the READM
   copied with its id a new one (`dropCopiedModelIDs`, only for a repeat the
   config before the save did not have). `agent_spawn` resolves `model` by name first, then by id
   (`Config.ModelNameByID`), in both modes, among the same models
-  (`SubagentManager.matchWorkerModel`, `taskModelHost.namedModel`); refusals
+  (`SubagentManager.matchWorkerModel`, `taskModelHost.namedModel`); never by
+  the provider's API model string (`MatchCandidate` compares `Candidate.Name`
+  only: several entries may share one, and an agent must not reach a model
+  through it; the same holds for Maestro's `llm_model_id` via `RunSync`, the
+  runner's re-check in `runSubagentTask`, and forum clones and fresh
+  participants); a value that matches nothing is refused, never passed on; refusals
   list `<id>  <name>` lines (`toolsagents.ModelChoices`), ending with a
   pointer to `agent_models` when the caller has it (`ModelsToolHint`); task
   and spawn log lines carry `model_id`. `agent_models` lists the same set:
@@ -768,7 +773,7 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   for images."), candidates (the named one, else the kind's list in order;
   a name is matched by `namedModel` on the model name
   (`MatchCandidate` over names), then the model id (`Config.ModelNameByID`);
-  an API id, shared by several models, is refused; against
+  an API model string, shared by several models, is refused; against
   `nameableModels`: the kind's
   list, and for text also the caller's own worker candidates
   (`taskModelHost.ownModels`, the same closure as the spawner's

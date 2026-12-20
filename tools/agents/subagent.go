@@ -250,17 +250,18 @@ func normalizeModelName(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
-// MatchCandidate reports whether model names one of the candidates, matching the
-// user-facing Name (model_name) first, then the wire Model. Matching is
-// case-insensitive and tolerant of surrounding quotes and extra whitespace.
-// Returns the matched candidate.
+// MatchCandidate reports whether model names one of the candidates by its
+// user-facing Name (model_name), case-insensitive and tolerant of surrounding
+// quotes and extra whitespace. It never matches the provider's API model
+// string (the candidate's Model): several models may share one, and an agent
+// must not choose a model by it. Returns the matched candidate.
 func MatchCandidate(candidates []models.Candidate, model string) (models.Candidate, bool) {
 	m := normalizeModelName(model)
 	if m == "" {
 		return models.Candidate{}, false
 	}
 	for _, c := range candidates {
-		if strings.EqualFold(normalizeModelName(c.Name), m) || strings.EqualFold(normalizeModelName(c.Model), m) {
+		if strings.EqualFold(normalizeModelName(c.Name), m) {
 			return c, true
 		}
 	}

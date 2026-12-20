@@ -145,6 +145,25 @@ func TestTaskModelHost_UnknownModelListsNames(t *testing.T) {
 	}
 }
 
+// The provider's API model string of a model the call could use names no
+// model: it is refused like an unknown name, and nothing reaches the vendor.
+func TestTaskModelHost_APIModelStringRefused(t *testing.T) {
+	e := newTaskHostEnv(t, withOwnModels)
+	for _, model := range []string{"chat-b-wire", "GROK-WIRE"} {
+		req := toolsagents.TaskModelRequest{Kind: "text", Model: model, Prompt: "hi"}
+		want := `Model "` + model + `" can't be used for text; use one of these, by id or by model name exactly as written:` + listed(`"chat-a", "chat-b", "`+grokName+`"`)
+		if got := e.check(t, "alice", req); got != want {
+			t.Errorf("Check(%q) = %q, want %q", model, got, want)
+		}
+		if _, err := e.run(t, "alice", req); err == nil || err.Error() != want {
+			t.Errorf("Run(%q) = %v, want %q", model, err, want)
+		}
+	}
+	if calls := e.vendor.calls(); len(calls) != 0 {
+		t.Errorf("a refused call reached the vendor: %v", calls)
+	}
+}
+
 // image, tts and stt take only their own list: an own model is refused.
 func TestTaskModelHost_OwnModelOnlyForText(t *testing.T) {
 	e := newTaskHostEnv(t, withOwnModels)

@@ -8,6 +8,7 @@ package agents
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -31,9 +32,11 @@ func TestMatchAndPromoteCandidate(t *testing.T) {
 	if m, ok := MatchCandidate(c, "pro"); !ok || m.Model != "pro-wire" {
 		t.Fatalf("alias match failed: %+v ok=%v", m, ok)
 	}
-	// Match by wire model.
-	if _, ok := MatchCandidate(c, "flash-wire"); !ok {
-		t.Fatal("wire-model match failed")
+	// The provider's API model string is not a model's name: no match.
+	for _, in := range []string{"flash-wire", "PRO-WIRE", ` "pro-wire" `} {
+		if m, ok := MatchCandidate(c, in); ok {
+			t.Fatalf("API model string %q matched %+v", in, m)
+		}
 	}
 	// No match.
 	if _, ok := MatchCandidate(c, "gpt-9"); ok {
@@ -206,7 +209,6 @@ func TestSpawner_ModelByID(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{" 7B20E4 ", "Pro"},
 		{"Pro", "Pro"},
-		{"flash-wire", "flash-wire"},
 		{"3fa9c1", "3fa9c1"}, // a model named like another's id is matched by name
 	} {
 		gotModel = ""
@@ -241,5 +243,68 @@ func TestSpawner_ModelByID(t *testing.T) {
 	}
 	if _, err := sp.RunSync(context.Background(), "do it", "7b20e4"); err != nil || gotModel != "Pro" {
 		t.Fatalf("RunSync by id: %v, ran %q", err, gotModel)
+	}
+}
+
+// Several models may share one provider API model string, and an agent must
+// not pick a model by it: a spawn or a Maestro dispatch (RunSync) given it is
+// refused before anything runs, with the refusal listing each worker model
+// by id and name, and each model sharing it is reached by its own name (in
+// any of the lenient forms) or id.
+func TestSpawner_SharedAPIModelString(t *testing.T) {
+	cfg := &config.Config{Models: []modelspec.Model{
+		{ID: "a1b2c3", ModelName: "Alice fast"},
+		{ID: "d4e5f6", ModelName: "Bob careful"},
+	}}
+	var ran int
+	var gotModel string
+	mgr := NewSubagentManager(SubagentManagerConfig{
+		Workspace: t.TempDir(), Live: NewLiveSet(), CallerAgentID: "alice",
+		SelfResolver: func() []models.Candidate {
+			return []models.Candidate{
+				{Provider: "p", Model: "shared-wire", Name: "Alice fast"},
+				{Provider: "p", Model: "shared-wire", Name: "Bob careful"},
+			}
+		},
+		Config: func() *config.Config { return cfg },
+		RunFull: func(_ context.Context, _, task, model, _ string, _ []string) (*global.SyncResult, func(), error) {
+			ran++
+			gotModel = model
+			return &global.SyncResult{Content: task, Iterations: 1}, func() {}, nil
+		},
+	})
+	sp := NewSpawner(mgr)
+
+	want := "model %q is not available for agent \"alice\"; choose one of its worker models, by id or by name:\n" +
+		"  a1b2c3  Alice fast\n  d4e5f6  Bob careful"
+	for _, in := range []string{"shared-wire", "SHARED-WIRE", ` "shared-wire" `} {
+		res := mustSpawn(t, sp, context.Background(), global.SpawnRequest{Mode: global.SpawnAndWait, Task: "do it", Model: in})
+		if wantIn := fmt.Sprintf(want, in); !res.IsError || res.ForLLM != wantIn {
+			t.Errorf("Spawn(%q) = %+v\nwant refusal %q", in, res, wantIn)
+		}
+		if _, err := sp.RunSync(context.Background(), "do it", in); !errors.Is(err, global.ErrModelNotAvailable) {
+			t.Errorf("RunSync(%q) = %v, want ErrModelNotAvailable", in, err)
+		}
+	}
+	if ran != 0 {
+		t.Fatalf("a worker ran %d times on an API model string", ran)
+	}
+
+	for _, tc := range []struct{ in, want string }{
+		{"Alice fast", "Alice fast"},
+		{"  alice   FAST ", "Alice fast"},
+		{"“Bob careful”", "Bob careful"},
+		{"a1b2c3", "Alice fast"},
+		{"D4E5F6", "Bob careful"},
+	} {
+		gotModel = ""
+		res := mustSpawn(t, sp, context.Background(), global.SpawnRequest{Mode: global.SpawnAndWait, Task: "do it", Model: tc.in})
+		if res.IsError {
+			t.Fatalf("Spawn(%q) refused: %s", tc.in, res.ForLLM)
+		}
+		got, ok := MatchCandidate(mgr.CandidatesFor(""), gotModel)
+		if !ok || got.Name != tc.want {
+			t.Errorf("Spawn(%q) ran model %q (%+v), want %q", tc.in, gotModel, got, tc.want)
+		}
 	}
 }
