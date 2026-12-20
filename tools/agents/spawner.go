@@ -94,6 +94,9 @@ func (s *Spawner) Spawn(ctx context.Context, req global.SpawnRequest) (*toolspec
 	if strings.TrimSpace(req.Kind) != "" {
 		return s.spawnTask(ctx, req)
 	}
+	if strings.TrimSpace(req.Output) != "" {
+		return &toolspec.Result{IsError: true, ForLLM: OutputKindsRefusal}, nil
+	}
 	if len(req.Files) > 0 || req.Voice != "" || req.Format != "" {
 		return &toolspec.Result{IsError: true, ForLLM: "files, voice and format are for task models: give kind too."}, nil
 	}

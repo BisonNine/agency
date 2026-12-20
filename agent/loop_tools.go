@@ -222,18 +222,21 @@ func (al *AgentLoop) newSpawner(
 	candidateResolver func(string) ([]models.Candidate, bool),
 	spawnAllowlist func(callerID, targetID string) bool,
 ) *toolsagents.Spawner {
+	// The models a self-spawn may run are the ones a text task-model call
+	// may also name.
+	selfCandidates := func() []models.Candidate { return al.workerCandidates(currentAgent) }
 	spawnMgr := toolsagents.NewSubagentManager(toolsagents.SubagentManagerConfig{
 		Workspace:         currentAgent.Workspace,
 		Live:              al.taskLive,
 		Tasks:             al.tasks,
 		ShuttingDown:      al.stopping.Load,
-		SelfResolver:      func() []models.Candidate { return al.workerCandidates(currentAgent) },
+		SelfResolver:      selfCandidates,
 		CallerAgentID:     agentID,
 		CandidateResolver: candidateResolver,
 		WorkerModelsSet:   al.hasWorkerModels,
 		RunFull:           al.runSubagentTask,
 		Alerter:           al.Alerter(),
-		TaskRunner:        &taskModelHost{al: al, clone: cloneMarker(currentAgent), id: currentAgent.Identity()},
+		TaskRunner:        &taskModelHost{al: al, clone: cloneMarker(currentAgent), id: currentAgent.Identity(), ownModels: selfCandidates},
 		Billing: func(ctx context.Context) string {
 			return al.billingFor(ctx, currentAgent, "")
 		},

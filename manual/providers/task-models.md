@@ -191,8 +191,10 @@ models.
 
 ## Agents using task models
 
-An agent calls a task model with `agent_spawn` and the `kind` argument. Each
-kind uses its list:
+An agent calls a task model with `agent_spawn` and the `kind` argument. This
+is not a sub-agent: it is one model call with no tools and none of the
+agent's context or memory, and the model cannot read or write files itself;
+its reply is saved for the agent. Each kind uses its list:
 
 | `kind` | List | `task` is | Inputs | Output |
 |---|---|---|---|---|
@@ -206,13 +208,31 @@ kind uses its list:
   or **file_read_bytes**, and each file must be within
   `agents.defaults.max_media_size`) or `media` (attachments from the
   conversation).
-- `model` names one model in the kind's list; without it, the list is tried
-  in order, skipping any model in cooldown and moving on when one fails.
+- `model` names the one model to run, by its model name only (case, quotes
+  and extra spaces are ignored; the API model id, which several models may
+  share, is not accepted): a model in the kind's list or, for `text` only,
+  also one of the agent's own models (its sub-agent models when it has any,
+  else its models), so an agent can compare its models on the same prompt.
+  Without it, the kind's list is tried in order, skipping any model in
+  cooldown and moving on when one fails. A name the call can't use, or a
+  model that is disabled on the **Models** page or whose provider is not
+  configured, is refused before anything runs, with every name the agent can
+  use, for example: `Model "grok-none" can't be used for text; use one of
+  these model names exactly as written: "fast", "Grok None (thinking off)".`
 - Output is saved in the agent's workspace (a clone's: its source's) under
   `files/generated/<date>/`. The result gives the paths; images and audio are
   never put in the agent's context, so it sends them with `msg_send_file`.
   Text comes back in the result up to **Text in results (characters)**, cut
   after that with the file named.
+- `output` (with `text` and `stt` only) saves the text at that workspace path
+  instead, as a new file: the agent needs **file_write**, the path must be one
+  it may write with its file tools (refused in their words), and a file
+  already there is refused
+  ("files/draft.md already exists; choose another path."). Missing folders
+  are created. If the file can't be written when the text arrives (it
+  appeared meanwhile, a permission), the text is saved under
+  `files/generated/<date>/` instead, the result says so, and the log has a
+  warning, `Task model output saved elsewhere`.
 - `mode` `wait` returns the result; `callback` (the default) runs it in the
   background and reports back, like a sub-agent (see
   [Sub-agents](../agents/subagents.md)). A task model has no tools and adds no

@@ -6,9 +6,13 @@
 package files
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strings"
 
 	"go.bison9.com/agency/config"
 )
@@ -44,15 +48,89 @@ func NewWriter(c *config.Config, workspace string) *Writer {
 // configured write subdir, or "" for the workspace itself.
 func (w *Writer) Folder() string { return w.subdir }
 
-// WriteFile writes data to path, a workspace-relative path, with exactly
-// mode, creating missing folders as the file tools create them. The
-// fileSystem is built per call, as Reader builds it, so it sees the allowed
-// folders the file tools registered after the Writer was made.
-func (w *Writer) WriteFile(path string, data []byte, mode os.FileMode) error {
+// WriteTools are the file tools whose grant lets an agent have other tools
+// create files for it (agent_spawn's output).
+var WriteTools = []string{"file_write"}
+
+// CanWriteFiles reports whether agent has one of WriteTools.
+func CanWriteFiles(agent *config.AgentConfig) bool {
+	return slices.ContainsFunc(WriteTools, agent.IsToolAllowed)
+}
+
+// anchor is path as the write fileSystem takes it: unrestricted writes go
+// straight to the host, so a relative path is anchored at the workspace,
+// not the process's working directory.
+func (w *Writer) anchor(path string) string {
 	if !w.restrict && !filepath.IsAbs(path) {
-		// Unrestricted writes go straight to the host: anchor the path at
-		// the workspace, not the process's working directory.
-		path = filepath.Join(w.workspace, path)
+		return filepath.Join(w.workspace, path)
 	}
-	return buildWriteFs(w.workspace, w.restrict, w.subdir, w.allow).WriteFileMode(path, data, mode)
+	return path
+}
+
+// writeFs builds the write fileSystem for one operation, per call as Reader
+// builds it, so it sees the allowed folders the file tools registered after
+// the Writer was made.
+func (w *Writer) writeFs() fileSystem {
+	return buildWriteFs(w.workspace, w.restrict, w.subdir, w.allow)
+}
+
+// WriteFile writes data to path, a workspace-relative path, with exactly
+// mode, creating missing folders as the file tools create them.
+func (w *Writer) WriteFile(path string, data []byte, mode os.FileMode) error {
+	return w.writeFs().WriteFileMode(w.anchor(path), data, mode)
+}
+
+// CheckNew returns why a new file could not be created at path, as
+// CreateFile would create it: a place the agent's file tools may not write
+// (outside the workspace or the write folder, through a link leading out, a
+// read-only allowed folder), or something already there (fs.ErrExist). Nil
+// when it can be; the write itself can still fail.
+func (w *Writer) CheckNew(path string) error {
+	fsys, p := w.writeFs(), w.anchor(path)
+	// Something already there (a link too, dangling or not) is said first:
+	// it is why the file can't be created wherever it leads.
+	_, statErr := fsys.Lstat(p)
+	if statErr == nil {
+		return fs.ErrExist
+	}
+	if err := checkWrite(fsys, p); err != nil {
+		return err
+	}
+	if errors.Is(statErr, fs.ErrNotExist) {
+		return nil
+	}
+	return statErr
+}
+
+// CreateFile writes data to a new file at path, never replacing one (an
+// existing file is fs.ErrExist), with the mode the file tools give a new
+// file there, creating missing folders as they create them. It holds the
+// file's lock as the file tools that change a file do, so a file_write of
+// the same path waits and then finds the file there.
+func (w *Writer) CreateFile(path string, data []byte) error {
+	fsys, p := w.writeFs(), w.anchor(path)
+	defer lockFiles(fsys, p)()
+	abs := p
+	if !filepath.IsAbs(abs) {
+		abs = filepath.Join(w.workspace, abs)
+	}
+	return fsys.WriteFileExclMode(p, data, modePolicy().ModesFor(filepath.Clean(abs)).File)
+}
+
+// Describe is err as an agent may read it: the paths it names inside the
+// workspace (as configured or with its links resolved) are given relative
+// to it, as the agent names them.
+func (w *Writer) Describe(err error) string {
+	text := err.Error()
+	if w.workspace == "" {
+		return text
+	}
+	roots := []string{filepath.Clean(w.workspace)}
+	if resolved, rerr := filepath.EvalSymlinks(w.workspace); rerr == nil && resolved != roots[0] {
+		roots = append(roots, resolved)
+	}
+	for _, root := range roots {
+		text = strings.ReplaceAll(text, root+string(filepath.Separator), "")
+	}
+	return text
 }

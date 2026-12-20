@@ -220,7 +220,7 @@ func TestTaskModelHost_SaveShapes(t *testing.T) {
 	e := newTaskHostEnv(t)
 	res := &toolsagents.TaskModelResult{}
 	out := &callOutput{audio: []byte("RIFF"), audioType: "application/octet-stream", format: "wav"}
-	if err := e.host.save(e.cfg, e.workspace, toolsagents.TaskKindTTS, out, res); err != nil || len(res.Paths) != 1 || !strings.HasSuffix(res.Paths[0], ".wav") {
+	if err := e.host.save(e.cfg, "alice", e.workspace, toolsagents.TaskModelRequest{Kind: toolsagents.TaskKindTTS}, out, res); err != nil || len(res.Paths) != 1 || !strings.HasSuffix(res.Paths[0], ".wav") {
 		t.Fatalf("speech by format: %+v, %v", res, err)
 	}
 
@@ -229,7 +229,7 @@ func TestTaskModelHost_SaveShapes(t *testing.T) {
 		{URL: "https://img.example/cat.png"},
 		{URL: "DATA:image/png;base64,AAAA"},
 	}}
-	if err := e.host.save(e.cfg, e.workspace, toolsagents.TaskKindImage, out, res); err != nil {
+	if err := e.host.save(e.cfg, "alice", e.workspace, toolsagents.TaskModelRequest{Kind: toolsagents.TaskKindImage}, out, res); err != nil {
 		t.Fatal(err)
 	}
 	if len(res.Paths) != 0 || len(res.URLs) != 1 || res.URLs[0] != "https://img.example/cat.png" {
@@ -251,7 +251,7 @@ func TestTaskModelHost_SaveShapes(t *testing.T) {
 		{toolsagents.TaskKindImage, &callOutput{images: []spawnllm.GeneratedImage{{Data: pngBytes, ContentType: "image/png"}}}},
 		{toolsagents.TaskKindImage, &callOutput{text: "words only"}},
 	} {
-		if err := e.host.save(e.cfg, e.workspace, tc.kind, tc.out, &toolsagents.TaskModelResult{}); err == nil {
+		if err := e.host.save(e.cfg, "alice", e.workspace, toolsagents.TaskModelRequest{Kind: tc.kind}, tc.out, &toolsagents.TaskModelResult{}); err == nil {
 			t.Errorf("save %s with files/generated a file: no error", tc.kind)
 		}
 	}

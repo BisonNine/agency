@@ -76,12 +76,13 @@ type TaskRecord struct {
 	// async context and process restarts; the worker runs at SpawnDepth+1.
 	SpawnDepth int `json:"spawn_depth,omitempty"`
 	// Kind is set for a task-model call (text, image, tts, stt) instead of
-	// a sub-agent; Task is then its prompt and Files, Voice and Format its
-	// other arguments.
+	// a sub-agent; Task is then its prompt and Files, Voice, Format and
+	// Output its other arguments.
 	Kind   string   `json:"kind,omitempty"`
 	Files  []string `json:"files,omitempty"`
 	Voice  string   `json:"voice,omitempty"`
 	Format string   `json:"format,omitempty"`
+	Output string   `json:"output,omitempty"`
 	// Parent is the id of the task this one was started in (a worker's own
 	// task); empty for a task a turn started. Cancelling the parent
 	// cancels it too.

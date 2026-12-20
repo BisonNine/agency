@@ -75,7 +75,7 @@ A default self-spawn (`agent_spawn` without `agent_id` or `kind`) clones the cal
 
 When an agent with sensitive tools (such as `shell_exec` or `msg_send`) needs to summarise or analyse untrusted external text (an email body, a scraped page, an attachment), you have two ways to run that step without giving the model those tools:
 
-- **Call a task model (`kind: "text"`):** runs a single toolless model call and returns the text (see [Task models](../providers/task-models.md#agents-using-task-models)).
+- **Call a task model (`kind: "text"`):** runs a single toolless model call and returns the text, on the Generate text models or on one of the agent's own models named with `model` (see [Task models](../providers/task-models.md#agents-using-task-models)).
 - **Delegate to a restricted agent (`agent_id`):** create a dedicated agent (for example Bob) with only the read-only tools the task needs, allow Alice to reach Bob under **Agent interaction** (`subagents.allow_agents`), and pass `"agent_id": "bob"` to `agent_spawn` (or message Bob with `agent_message`). The sub-agent then runs with Bob's tools, models and folder scope rather than Alice's.
 
 ## Temporary agents

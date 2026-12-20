@@ -54,13 +54,16 @@ type SpawnRequest struct {
 	Channel       string   // originating channel (for attribution / callback routing)
 	ChatID        string   // originating chat id
 	// Kind makes the spawn a task-model call (text, image, tts, stt) instead
-	// of a sub-agent: Model then names a task model of that kind, Task is
-	// the prompt (or the text to speak, or an optional transcription hint),
-	// Files and Media are its inputs, Voice and Format a speech call's.
+	// of a sub-agent: Model then names a model the call may use (a model of
+	// that kind's list; for text also one of the agent's own models), Task
+	// is the prompt (or the text to speak, or an optional transcription
+	// hint), Files and Media are its inputs, Voice and Format a speech
+	// call's, and Output where a text or transcription is saved.
 	Kind   string
 	Files  []string // workspace paths, read with the agent's file permission
 	Voice  string
 	Format string
+	Output string // workspace path of a new file, written with the agent's file permission
 	// Billing is the billing code the task, and the work it starts, is
 	// billed to instead of the spawning work's; "" ⇒ the spawning work's.
 	// It must pass accounting.CheckBillingCode.

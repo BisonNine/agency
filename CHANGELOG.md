@@ -30,9 +30,37 @@
   `"*"`, or holds `session_*`, gets `session_todo` on upgrade. To keep it
   from such an agent, add `session_todo` to its `deny_tools` (**Denied
   tools**).
+- **`agent_spawn` can save a task model's text at a path the agent
+  chooses.** A new optional argument `output`, for `kind` `text` and `stt`
+  only: a workspace path, as the file tools take it, where the text or
+  transcript is saved instead of `files/generated/<date>/`. The agent needs
+  **file_write** ("output needs the file_write tool, which Alice doesn't
+  have."), the path must be one its file tools may write (refused in their
+  words), and an existing file is never replaced ("files/draft.md already
+  exists; choose another path."). Missing folders are created. If the file
+  can't be written when the text arrives, the text is saved under
+  `files/generated/<date>/`, the result says where and why, and the log has
+  a warning, `Task model output saved elsewhere`. `output` with another kind, or without
+  `kind`, is refused.
 
 ### Changed
 
+- **`agent_spawn` with `kind` `text` can run on the agent's own models.**
+  `model` may now name a model in **Generate text** or one of the calling
+  agent's own models (its sub-agent models when it has any, else its
+  models), so an agent can compare its models on one prompt. For every
+  kind, `model` is matched on the model name only (case, quotes and extra
+  spaces ignored), never on the API model id, which several models may
+  share; an API model id is refused. `image`, `tts` and `stt` still take only
+  their own list, and without `model` a text call still uses **Generate
+  text** in order. A `model` the call can't use, or one
+  disabled on the **Models** page or whose provider is not configured, is
+  refused before anything runs with every name it can use, for example
+  `Model "grok-none" can't be used for text; use one of these model names
+  exactly as written: "fast", "Grok None (thinking off)".` This replaces
+  "Model X is not in Generate text; add it on the Task models page." The
+  tool's description now says plainly that a `kind` call is one model call
+  with no tools, context, or file access, whose reply is saved for the agent.
 - **Tool calls that change something now run in the order the model gave
   them.** When a model asks for several tools in one response they used to
   start together. `shell_exec`, `session_todo` and the file tools that change
@@ -58,9 +86,30 @@
   longer receive such a call. The log has a warning, `Tool call refused:
   invalid arguments`, with the tool and the problems and no argument values.
   A number or true/false sent as text that reads as one is still accepted.
+- **Check up: "Untrusted input with sensitive tools" is now "Shell access
+  with outside input", a recommendation rather than a warning.** The old row
+  was marked as needing action for nearly every agent: any outside input
+  combined with any of `shell_exec`, a CLI provider with permission checks
+  bypassed, unconfined file writes, `msg_send`, `msg_send_file`,
+  `skill_install`, `cron_schedule`, or delegation to a shell agent. The new
+  row appears only for an enabled agent that can run commands (`shell_exec`,
+  or a CLI provider with permission checks bypassed) and appears to accept
+  input from sources other than you (message API tokens, an open `*` channel,
+  `web_fetch`, `web_search`, MCP or Fusion tools, classifiers, or a watched
+  allowed folder), for example `Alice can run commands (shell_exec)
+  and appears to accept input from sources other than you (web_fetch).
+  Consider the risks and whether this level of access is required.` It is not
+  marked and no longer counts among the rows needing action. In the full
+  report, each agent's **Untrusted input exposure** setting is now **Shell
+  access with outside input** and is no longer highlighted.
 
 ### Fixed
 
+- **`agent_spawn` transcribes again without a `task`.** A call with `kind`
+  `stt` and no `task` was refused with `"task" is required`, although
+  transcription takes none. `task` is no longer marked required in the tool's
+  arguments; it is still required for a subagent and for `kind` text, image,
+  and tts.
 - **Two changes to one file at the same moment no longer lose one of them.**
   The file tools that change a file (`file_edit`, `file_append`,
   `file_edit_lines`, `file_insert_lines`, `file_delete_lines`, their `_bytes`
@@ -86,22 +135,6 @@
   running."; a new install prints the summary as before.
 
 ## [0.6.12]
-- **Check up: "Untrusted input with sensitive tools" is now "Shell access
-  with outside input", a recommendation rather than a warning.** The old row
-  was marked as needing action for nearly every agent: any outside input
-  combined with any of `shell_exec`, a CLI provider with permission checks
-  bypassed, unconfined file writes, `msg_send`, `msg_send_file`,
-  `skill_install`, `cron_schedule`, or delegation to a shell agent. The new
-  row appears only for an enabled agent that can run commands (`shell_exec`,
-  or a CLI provider with permission checks bypassed) and appears to accept
-  input from sources other than you (message API tokens, an open `*` channel,
-  `web_fetch`, `web_search`, MCP or Fusion tools, classifiers, or a watched
-  allowed folder), for example `Alice can run commands (shell_exec)
-  and appears to accept input from sources other than you (web_fetch).
-  Consider the risks and whether this level of access is required.` It is not
-  marked and no longer counts among the rows needing action. In the full
-  report, each agent's **Untrusted input exposure** setting is now **Shell
-  access with outside input** and is no longer highlighted.
 
 ### Security
 

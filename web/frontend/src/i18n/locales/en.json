@@ -54,7 +54,7 @@
     "classifierModelUnusable": "Not in Classification, so its classifiers fail. Pick another.",
     "classifierNoClassifyModels": "No model in Classification. Add one on",
     "taskModels": "Allow task models",
-    "taskModelsHint": "Lets this agent call task models through agent_spawn, for the kinds ticked. Input files also need a file-reading tool.",
+    "taskModelsHint": "Lets this agent call task models through agent_spawn, for the kinds ticked. Text may also run on the agent's own models. Input files also need a file-reading tool, and saving to a chosen file needs file_write.",
     "taskModelsNoSpawn": "Needs the agent_spawn tool.",
     "taskKind": {
       "text": "Text",

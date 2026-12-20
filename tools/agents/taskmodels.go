@@ -41,8 +41,9 @@ func ValidTaskKind(kind string) bool {
 // and one output.
 type TaskModelRequest struct {
 	Kind string `json:"kind"`
-	// Model names one task model in Kind's list; "" = every one of them,
-	// in list order, falling back on failure.
+	// Model names the one model to run: a model in Kind's list, or for
+	// text also one of the calling agent's own (worker) models; "" = every
+	// model in Kind's list, in list order, falling back on failure.
 	Model string `json:"model,omitempty"`
 	// Prompt is the prompt (text, image), the text to speak (tts) or an
 	// optional hint (stt).
@@ -54,7 +55,17 @@ type TaskModelRequest struct {
 	// Voice and Format override a speech model's defaults.
 	Voice  string `json:"voice,omitempty"`
 	Format string `json:"format,omitempty"`
+	// Output is the workspace path of the new file a text or transcript is
+	// saved to, written with the agent's file permission; "" = under
+	// files/generated/<date>/.
+	Output string `json:"output,omitempty"`
 }
+
+// OutputKindsRefusal refuses output for a call that saves no text.
+const OutputKindsRefusal = "output can only be used with kind text or stt."
+
+// OutputAllowed reports whether a call of kind may name an output file.
+func OutputAllowed(kind string) bool { return kind == TaskKindText || kind == TaskKindSTT }
 
 // TaskAttempt is one model tried and why it did not serve.
 type TaskAttempt struct {
@@ -79,6 +90,10 @@ type TaskModelResult struct {
 	CostUSD *float64 `json:"cost_usd,omitempty"`
 	// Attempts are the models that failed, in order.
 	Attempts []TaskAttempt `json:"attempts,omitempty"`
+	// Note is what the caller must know about where the output went: the
+	// output file asked for could not be written, so the text was saved
+	// under files/generated instead.
+	Note string `json:"note,omitempty"`
 }
 
 // TaskModelRunner runs task-model calls for an agent. The host (the agent
@@ -97,7 +112,7 @@ type TaskModelRunner interface {
 func taskRequestOf(rec *TaskRecord) TaskModelRequest {
 	return TaskModelRequest{
 		Kind: rec.Kind, Model: rec.Model, Prompt: rec.Task, Files: rec.Files,
-		Media: rec.Media, Voice: rec.Voice, Format: rec.Format,
+		Media: rec.Media, Voice: rec.Voice, Format: rec.Format, Output: rec.Output,
 	}
 }
 
@@ -150,6 +165,7 @@ func (sm *SubagentManager) newTaskRecord(name, mode, channel, chatID string, req
 		Media:        req.Media,
 		Voice:        req.Voice,
 		Format:       req.Format,
+		Output:       req.Output,
 		Channel:      channel,
 		ChatID:       chatID,
 		Status:       StatusRunning,
@@ -168,7 +184,7 @@ func (sm *SubagentManager) newTaskRecord(name, mode, channel, chatID string, req
 func (sm *SubagentManager) runTaskModel(ctx context.Context, rec *TaskRecord, mode string) (*TaskModelResult, error) {
 	logger.InfoCF("subagent", "Task model call started", map[string]any{
 		"uuid": rec.UUID, "name": rec.Name, "agent": sm.ownerAgentID, "kind": rec.Kind,
-		"model": rec.Model, "mode": mode, "files": len(rec.Files) + len(rec.Media),
+		"model": rec.Model, "mode": mode, "files": len(rec.Files) + len(rec.Media), "output": rec.Output,
 	})
 	if sm.taskRunner == nil {
 		return nil, errors.New("task models are not available")
@@ -205,6 +221,9 @@ func (sm *SubagentManager) recordTaskResults(rec *TaskRecord, res *TaskModelResu
 		for _, p := range res.Paths {
 			fmt.Fprintf(&u, "File: %s\n", p)
 		}
+		if res.Note != "" {
+			fmt.Fprintf(&u, "Note: %s\n", res.Note)
+		}
 	}
 	if rec.Error != "" {
 		fmt.Fprintf(&u, "Error: %s\n", rec.Error)
@@ -236,6 +255,9 @@ func taskResultText(rec *TaskRecord, res *TaskModelResult, runErr error) string 
 		for _, p := range res.Paths {
 			b.WriteString("- " + p + "\n")
 		}
+	}
+	if res.Note != "" {
+		fmt.Fprintf(&b, "Note: %s\n", res.Note)
 	}
 	for _, u := range res.URLs {
 		b.WriteString("Image link: " + u + "\n")
@@ -272,12 +294,15 @@ func (s *Spawner) spawnTask(ctx context.Context, req global.SpawnRequest) (*tool
 		return refuse("character_card can't be used with kind.")
 	case kind != TaskKindSTT && strings.TrimSpace(req.Task) == "":
 		return refuse("task is required: the prompt, or the text to speak.")
+	case strings.TrimSpace(req.Output) != "" && !OutputAllowed(kind):
+		return refuse(OutputKindsRefusal)
 	case s.mgr.taskRunner == nil:
 		return refuse("Task models are not available.")
 	}
 	treq := TaskModelRequest{
 		Kind: kind, Model: strings.TrimSpace(req.Model), Prompt: req.Task, Files: req.Files,
 		Media: req.Media, Voice: strings.TrimSpace(req.Voice), Format: strings.TrimSpace(req.Format),
+		Output: strings.TrimSpace(req.Output),
 	}
 	if err := s.mgr.taskRunner.Check(ctx, s.mgr.ownerAgentID, s.mgr.workspace, treq); err != nil {
 		return refuse(err.Error())

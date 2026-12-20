@@ -727,14 +727,29 @@ that matches only it, with a comment saying what it names, to
   text/image/tts/stt through `agent_spawn`'s `kind` (`tools/agents/taskmodels.go`:
   `Spawner.spawnTask`, refused with `agent_id`/`character_card`, at the max
   depth, adds no level; `files` (≤10 workspace paths), `media`, `voice`,
-  `format`; wait/callback through the existing task records, `TaskRecord.Kind`;
+  `format`, `output` (text/stt only, `OutputAllowed`, refused without kind);
+  wait/callback through the existing task records, `TaskRecord.Kind`/`Output`;
   the result text is `taskResultText`). The host is `agent/task_models.go`
   (`taskModelHost`, injected as `SubagentManagerConfig.TaskRunner`): grant
   check (`agents.list[].task_models {text, image, tts, stt}`,
   `AgentConfig.TaskModelAllowed`, "Alice is not allowed to use task models
-  for images."), candidates (the named one, which must be in the kind's
-  list, else the kind's list in order), cooldown skip and fallback, files read like `msg_send_file`
-  (`toolsmsg.OpenReadable`, needs a file-reading tool), text as one
+  for images."), candidates (the named one, else the kind's list in order;
+  a name is matched by `namedModel` on the model name only
+  (`MatchCandidate` over names; an API id, shared by several models, is
+  refused) against `nameableModels`: the kind's
+  list, and for text also the caller's own worker candidates
+  (`taskModelHost.ownModels`, the same closure as the spawner's
+  `SelfResolver`, so a clone's are its own), usable ones only
+  (`taskModelProblem`); otherwise refused at Check listing every name), cooldown skip and
+  fallback, files read like `msg_send_file`
+  (`toolsmsg.OpenReadable`, needs a file-reading tool), `output` checked at
+  Check with `files.Writer.CheckNew` (needs `file_write`,
+  `files.CanWriteFiles`; the file tools' write fileSystem; an existing file
+  refused; a policy refusal passed on in its words, workspace paths made
+  relative by `Writer.Describe`) and written with `CreateFile` (the file
+  lock, O_EXCL, folders created; on failure the text goes to
+  `files/generated`, `TaskModelResult.Note` says so, a WARN line, the audit
+  row stays ok with the note), text as one
   Chat with no tools on the model's client from the chain (CLI `Isolated` in
   `internal/temp/task-<agent>-*`), images by `image_api` (chat
   `LLMResponse.Images` or `imagegen`), tts/stt through `voice.SpeechBackend`

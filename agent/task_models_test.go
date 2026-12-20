@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"go.bison9.com/agent/models"
 	"go.bison9.com/agent/modelspec"
 	"go.bison9.com/agent/toolspec"
 
@@ -141,7 +142,9 @@ type taskHostEnv struct {
 	store     *media.FileMediaStore
 }
 
-func newTaskHostEnv(t *testing.T) *taskHostEnv {
+// newTaskHostEnv builds the env; each of opts changes the config before the
+// loop is built (agents' models and worker models are read then).
+func newTaskHostEnv(t *testing.T, opts ...func(*config.Config)) *taskHostEnv {
 	t.Helper()
 	t.Cleanup(logger.RedirectForTest(&safeBufLoop{}))
 	v := &vendorServer{fail: map[string]int{}, chatText: "the answer"}
@@ -183,6 +186,9 @@ func newTaskHostEnv(t *testing.T) *taskHostEnv {
 		},
 		STTModels: []config.TaskModelRef{{Model: "whisper"}, {Model: "eleven"}},
 	}
+	for _, opt := range opts {
+		opt(cfg)
+	}
 	al := mustNewAgentLoop(t, cfg, bus.NewMessageBus(), &mockProvider{}, realClients{}, OwnsDataDir())
 	store := media.NewFileMediaStore()
 	al.SetMediaStore(store)
@@ -190,7 +196,16 @@ func newTaskHostEnv(t *testing.T) *taskHostEnv {
 	if err := os.MkdirAll(filepath.Join(ws, "files"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return &taskHostEnv{cfg: cfg, al: al, host: &taskModelHost{al: al}, vendor: v, workspace: ws, store: store}
+	// The host is Alice's, as newSpawner builds it: her worker models are
+	// the own models a text call may name.
+	host := &taskModelHost{al: al, ownModels: func() []models.Candidate {
+		inst, ok := al.GetRegistry().Get("alice")
+		if !ok {
+			return nil
+		}
+		return al.workerCandidates(inst)
+	}}
+	return &taskHostEnv{cfg: cfg, al: al, host: host, vendor: v, workspace: ws, store: store}
 }
 
 func (e *taskHostEnv) write(t *testing.T, rel string, data []byte) {
@@ -225,9 +240,15 @@ func (e *taskHostEnv) media(t *testing.T, name, contentType string, data []byte)
 
 func (e *taskHostEnv) run(t *testing.T, agentID string, req toolsagents.TaskModelRequest) (*toolsagents.TaskModelResult, error) {
 	t.Helper()
-	// The tests change the models and task-model lists in place; a reload
-	// adopts a new catalogue and states the lists in the agents' sets, which
-	// this does without one.
+	e.sync()
+	return e.host.Run(context.Background(), agentID, e.workspace, req)
+}
+
+// sync brings the catalogue and the agents' sets up to the config. The tests
+// change the models and task-model lists in place; a reload adopts a new
+// catalogue and states the lists in the agents' sets, which this does
+// without one.
+func (e *taskHostEnv) sync() {
 	if d := catalogDigest(e.cfg); d != e.al.catalogDigest {
 		e.al.adoptCatalog(e.al.catalogs.Build(e.cfg), d)
 	}
@@ -237,11 +258,11 @@ func (e *taskHostEnv) run(t *testing.T, agentID string, req toolsagents.TaskMode
 			assignAgentModels(e.al.catalog, e.cfg, inst)
 		}
 	}
-	return e.host.Run(context.Background(), agentID, e.workspace, req)
 }
 
 func (e *taskHostEnv) check(t *testing.T, agentID string, req toolsagents.TaskModelRequest) string {
 	t.Helper()
+	e.sync()
 	if err := e.host.Check(context.Background(), agentID, e.workspace, req); err != nil {
 		return err.Error()
 	}
@@ -631,15 +652,15 @@ func TestTaskModelHost_TextInputs(t *testing.T) {
 	}
 }
 
-// The refusals: no grant (naming the agent and the kind), a model not
-// in the kind's list, an empty list, a file the agent can't read, a
+// The refusals: no grant (naming the agent and the kind), a model the call
+// can't use (listing the ones it can), an empty list, a file the agent can't read, a
 // symbolic link out of the workspace, an agent without a file-reading tool.
 func TestTaskModelHost_Refusals(t *testing.T) {
 	e := newTaskHostEnv(t)
 	if got := e.check(t, "bob", toolsagents.TaskModelRequest{Kind: "image", Prompt: "x"}); got != "Bob is not allowed to use task models for images." {
 		t.Errorf("no grant = %q", got)
 	}
-	if got := e.check(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Model: "tts-1", Prompt: "x"}); got != "Model tts-1 is not in Generate text; add it on the Task models page." {
+	if got := e.check(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Model: "tts-1", Prompt: "x"}); got != `Model "tts-1" can't be used for text; use one of these model names exactly as written: "chat-a", "chat-b".` {
 		t.Errorf("wrong model = %q", got)
 	}
 	if got := e.check(t, "alice", toolsagents.TaskModelRequest{Kind: "stt", Files: []string{"../outside.ogg"}}); !strings.HasPrefix(got, `Can't use "../outside.ogg": you can't read it`) {

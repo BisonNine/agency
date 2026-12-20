@@ -2748,7 +2748,7 @@
     {
       "type": "function",
       "name": "agent_spawn",
-      "description": "Spawn a subagent to handle a task. Use 'mode' to choose how it runs: 'callback' (default) runs it in the background and notifies you when done with a pointer to a result file in your workspace (read it with your file tools, or poll agent_status); 'wait' runs it to completion and returns the result immediately. Callback mode requires 'name', a short identifier for the task. 'media' attaches media:// refs (from '[attachment ref(s): …]' markers in the conversation) to the subagent's initial message — useful to hand an image you cannot view to a vision-capable agent or model for analysis. With 'kind' it calls a task model instead of a subagent: one call, no tools, no agent. Kinds: 'text' (write, translate or summarise: 'task' is the prompt, text 'files' are added to it), 'image' (generate, or edit the images in 'files'/'media': 'task' is the prompt), 'tts' (speak 'task' aloud; optional 'voice' and 'format'), 'stt' (transcribe the one audio file in 'files' or 'media'; 'task' is an optional hint). 'model' then names a task model of that kind; omit it to use the first one that works. Output is saved in your workspace under files/generated/\u003cdate\u003e/ and the result gives the paths: images and audio come back as paths only, so send one to the chat with msg_send_file; text and transcripts come back inline too, cut when long, with the full text in a .md file. agent_id and character_card can't be used with kind. If your turn is interrupted while it waits, the task goes on and its result arrives later as a background result.",
+      "description": "Spawn a subagent to handle a task, or, with 'kind', make one call to a task model. With 'kind' it is NOT a subagent: one model call, with no tools and none of your context or memory, and that model cannot read or write files itself. Put everything it needs in 'task' and 'files' and ask it only for the text, never to save a file: its reply is saved for you, in your workspace under files/generated/\u003cdate\u003e/ or at 'output'. Kinds: 'text' (write, translate or summarise: 'task' is the prompt, text 'files' are added to it), 'image' (generate, or edit the images in 'files'/'media': 'task' is the prompt), 'tts' (speak 'task' aloud; optional 'voice' and 'format'), 'stt' (transcribe the one audio file in 'files' or 'media'; 'task' is an optional hint). To compare models on the same prompt, make one kind 'text' call per model, each with a different 'model'. The result gives the paths: images and audio come back as paths only, so send one to the chat with msg_send_file; text and transcripts come back inline too, cut when long, with the full text in the file. agent_id and character_card can't be used with kind. Use 'mode' to choose how either runs: 'callback' (default) runs it in the background and notifies you when done with a pointer to a result file in your workspace (read it with your file tools, or poll agent_status); 'wait' runs it to completion and returns the result immediately. Callback mode requires 'name', a short identifier for the task. 'media' attaches media:// refs (from '[attachment ref(s): …]' markers in the conversation) to the subagent's initial message — useful to hand an image you cannot view to a vision-capable agent or model for analysis. If your turn is interrupted while it waits, the task goes on and its result arrives later as a background result.",
       "parameters": {
         "properties": {
           "agent_id": {
@@ -2776,7 +2776,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "Call a task model instead of a subagent: text, image, tts (speech) or stt (transcription). You must be allowed that kind.",
+            "description": "Make one task-model call instead of spawning a subagent: text, image, tts (speech) or stt (transcription). The model gets only 'task' and 'files': no tools, none of your context, and it can't save files; its reply is saved for you. You must be allowed that kind.",
             "enum": [
               "text",
               "image",
@@ -2801,15 +2801,19 @@
             "type": "string"
           },
           "model": {
-            "description": "Optional model for the subagent to run, by its model name. Must be one of the executing agent's worker models (yourself on a self-spawn, or the target agent): its configured worker models, else its own models. Omit to use its first worker model. Useful to run a heavier model for a demanding subtask while you stay on a lighter one.",
+            "description": "Optional model to run, by its exact model name (with kind, never the API model id); omit it to use the default. Without kind: one of the executing agent's worker models (yours on a self-spawn, or the target agent's): its configured worker models, else its own models; the default is the first. Useful to run a heavier model for a demanding subtask while you stay on a lighter one. With kind text: a model in the Generate text list or one of your own models; the default is the Generate text list in order. With kind image, tts or stt: a model in that kind's list. A name that can't be used is refused with the names that can.",
             "type": "string"
           },
           "name": {
             "description": "Short identifier for the task (required for callback mode)",
             "type": "string"
           },
+          "output": {
+            "description": "With kind text or stt: workspace path, as the file tools take it, of a new file to save the text to instead of files/generated/\u003cdate\u003e/. You must be allowed to write there, and the file must not exist yet; missing folders are created.",
+            "type": "string"
+          },
           "task": {
-            "description": "The task for the subagent to complete",
+            "description": "The task for the subagent to complete; with kind, the prompt or the text to speak. Required, except with kind stt, where it is an optional hint.",
             "type": "string"
           },
           "voice": {
@@ -2817,9 +2821,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "task"
-        ],
         "type": "object"
       }
     },

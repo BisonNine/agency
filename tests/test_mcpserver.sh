@@ -772,7 +772,7 @@ else
         "msg_send_file" '{"files":[{"path":"no-such-file"}]}'
 
     run_test_err_msg_auth "4b.4a msg_send_file — the old \"path\" argument is refused" \
-        "msg_send_file" '{"path":"no-such-file"}' 'is no longer accepted'
+        "msg_send_file" '{"path":"no-such-file"}' '"files" is required'
 
     run_test_err_msg_auth "4b.4c msg_send_file — more than 10 files refused" \
         "msg_send_file" '{"files":[{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"}]}' \
@@ -1123,7 +1123,7 @@ else
         run_test_ok_auth "4g.2 forum_status lists no forums" \
             "forum_status" '{}' "[]"
         run_test_err_msg_auth "4g.3 forum_validate refuses a call without an id" \
-            "forum_validate" '{}' "The id argument is required"
+            "forum_validate" '{}' '"id" is required'
         run_test_err_msg_auth "4g.4 forum_launch refuses an unknown forum" \
             "forum_launch" "{\"id\":\"$FORUM_ID\"}" "was not found"
         run_test_err_msg_auth "4g.5 forum_pause refuses an unknown forum" \

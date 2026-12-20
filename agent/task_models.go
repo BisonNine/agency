@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime"
 	"net/http"
 	"os"
@@ -31,6 +32,7 @@ import (
 	"go.bison9.com/agent/spawnllm/imagegen"
 	"go.bison9.com/agent/spawnllm/protocoltypes"
 	"go.bison9.com/agent/spawnllm/speech"
+	"go.bison9.com/agent/toolkit"
 
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/fileutil"
@@ -69,6 +71,11 @@ type taskModelHost struct {
 	// clone's calls go to its source under the clone's label). Zero bills
 	// the agent Run is called for.
 	id accounting.Identity
+	// ownModels are the models of the agent whose spawner this is that a
+	// text call may also name: its worker candidates, the models a
+	// sub-agent it spawns of itself may run (a clone's own, as for its
+	// self-spawns). Nil: none.
+	ownModels func() []models.Candidate
 }
 
 var _ toolsagents.TaskModelRunner = (*taskModelHost)(nil)
@@ -140,11 +147,12 @@ func (h *taskModelHost) prepare(agentID, workspace string, req toolsagents.TaskM
 		return nil, nil, fmt.Errorf("%s is not allowed to use task models for %s.", name, config.TaskSpawnKindName(use)) //nolint:staticcheck // ST1005: user-facing sentence
 	}
 	candidates := cfg.TaskModels.ModelsFor(use)
-	if req.Model != "" {
-		if !cfg.TaskModels.Has(req.Model, use) {
-			return nil, nil, fmt.Errorf("Model %s is not in %s; add it on the Task models page.", req.Model, use.Label()) //nolint:staticcheck // ST1005: user-facing sentence
+	if modelNamed(req) {
+		model, err := h.namedModel(cfg, use, req.Model)
+		if err != nil {
+			return nil, nil, err
 		}
-		candidates = []string{strings.TrimSpace(req.Model)}
+		candidates = []string{model}
 	}
 	if len(candidates) == 0 {
 		return nil, nil, fmt.Errorf("No model in %s; add one on the Task models page.", use.Label()) //nolint:staticcheck // ST1005: user-facing sentence
@@ -156,7 +164,112 @@ func (h *taskModelHost) prepare(agentID, workspace string, req toolsagents.TaskM
 	if err := checkInputKinds(req.Kind, inputs, read); err != nil {
 		return nil, nil, err
 	}
+	if err := checkOutput(cfg, a, name, workspace, req); err != nil {
+		return nil, nil, err
+	}
 	return candidates, inputs, nil
+}
+
+// namedModel is the model a call of use runs when it names model: one of
+// nameableModels, matched by its model name only (case, surrounding quotes
+// and spaces aside, as a spawn's worker model is matched), never by the API's
+// model id, which several models may share. When none matches, the refusal
+// names model and lists every name the call could use.
+func (h *taskModelHost) namedModel(cfg *config.Config, use config.TaskUse, model string) (string, error) {
+	names := h.nameableModels(cfg, use)
+	byName := make([]models.Candidate, len(names))
+	for i, n := range names {
+		byName[i] = models.Candidate{Name: n}
+	}
+	if c, ok := toolsagents.MatchCandidate(byName, model); ok {
+		return c.Name, nil
+	}
+	kind := config.TaskSpawnKindName(use)
+	if len(names) == 0 {
+		return "", fmt.Errorf("Model %q can't be used for %s: no model is available for %s.", strings.TrimSpace(model), kind, kind) //nolint:staticcheck // ST1005: user-facing sentence
+	}
+	quoted := make([]string, len(names))
+	for i, n := range names {
+		quoted[i] = strconv.Quote(n)
+	}
+	return "", fmt.Errorf("Model %q can't be used for %s; use one of these model names exactly as written: %s.", //nolint:staticcheck // ST1005: user-facing sentence
+		strings.TrimSpace(model), kind, strings.Join(quoted, ", "))
+}
+
+// nameableModels are the names of the models a call of use may name, usable
+// ones only (configured and enabled on the Models page, with a configured
+// provider), each once: the kind's list, then for text the calling agent's
+// own models (the worker models a self-spawned sub-agent of it may run).
+func (h *taskModelHost) nameableModels(cfg *config.Config, use config.TaskUse) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(name string) {
+		if seen[name] || !taskModelUsable(cfg, name) {
+			return
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	for _, name := range cfg.TaskModels.ModelsFor(use) {
+		add(name)
+	}
+	if use == config.TaskUseText && h.ownModels != nil {
+		for _, c := range h.ownModels() {
+			add(c.Name)
+		}
+	}
+	return out
+}
+
+// modelNamed reports whether req names a model (not only spaces).
+func modelNamed(req toolsagents.TaskModelRequest) bool { return strings.TrimSpace(req.Model) != "" }
+
+// taskModelUsable is why Run passes over a model, inverted: the model is
+// configured and enabled on the Models page and its provider is configured.
+func taskModelUsable(cfg *config.Config, name string) bool {
+	return taskModelProblem(cfg, name) == ""
+}
+
+// taskModelProblem says why model name can't be called (Run notes it as the
+// model's attempt); "" when it can.
+func taskModelProblem(cfg *config.Config, name string) string {
+	mc, err := cfg.GetModelConfig(name)
+	if err != nil || mc == nil {
+		return "not configured or disabled on the Models page"
+	}
+	if prov, err := cfg.GetProvider(mc.Provider); err != nil || prov == nil {
+		return "its provider is not configured"
+	}
+	return ""
+}
+
+// checkOutput refuses an output file the call can't create: a kind that
+// saves no text, an agent (named name) without file_write, a place its file
+// tools may not write (in the file tools' own words where they refuse it),
+// or a file already there.
+func checkOutput(cfg *config.Config, a *config.AgentConfig, name, workspace string, req toolsagents.TaskModelRequest) error {
+	output := strings.TrimSpace(req.Output)
+	if output == "" {
+		return nil
+	}
+	if !toolsagents.OutputAllowed(req.Kind) {
+		return errors.New(toolsagents.OutputKindsRefusal) //nolint:staticcheck // ST1005: user-facing sentence
+	}
+	if a == nil || !files.CanWriteFiles(a) {
+		return fmt.Errorf("output needs the %s tool, which %s doesn't have.", files.WriteTools[0], name) //nolint:staticcheck // ST1005: user-facing sentence
+	}
+	w := files.NewWriter(cfg, workspace)
+	err := w.CheckNew(output)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, fs.ErrExist):
+		return fmt.Errorf("%s already exists; choose another path.", output) //nolint:staticcheck // ST1005: user-facing sentence
+	case toolkit.IsExpectedRefusal(err):
+		return errors.New(w.Describe(err))
+	default:
+		return fmt.Errorf("You can't write to %s: %s.", output, strings.TrimSuffix(w.Describe(err), ".")) //nolint:staticcheck // ST1005: user-facing sentence
+	}
 }
 
 // checkInputKinds refuses inputs a kind can't use. Text needs the bytes, so
@@ -351,7 +464,7 @@ func (h *taskModelHost) Run(ctx context.Context, agentID, workspace string, req 
 	id.Origin = originOr(ctx, id.Origin)
 	cat := h.al.catalog
 	var chain *models.Chain
-	if req.Model != "" {
+	if modelNamed(req) {
 		chain = providers.ModelSet(cat, names[0]).Begin(models.Chat)
 	} else {
 		chain = cat.Set(agentID).Begin(taskPurpose(kindUse(req.Kind)))
@@ -361,14 +474,8 @@ func (h *taskModelHost) Run(ctx context.Context, agentID, workspace string, req 
 	// have is not in the chain: it is named here as before.
 	notes := make(map[string]string, len(names))
 	for _, alias := range names {
-		mc, err := cfg.GetModelConfig(alias)
-		switch {
-		case err != nil || mc == nil:
-			notes[alias] = "not configured or disabled on the Models page"
-		default:
-			if prov, err := cfg.GetProvider(mc.Provider); err != nil || prov == nil {
-				notes[alias] = "its provider is not configured"
-			}
+		if problem := taskModelProblem(cfg, alias); problem != "" {
+			notes[alias] = problem
 		}
 	}
 	var out *callOutput
@@ -415,7 +522,7 @@ func (h *taskModelHost) Run(ctx context.Context, agentID, workspace string, req 
 	}
 
 	alias := answered.Name
-	saveErr := h.save(cfg, workspace, req.Kind, out, res)
+	saveErr := h.save(cfg, agentID, workspace, req, out, res)
 	fields := map[string]any{
 		"agent_id": agentID, "kind": req.Kind, "model": alias, "duration_ms": out.elapsed.Milliseconds(),
 	}
@@ -432,7 +539,11 @@ func (h *taskModelHost) Run(ctx context.Context, agentID, workspace string, req 
 		h.audit(agentID, req.Kind, alias, audit.OutcomeError, saveErr.Error())
 		return res, fmt.Errorf("the output could not be saved: %w", saveErr)
 	}
-	h.audit(agentID, req.Kind, alias, audit.OutcomeOK, strings.Join(res.Paths, ", "))
+	summary := strings.Join(res.Paths, ", ")
+	if res.Note != "" {
+		summary += "; " + res.Note
+	}
+	h.audit(agentID, req.Kind, alias, audit.OutcomeOK, summary)
 	return res, nil
 }
 
@@ -664,8 +775,8 @@ func (h *taskModelHost) speechBackend(prov *modelspec.Provider) (voice.SpeechCli
 // save writes the call's output in the workspace and fills the result:
 // text and transcripts as .md (inline up to result_text_chars), images and
 // audio in their own formats (paths only).
-func (h *taskModelHost) save(cfg *config.Config, workspace, kind string, out *callOutput, res *toolsagents.TaskModelResult) error {
-	switch kind {
+func (h *taskModelHost) save(cfg *config.Config, agentID, workspace string, req toolsagents.TaskModelRequest, out *callOutput, res *toolsagents.TaskModelResult) error {
+	switch kind := req.Kind; kind {
 	case toolsagents.TaskKindTTS:
 		data, ext := out.audio, audioExtension(out.audioType)
 		switch audio, rate := audioKind(out.audioType, out.format); audio {
@@ -707,11 +818,7 @@ func (h *taskModelHost) save(cfg *config.Config, workspace, kind string, out *ca
 			res.Text = cutText(out.text, cfg.TaskModels.EffectiveResultTextChars(), rel)
 		}
 	default: // text, stt
-		prefix := "text"
-		if kind == toolsagents.TaskKindSTT {
-			prefix = "transcript"
-		}
-		rel, err := saveGenerated(h.al, cfg, workspace, prefix, ".md", []byte(out.text))
+		rel, err := h.saveText(cfg, agentID, workspace, req, out.text, res)
 		if err != nil {
 			return err
 		}
@@ -719,6 +826,54 @@ func (h *taskModelHost) save(cfg *config.Config, workspace, kind string, out *ca
 		res.Text = cutText(out.text, cfg.TaskModels.EffectiveResultTextChars(), rel)
 	}
 	return nil
+}
+
+// saveText writes a text or transcript and returns its workspace path: at
+// the request's output, a new file written with the agent's file
+// permission, else under files/generated/<date>/. The text is paid for, so
+// when the output can't be written it is saved under files/generated
+// instead and res.Note says where and why.
+func (h *taskModelHost) saveText(cfg *config.Config, agentID, workspace string, req toolsagents.TaskModelRequest, text string, res *toolsagents.TaskModelResult) (string, error) {
+	output := strings.TrimSpace(req.Output)
+	w := files.NewWriter(cfg, workspace)
+	var outErr error
+	if output != "" {
+		if outErr = w.CreateFile(output, []byte(text)); outErr == nil {
+			return output, nil
+		}
+	}
+	prefix := "text"
+	if req.Kind == toolsagents.TaskKindSTT {
+		prefix = "transcript"
+	}
+	rel, err := saveGenerated(h.al, cfg, workspace, prefix, ".md", []byte(text))
+	if err != nil {
+		if outErr != nil {
+			return "", fmt.Errorf("%s: %s; %w", output, w.Describe(outErr), err)
+		}
+		return "", err
+	}
+	if outErr != nil {
+		reason := outputFailure(w, outErr)
+		res.Note = fmt.Sprintf("The text could not be saved to %s (%s), so it was saved to %s instead.", output, reason, rel)
+		logger.WarnCF("agent", "Task model output saved elsewhere", map[string]any{
+			"agent_id": agentID, "kind": req.Kind, "output": output, "reason": reason, "saved_to": rel,
+		})
+	}
+	return rel, nil
+}
+
+// outputFailure is why an output file could not be written, in a few
+// words, with workspace paths as the agent names them.
+func outputFailure(w *files.Writer, err error) string {
+	switch {
+	case errors.Is(err, fs.ErrExist):
+		return "it already exists"
+	case errors.Is(err, fs.ErrPermission):
+		return "permission denied"
+	default:
+		return w.Describe(err)
+	}
 }
 
 // cutText is text cut to limit characters, marked as cut and naming the
