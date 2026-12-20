@@ -70,7 +70,8 @@ func TestHandleListAudit_NotInitialised(t *testing.T) {
 func TestHandleListAudit_PaginationAndFilters(t *testing.T) {
 	configPath := setupTestEnv(t)
 	store := initTestAudit(t)
-	base := time.Date(2026, 9, 20, 10, 0, 0, 0, time.UTC)
+	// Recent, so the store's retention never prunes the rows.
+	base := time.Now().UTC().Add(-24 * time.Hour).Truncate(time.Second)
 	for i := range 5 {
 		store.Record(audit.Event{
 			TS: base.Add(time.Duration(i) * time.Minute), Kind: audit.KindToolCall,
