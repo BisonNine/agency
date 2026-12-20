@@ -188,7 +188,7 @@ func (sm *SubagentManager) runRecord(ctx context.Context, tr *taskRun, resumed b
 	tr.mu.Unlock()
 
 	if rec.Kind != "" {
-		res, err := sm.runTaskModel(ctx, rec, string(h.Info().Mode))
+		res, err := sm.runTaskModel(ctx, tr, string(h.Info().Mode), resumed)
 		sm.complete(ctx, tr, func() *toolkit.Result { return sm.recordTaskResults(rec, res, err) }, "", nil)
 		return
 	}

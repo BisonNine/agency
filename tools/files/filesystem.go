@@ -924,24 +924,64 @@ func (h *hostFs) WriteFileExclMode(path string, data []byte, mode os.FileMode) e
 	if err := modePolicy().MkdirAll(filepath.Dir(path)); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) //nolint:gosec // hostFs is the unrestricted backend, selected by buildBaseFs only when restrict is false
+	return writeExcl(exclOps{
+		openFile: os.OpenFile,
+		link:     os.Link,
+		remove:   os.Remove,
+		chmod:    os.Chmod,
+	}, path, data, mode)
+}
+
+// exclOps are the file operations writeExcl uses: the host's, or those of a
+// sandbox's root.
+type exclOps struct {
+	openFile func(name string, flag int, perm os.FileMode) (*os.File, error)
+	link     func(oldname, newname string) error
+	remove   func(name string) error
+	chmod    func(name string, mode os.FileMode) error
+}
+
+// writeExcl creates path holding data with exactly mode, never replacing
+// anything there (fs.ErrExist), so that path never holds part of data, even
+// after a crash: data is written and synced in a temp file beside path, the
+// temp file is linked to path (which fails when anything is there) and then
+// removed. Where the file system has no hard links, path is written
+// directly, still never replacing anything.
+func writeExcl(ops exclOps, path string, data []byte, mode os.FileMode) error {
+	tmp := filepath.Join(filepath.Dir(path), fmt.Sprintf(".tmp-%d-%d-%d", os.Getpid(), time.Now().UnixNano(), tmpFileSeq.Add(1)))
+	if err := writeNew(ops, tmp, data, mode); err != nil {
+		return err
+	}
+	err := ops.link(tmp, path)
+	discardPartial(nil, ops.remove, tmp)
+	if err == nil || errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	logger.WarnCF("tool", "hard link not possible; writing the new file directly", map[string]any{"path": path, "error": err.Error()})
+	return writeNew(ops, path, data, mode)
+}
+
+// writeNew creates path (never replacing anything there) holding data with
+// exactly mode, synced; a failed write removes what it created.
+func writeNew(ops exclOps, path string, data []byte, mode os.FileMode) error {
+	f, err := ops.openFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err
 	}
 	if _, err := f.Write(data); err != nil {
-		discardPartial(f, os.Remove, path)
+		discardPartial(f, ops.remove, path)
 		return err
 	}
 	if err := f.Sync(); err != nil {
-		discardPartial(f, os.Remove, path)
+		discardPartial(f, ops.remove, path)
 		return err
 	}
 	if err := f.Close(); err != nil {
-		discardPartial(nil, os.Remove, path)
+		discardPartial(nil, ops.remove, path)
 		return err
 	}
-	if err := os.Chmod(path, mode); err != nil {
-		discardPartial(nil, os.Remove, path)
+	if err := ops.chmod(path, mode); err != nil {
+		discardPartial(nil, ops.remove, path)
 		return err
 	}
 	return nil
@@ -1161,27 +1201,7 @@ func (r *sandboxFs) WriteFileExclMode(path string, data []byte, mode os.FileMode
 				return fmt.Errorf("failed to create parent directories: %w", err)
 			}
 		}
-		f, err := root.OpenFile(relPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
-		if err != nil {
-			return err
-		}
-		if _, err := f.Write(data); err != nil {
-			discardPartial(f, root.Remove, relPath)
-			return err
-		}
-		if err := f.Sync(); err != nil {
-			discardPartial(f, root.Remove, relPath)
-			return err
-		}
-		if err := f.Close(); err != nil {
-			discardPartial(nil, root.Remove, relPath)
-			return err
-		}
-		if err := root.Chmod(relPath, mode); err != nil {
-			discardPartial(nil, root.Remove, relPath)
-			return err
-		}
-		return nil
+		return writeExcl(exclOps{openFile: root.OpenFile, link: root.Link, remove: root.Remove, chmod: root.Chmod}, relPath, data, mode)
 	})
 }
 

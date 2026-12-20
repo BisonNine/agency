@@ -6,7 +6,10 @@
 package files
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -15,6 +18,7 @@ import (
 	"strings"
 
 	"go.bison9.com/agency/config"
+	"go.bison9.com/agency/utils"
 )
 
 // Writer writes files on an agent's behalf through exactly the fileSystem
@@ -102,19 +106,68 @@ func (w *Writer) CheckNew(path string) error {
 	return statErr
 }
 
+// CheckWrite returns the refusal the agent's file tools give a write to path
+// (outside the workspace or the write folder, through a link leading out, a
+// read-only allowed folder), whether or not something is there; nil when
+// there is none.
+func (w *Writer) CheckWrite(path string) error {
+	return checkWrite(w.writeFs(), w.anchor(path))
+}
+
 // CreateFile writes data to a new file at path, never replacing one (an
 // existing file is fs.ErrExist), with the mode the file tools give a new
-// file there, creating missing folders as they create them. It holds the
-// file's lock as the file tools that change a file do, so a file_write of
-// the same path waits and then finds the file there.
-func (w *Writer) CreateFile(path string, data []byte) error {
+// file there, creating missing folders as they create them. The file is
+// never seen holding part of data. The one exception is a regular file
+// whose content has one of the SHA-256 digests (lower-case hex) in
+// replaceable: the caller wrote it, and it is replaced atomically. It holds
+// the file's lock as the file tools that change a file do, so a file_write
+// of the same path waits and then finds the file there.
+func (w *Writer) CreateFile(path string, data []byte, replaceable []string) error {
 	fsys, p := w.writeFs(), w.anchor(path)
 	defer lockFiles(fsys, p)()
 	abs := p
 	if !filepath.IsAbs(abs) {
 		abs = filepath.Join(w.workspace, abs)
 	}
-	return fsys.WriteFileExclMode(p, data, modePolicy().ModesFor(filepath.Clean(abs)).File)
+	mode := modePolicy().ModesFor(filepath.Clean(abs)).File
+	err := fsys.WriteFileExclMode(p, data, mode)
+	if len(replaceable) == 0 || !errors.Is(err, fs.ErrExist) || !slices.Contains(replaceable, digestOf(fsys, p)) {
+		return err
+	}
+	return fsys.WriteFileMode(p, data, mode)
+}
+
+// Owns reports whether the file at path is a regular file whose content has
+// one of digests (Digest), as CreateFile's replaceable would replace it.
+func (w *Writer) Owns(path string, digests []string) bool {
+	if len(digests) == 0 {
+		return false
+	}
+	return slices.Contains(digests, digestOf(w.writeFs(), w.anchor(path)))
+}
+
+// Digest is the SHA-256 digest of data as CreateFile's replaceable lists it.
+func Digest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// digestOf is the SHA-256 digest (lower-case hex) of the regular file at p;
+// "" for anything else (a link, a folder, a file it can't read).
+func digestOf(fsys fileSystem, p string) string {
+	if info, err := fsys.Lstat(p); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	f, err := fsys.Open(p)
+	if err != nil {
+		return ""
+	}
+	defer utils.CloseQuietly(f)
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // Describe is err as an agent may read it: the paths it names inside the

@@ -246,7 +246,9 @@ func taskModelProblem(cfg *config.Config, name string) string {
 // checkOutput refuses an output file the call can't create: a kind that
 // saves no text, an agent (named name) without file_write, a place its file
 // tools may not write (in the file tools' own words where they refuse it),
-// or a file already there.
+// or a file already there, unless the call is a relaunch (its earlier run
+// may have written it; saveText decides) or takes over an interrupted wait
+// task's output and the file holds one of that task's texts.
 func checkOutput(cfg *config.Config, a *config.AgentConfig, name, workspace string, req toolsagents.TaskModelRequest) error {
 	output := strings.TrimSpace(req.Output)
 	if output == "" {
@@ -260,6 +262,9 @@ func checkOutput(cfg *config.Config, a *config.AgentConfig, name, workspace stri
 	}
 	w := files.NewWriter(cfg, workspace)
 	err := w.CheckNew(output)
+	if errors.Is(err, fs.ErrExist) && (req.Relaunch || req.Takeover && w.Owns(output, req.OwnOutputs)) {
+		err = w.CheckWrite(output)
+	}
 	switch {
 	case err == nil:
 		return nil
@@ -830,15 +835,26 @@ func (h *taskModelHost) save(cfg *config.Config, agentID, workspace string, req 
 
 // saveText writes a text or transcript and returns its workspace path: at
 // the request's output, a new file written with the agent's file
-// permission, else under files/generated/<date>/. The text is paid for, so
-// when the output can't be written it is saved under files/generated
-// instead and res.Note says where and why.
+// permission, else under files/generated/<date>/. A file already at the
+// output is replaced only when the call is a relaunch or a takeover and the
+// file holds one of the texts written before the interruption
+// (req.OwnOutputs); the text's own digest is claimed (req.ClaimOutput)
+// before the write, so a relaunch knows the file is the task's whenever the
+// process stops. The text is paid for, so when the output can't be written
+// it is saved under files/generated instead and res.Note says where and why.
 func (h *taskModelHost) saveText(cfg *config.Config, agentID, workspace string, req toolsagents.TaskModelRequest, text string, res *toolsagents.TaskModelResult) (string, error) {
 	output := strings.TrimSpace(req.Output)
 	w := files.NewWriter(cfg, workspace)
 	var outErr error
 	if output != "" {
-		if outErr = w.CreateFile(output, []byte(text)); outErr == nil {
+		if req.ClaimOutput != nil {
+			req.ClaimOutput(files.Digest([]byte(text)))
+		}
+		var replaceable []string
+		if req.Relaunch || req.Takeover {
+			replaceable = req.OwnOutputs
+		}
+		if outErr = w.CreateFile(output, []byte(text), replaceable); outErr == nil {
 			return output, nil
 		}
 	}

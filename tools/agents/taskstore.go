@@ -83,6 +83,11 @@ type TaskRecord struct {
 	Voice  string   `json:"voice,omitempty"`
 	Format string   `json:"format,omitempty"`
 	Output string   `json:"output,omitempty"`
+	// OutputDigests are the SHA-256 digests of the texts the task wrote, or
+	// was about to write, to Output: each is recorded before its write, so
+	// after an interruption a file at Output with one of them is known to be
+	// the task's own, and its relaunch replaces it.
+	OutputDigests []string `json:"output_digests,omitempty"`
 	// Parent is the id of the task this one was started in (a worker's own
 	// task); empty for a task a turn started. Cancelling the parent
 	// cancels it too.

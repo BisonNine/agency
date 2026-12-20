@@ -142,7 +142,7 @@ func TestWriter_CheckNewReadOnlyAllowedFolder(t *testing.T) {
 func TestWriter_CreateFile(t *testing.T) {
 	ws := t.TempDir()
 	w := NewWriter(config.DefaultConfig(), ws)
-	if err := w.CreateFile("files/a/b/new.md", []byte("Bob's text")); err != nil {
+	if err := w.CreateFile("files/a/b/new.md", []byte("Bob's text"), nil); err != nil {
 		t.Fatal(err)
 	}
 	full := filepath.Join(ws, "files", "a", "b", "new.md")
@@ -156,19 +156,19 @@ func TestWriter_CreateFile(t *testing.T) {
 	if info, err := os.Stat(filepath.Dir(full)); err != nil || info.Mode().Perm() != modes.Dir {
 		t.Errorf("folder mode = %v, want %v", info.Mode().Perm(), modes.Dir)
 	}
-	if err := w.CreateFile("files/a/b/new.md", []byte("again")); !errors.Is(err, fs.ErrExist) {
+	if err := w.CreateFile("files/a/b/new.md", []byte("again"), nil); !errors.Is(err, fs.ErrExist) {
 		t.Errorf("second create: %v, want fs.ErrExist", err)
 	}
 	if got, err := os.ReadFile(full); err != nil || string(got) != "Bob's text" {
 		t.Errorf("replaced: %q %v", got, err)
 	}
-	if err := w.CreateFile("notes.md", []byte("x")); err == nil {
+	if err := w.CreateFile("notes.md", []byte("x"), nil); err == nil {
 		t.Error("created outside the write folder")
 	}
 
 	cfg := config.DefaultConfig()
 	cfg.Agents.Defaults.RestrictToWorkspace = false
-	if err := NewWriter(cfg, ws).CreateFile("top/c.md", []byte("y")); err != nil {
+	if err := NewWriter(cfg, ws).CreateFile("top/c.md", []byte("y"), nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(filepath.Join(ws, "top", "c.md")); err != nil || string(got) != "y" {
@@ -226,7 +226,7 @@ func TestWriter_CreateFileRacesFileWrite(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			createErr = w.CreateFile(path, []byte("from CreateFile"))
+			createErr = w.CreateFile(path, []byte("from CreateFile"), nil)
 		}()
 		go func() {
 			defer wg.Done()

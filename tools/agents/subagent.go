@@ -34,6 +34,8 @@ type SubagentManager struct {
 	shuttingDown func() bool
 	// hooks are test seams; zero in production.
 	hooks managerHooks
+	// sweepOnce runs sweepInterruptedWaits on the first supervision pass.
+	sweepOnce sync.Once
 
 	// Worker model candidates: selfResolver's for self-spawns, or the target
 	// agent's (resolved via candidateResolver). Used to validate a spawn.
@@ -529,10 +531,12 @@ func (sm *SubagentManager) alertRecordNotWritten(uuid string, err error) {
 
 // SuperviseOnce scans the workspace for interrupted callback tasks (.run markers
 // with no live worker) and relaunches eligible ones, honoring the retry cooldown
-// and restart cap. cbFor builds the completion callback for a relaunched task
+// and restart cap. Its first pass also marks the wait tasks an earlier process
+// left behind as interrupted (sweepInterruptedWaits); they are never relaunched. cbFor builds the completion callback for a relaunched task
 // (the agent layer wires it to publish a pointer to the task's origin channel).
 // now is unix seconds.
 func (sm *SubagentManager) SuperviseOnce(now int64, cbFor func(rec *TaskRecord) toolkit.AsyncCallback) {
+	sm.sweepOnce.Do(sm.sweepInterruptedWaits)
 	dir := sm.tasksDir()
 	for _, id := range listRunUUIDs(dir) {
 		if sm.hooks.listed != nil {

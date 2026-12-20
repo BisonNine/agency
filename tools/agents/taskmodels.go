@@ -59,6 +59,26 @@ type TaskModelRequest struct {
 	// saved to, written with the agent's file permission; "" = under
 	// files/generated/<date>/.
 	Output string `json:"output,omitempty"`
+	// Relaunch says the call is a task's relaunch after an interruption: a
+	// file already at Output is then not a refusal; it is replaced when it is
+	// the task's own (OwnOutputs), else the text is saved elsewhere.
+	Relaunch bool `json:"-"`
+	// Takeover says the call is a new task taking over the output of wait
+	// tasks an earlier process left behind (their turn was replayed): a file
+	// already at Output is not a refusal when it holds one of their texts
+	// (OwnOutputs), and is then replaced.
+	Takeover bool `json:"-"`
+	// OwnOutputs are the digests (files.Digest) of the texts written, or
+	// about to be written, to Output before the interruption: by the task
+	// itself (Relaunch) or by the tasks taken over (Takeover).
+	OwnOutputs []string `json:"-"`
+	// ClaimOutput, when set, is called with the digest of a text before the
+	// text is written to Output, so the task's record has it should the
+	// process stop during or after the write.
+	ClaimOutput func(digest string) `json:"-"`
+	// takeover are the uuids of the tasks taken over, superseded once the
+	// new task's record exists.
+	takeover []string
 }
 
 // OutputKindsRefusal refuses output for a call that saves no text.
@@ -126,6 +146,7 @@ func (sm *SubagentManager) RunTask(ctx context.Context, label, channel, chatID s
 	}
 	origin := sm.originOf(ctx)
 	rec := sm.newTaskRecord(label, "wait", channel, chatID, req, origin)
+	sm.supersede(req.takeover, rec.UUID)
 	return sm.await(ctx, sm.launch(ctx, rec, nil, false, true, origin.askChain), onDetach)
 }
 
@@ -146,6 +167,7 @@ func (sm *SubagentManager) spawnTaskCallback(ctx context.Context, origin spawnOr
 	if err := markRun(dir, rec.UUID); err != nil {
 		return "", fmt.Errorf("failed to write task marker: %w", err)
 	}
+	sm.supersede(req.takeover, rec.UUID)
 	sm.live.Add(rec.UUID)
 	sm.launch(ctx, rec, cb, false, false, origin.askChain)
 	return rec.UUID, nil
@@ -166,30 +188,60 @@ func (sm *SubagentManager) newTaskRecord(name, mode, channel, chatID string, req
 		Voice:        req.Voice,
 		Format:       req.Format,
 		Output:       req.Output,
-		Channel:      channel,
-		ChatID:       chatID,
-		Status:       StatusRunning,
-		CreatedAt:    nowRFC(),
-		ResultsPath:  relResultsPath(id),
-		SpawnDepth:   origin.depth,
-		Parent:       origin.parent,
-		Billing:      origin.billing,
-		ReplyBilling: origin.replyBilling,
-		Origin:       origin.origin,
-		ReplyOrigin:  origin.replyOrigin,
+		// A takeover's record owns what it took over, should it be
+		// interrupted before it writes.
+		OutputDigests: slices.Clone(req.OwnOutputs),
+		Channel:       channel,
+		ChatID:        chatID,
+		Status:        StatusRunning,
+		CreatedAt:     nowRFC(),
+		ResultsPath:   relResultsPath(id),
+		SpawnDepth:    origin.depth,
+		Parent:        origin.parent,
+		Billing:       origin.billing,
+		ReplyBilling:  origin.replyBilling,
+		Origin:        origin.origin,
+		ReplyOrigin:   origin.replyOrigin,
 	}
 }
 
-// runTaskModel runs the record's call through the injected runner.
-func (sm *SubagentManager) runTaskModel(ctx context.Context, rec *TaskRecord, mode string) (*TaskModelResult, error) {
+// runTaskModel runs the record's call through the injected runner; resumed
+// says it is a relaunch after an interruption, and digests the record has
+// from the start make a fresh call a takeover. The digest of a text about to
+// be written to the output file is added to the record first and the record
+// written to disk; a task a turn waits for is then also marked live, so a
+// call after a restart can tell it was left behind (orphanedOutputs).
+func (sm *SubagentManager) runTaskModel(ctx context.Context, tr *taskRun, mode string, resumed bool) (*TaskModelResult, error) {
+	rec := tr.rec
 	logger.InfoCF("subagent", "Task model call started", map[string]any{
 		"uuid": rec.UUID, "name": rec.Name, "agent": sm.ownerAgentID, "kind": rec.Kind,
 		"model": rec.Model, "mode": mode, "files": len(rec.Files) + len(rec.Media), "output": rec.Output,
+		"relaunch": resumed,
 	})
 	if sm.taskRunner == nil {
 		return nil, errors.New("task models are not available")
 	}
-	return sm.taskRunner.Run(ctx, sm.ownerAgentID, sm.workspace, taskRequestOf(rec))
+	req := taskRequestOf(rec)
+	tr.mu.Lock()
+	req.Relaunch, req.OwnOutputs = resumed, slices.Clone(rec.OutputDigests)
+	req.Takeover = !resumed && len(req.OwnOutputs) > 0
+	tr.mu.Unlock()
+	req.ClaimOutput = func(digest string) {
+		tr.mu.Lock()
+		defer tr.mu.Unlock()
+		if slices.Contains(rec.OutputDigests, digest) {
+			return
+		}
+		rec.OutputDigests = append(rec.OutputDigests, digest)
+		if tr.ended {
+			return
+		}
+		if tr.waiting {
+			sm.live.Add(rec.UUID)
+		}
+		sm.persistStatus(sm.tasksDir(), rec)
+	}
+	return sm.taskRunner.Run(ctx, sm.ownerAgentID, sm.workspace, req)
 }
 
 // recordTaskResults writes the results and status files and returns the
@@ -303,6 +355,12 @@ func (s *Spawner) spawnTask(ctx context.Context, req global.SpawnRequest) (*tool
 		Kind: kind, Model: strings.TrimSpace(req.Model), Prompt: req.Task, Files: req.Files,
 		Media: req.Media, Voice: strings.TrimSpace(req.Voice), Format: strings.TrimSpace(req.Format),
 		Output: strings.TrimSpace(req.Output),
+	}
+	if treq.Output != "" {
+		// Wait tasks an earlier process left behind with this output: their
+		// file may be taken over (the host checks it holds their text).
+		treq.OwnOutputs, treq.takeover = s.mgr.orphanedOutputs(treq.Output)
+		treq.Takeover = len(treq.takeover) > 0
 	}
 	if err := s.mgr.taskRunner.Check(ctx, s.mgr.ownerAgentID, s.mgr.workspace, treq); err != nil {
 		return refuse(err.Error())

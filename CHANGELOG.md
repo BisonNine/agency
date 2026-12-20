@@ -40,8 +40,16 @@
   exists; choose another path."). Missing folders are created. If the file
   can't be written when the text arrives, the text is saved under
   `files/generated/<date>/`, the result says where and why, and the log has
-  a warning, `Task model output saved elsewhere`. `output` with another kind, or without
-  `kind`, is refused.
+  a warning, `Task model output saved elsewhere`. A call that a restart,
+  crash or reboot interrupted runs again from the beginning (a background
+  call by itself; a `wait` call when the replayed turn makes it again with
+  the same `output`) and replaces the `output` file its earlier run wrote,
+  so the file holds the new text only; a file the earlier run did not write,
+  or one changed since, is never replaced. The status of such an interrupted
+  `wait` call says "interrupted by a restart; a task a turn waited for is not
+  relaunched", or "superseded by task <uuid>" once the new call has taken its
+  file over.
+  `output` with another kind, or without `kind`, is refused.
 
 ### Changed
 

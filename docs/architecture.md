@@ -729,7 +729,35 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   `files.CanWriteFiles`; the file tools' write fileSystem; an existing file
   refused; a policy refusal passed on in its words, workspace paths made
   relative by `Writer.Describe`) and written with `CreateFile` (the file
-  lock, O_EXCL, folders created; on failure the text goes to
+  lock, never replacing a file, folders created; `WriteFileExclMode` writes
+  and syncs a temp file beside the path and hard-links it into place, so the
+  path never holds part of a text, writing directly, with a WARN line, where
+  links are not supported). A relaunched task (`TaskModelRequest.Relaunch`) replaces only
+  its own output: before each write the text's SHA-256 (`files.Digest`) is
+  added to `TaskRecord.OutputDigests` through `TaskModelRequest.ClaimOutput`
+  (written to disk at once; a waited task is then also put in the live set,
+  without a run marker, so it is never relaunched), and
+  `CreateFile`'s `replaceable` digests (`OwnOutputs`) let it replace a
+  regular file whose content has one of them, atomically (`WriteFileMode`).
+  So whenever the process stops (before the claim, between claim and write,
+  after the write but before the record says done, during a relaunch's
+  replace) the relaunch either creates the file or replaces its own; a file
+  it did not write, or one changed since, is left and the relaunch falls
+  back as below; at Check a relaunch is not refused for an existing file
+  (`Writer.CheckWrite` still applies the policy). A fresh call is still
+  refused an existing file, except as a takeover (`tools/agents/takeover.go`):
+  a waited task interrupted by a restart is not relaunched, its turn is
+  replayed, so a fresh call of the same owner naming the same `output` takes
+  over the wait records an earlier process left behind (`orphanedOutputs`:
+  mode wait, running or marked interrupted, no run marker, not live) with
+  `TaskModelRequest.Takeover` and their digests; Check accepts the file only
+  when `Writer.Owns` finds its digest among them; the new record inherits
+  them and the old records become `cancelled`, "superseded by task <uuid>"
+  (`supersede`). The supervisor's first pass marks such records created
+  before the process started as `error`, `interruptedWaitError`
+  (`sweepInterruptedWaits`); they stay takeover candidates. A finished task's
+  file, or a running one's, is never taken over. `CreateFile` gets the
+  digests as `replaceable` only for a relaunch or a takeover. On failure the text goes to
   `files/generated`, `TaskModelResult.Note` says so, a WARN line, the audit
   row stays ok with the note), text as one
   Chat with no tools on the model's client from the chain (CLI `Isolated` in

@@ -233,6 +233,17 @@ its reply is saved for the agent. Each kind uses its list:
   appeared meanwhile, a permission), the text is saved under
   `files/generated/<date>/` instead, the result says so, and the log has a
   warning, `Task model output saved elsewhere`.
+- A call interrupted by a restart, a crash or a reboot is run again from
+  the beginning: a background call by Agency itself (see
+  [Sub-agents](../agents/subagents.md)), a `wait` call when the agent's
+  interrupted turn is replayed and makes the call again with the same
+  `output`. If the earlier run had already written the `output` file, the new
+  run replaces it, so the file holds the new text only. A file at that path
+  that the earlier run did not write, or that has been changed since, is
+  never replaced: a background call saves the new text under
+  `files/generated/<date>/` and the result says so, and a new `wait` call is
+  refused as for any existing file. A file written by a call that finished,
+  or by one still running, is never replaced.
 - `mode` `wait` returns the result; `callback` (the default) runs it in the
   background and reports back, like a sub-agent (see
   [Sub-agents](../agents/subagents.md)). A task model has no tools and adds no
