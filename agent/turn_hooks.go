@@ -215,6 +215,17 @@ func (al *AgentLoop) turnPlugins(agent *AgentInstance) []hook.Plugin {
 		}
 		return nil, al.prepareSession(ctx, agent, t.cm, t.opts, turn)
 	}})
+	// The message is in the session: a background result it carries no
+	// longer needs its record to deliver it again after a restart, even if
+	// the turn fails after this. A run given AlreadyStored has no such event
+	// (runModelTurn calls the receipt itself).
+	add(hook.Plugin{Name: "stored", OnEvent: func(ctx context.Context, ev hook.Event) {
+		if t := hostTurnOf(ctx); t != nil && t.o.OnStored != nil {
+			if _, ok := ev.(hook.MessageStored); ok {
+				t.o.OnStored()
+			}
+		}
+	}})
 	add(hook.Plugin{Name: "model-call", OnEvent: func(evCtx context.Context, ev hook.Event) {
 		t := hostTurnOf(evCtx)
 		if t == nil {
@@ -388,11 +399,6 @@ func (al *AgentLoop) startModelLoop(ctx context.Context, agent *AgentInstance, o
 	// recorded with it, so a restart's replay still owes the sender.
 	al.recordPendingTurnSource(ctx, agent, opts)
 	st.pendingSource = true
-	// The message is in the session: a background result it carries no
-	// longer needs its record to deliver it again after a restart.
-	if opts.OnStored != nil {
-		opts.OnStored()
-	}
 	// Partial-text streaming: a channel that opts in gets the model's text as
 	// it is generated, coalesced into sentence/length chunks. One forwarder
 	// serves every model call in the turn; any other turn asks for none.
@@ -517,8 +523,13 @@ func (al *AgentLoop) runModelTurn(
 		tm = al.selectTurnModel(agent, opts.SessionKey)
 	}
 	// A retried message is already in history, unless a single-shot turn
-	// starts blank and stores it again.
-	return al.runOnAgent(ctx, agent, opts, tm, cm, mem, opts.IsRetry && !agent.Spec.SingleShot())
+	// starts blank and stores it again. Stored already, it gets no
+	// MessageStored event: a background result it carries is delivered now.
+	alreadyStored := opts.IsRetry && !agent.Spec.SingleShot()
+	if alreadyStored && opts.OnStored != nil {
+		opts.OnStored()
+	}
+	return al.runOnAgent(ctx, agent, opts, tm, cm, mem, alreadyStored)
 }
 
 // runOnAgent runs a turn of agent on opts on its SDK agent and waits for it:

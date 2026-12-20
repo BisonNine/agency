@@ -61,7 +61,10 @@ type processOptions struct {
 	// It must not block.
 	OnReplyDelivery func(reply string, err error)
 	// OnStored, when set, is called once the turn's message is stored in
-	// the session (bus.InboundMessage.OnStored), when the model loop starts.
+	// the session (bus.InboundMessage.OnStored): when the session accepts it
+	// (hook.MessageStored), or as the turn starts for a retried message,
+	// already stored. A message the session refuses, or that BeforeTurn
+	// answers (a human agent's turn), is not stored and stays owed.
 	OnStored func()
 	// turnModel is the turn's model choice, made by runAgentLoop when the
 	// turn starts; nil when the turn engine is entered without one, which

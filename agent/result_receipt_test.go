@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"go.bison9.com/agent/ctxengine"
 	"go.bison9.com/agent/spawnllm"
 	"go.bison9.com/agent/toolkit"
 
@@ -110,6 +111,81 @@ func TestProcessSystemMessage_ReceiptOnceStored(t *testing.T) {
 		if !errors.Is(err, tc.wantErr) || called != 1 {
 			t.Errorf("%s: err = %v, receipt called %d times; want %v, once", tc.name, err, called, tc.wantErr)
 		}
+	}
+}
+
+// receiptContextManager stores the user message (or refuses it with
+// failUser) and then fails the turn's context assembly with failAssemble;
+// stored counts the messages it accepted.
+type receiptContextManager struct {
+	capturingContextManager
+	failUser, failAssemble error
+	stored                 atomic.Int32
+}
+
+func (m *receiptContextManager) AddUserMessage(ctx context.Context, msg spawnllm.Message) (int64, error) {
+	if m.failUser != nil {
+		return 0, m.failUser
+	}
+	m.stored.Add(1)
+	return m.capturingContextManager.AddUserMessage(ctx, msg)
+}
+
+func (m *receiptContextManager) Assemble(ctx context.Context, req ctxengine.AssembleRequest) (ctxengine.Assembly, error) {
+	if m.failAssemble != nil {
+		return ctxengine.Assembly{}, m.failAssemble
+	}
+	return m.capturingContextManager.Assemble(ctx, req)
+}
+
+// The receipt is called when the session accepts the message, so a turn
+// that fails after that (its context assembly here) leaves the result
+// delivered; a message the session refuses leaves it owed; a retried
+// message, already in the session, has it called once.
+func TestRunAgentLoop_ReceiptAtMessageStored(t *testing.T) {
+	assembleErr := errors.New("assembly failed")
+	storeErr := errors.New("disk full")
+	cases := []struct {
+		name       string
+		cm         *receiptContextManager
+		retry      bool
+		wantErr    error
+		wantCalled int32
+		wantStored int32
+	}{
+		{"stored, then assembly fails", &receiptContextManager{failAssemble: assembleErr}, false, assembleErr, 1, 1},
+		{"store refused", &receiptContextManager{failUser: storeErr}, false, storeErr, 0, 0},
+		{"retried message already stored", &receiptContextManager{}, true, nil, 1, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			al := newTestAgentLoop(t).al
+			agent := al.registry.Default()
+			setTestProvider(agent, &finalLLMProvider{})
+			sessionKey := "receipt-" + strings.ReplaceAll(tc.name, " ", "-")
+			entry := &cmEntry{cm: tc.cm, sessionKey: sessionKey}
+			entry.touch()
+			al.contextManagers.Store(agent.ID+":"+sessionKey, entry)
+
+			var called, storedWhenCalled atomic.Int32
+			_, err := al.runAgentLoop(context.Background(), agent, processOptions{
+				SessionKey: sessionKey, Channel: "cli", ChatID: "direct",
+				UserMessage: "[System: async:agent_spawn] result-x", IsRetry: tc.retry,
+				OnStored: func() {
+					called.Add(1)
+					storedWhenCalled.Store(tc.cm.stored.Load())
+				},
+			})
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tc.wantErr)
+			}
+			if got := called.Load(); got != tc.wantCalled {
+				t.Fatalf("receipt called %d times, want %d", got, tc.wantCalled)
+			}
+			if tc.wantCalled > 0 && storedWhenCalled.Load() != tc.wantStored {
+				t.Fatalf("receipt called with %d messages stored, want %d", storedWhenCalled.Load(), tc.wantStored)
+			}
+		})
 	}
 }
 
