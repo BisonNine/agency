@@ -72,6 +72,42 @@ func TestPruneInvalid(t *testing.T) {
 	}
 }
 
+// A name an older config repeats keeps the entry that ran before names had to
+// be unique: the first valid, enabled one (else the first valid one). The
+// others are dropped like any invalid model.
+func TestPruneInvalid_DuplicateModelNames(t *testing.T) {
+	cfg := &Config{
+		Providers: []modelspec.Provider{
+			{Name: "p", Protocol: "openai-chat", BaseURL: "https://api.example.com/v1"},
+		},
+		Models: []modelspec.Model{
+			{ModelName: "a", Model: "a-1", Provider: "p", Enabled: true},
+			{ModelName: "a", Model: "a-2", Provider: "p", Enabled: true},
+			{ModelName: "b", Model: "b-off", Provider: "p", Enabled: false},
+			{ModelName: "b", Model: "b-on", Provider: "p", Enabled: true},
+			{ModelName: "c", Model: "c-bad", Provider: "ghost", Enabled: true}, // unknown provider
+			{ModelName: "c", Model: "c-good", Provider: "p", Enabled: true},
+			{ModelName: "d", Model: "d-1", Provider: "p", Enabled: false},
+			{ModelName: "d ", Model: "d-2", Provider: "p", Enabled: false},
+		},
+	}
+
+	_, dm := cfg.PruneInvalid()
+	if dm != 4 {
+		t.Errorf("droppedModels = %d, want 4", dm)
+	}
+	got := make([]string, 0, len(cfg.Models))
+	for _, m := range cfg.Models {
+		got = append(got, m.Model)
+	}
+	if want := []string{"a-1", "b-on", "c-good", "d-1"}; !slices.Equal(got, want) {
+		t.Fatalf("survivor models = %v, want %v", got, want)
+	}
+	if err := cfg.ValidateModels(); err != nil {
+		t.Fatalf("pruned config does not validate: %v", err)
+	}
+}
+
 func TestRenameModelReferences(t *testing.T) {
 	cfg := &Config{
 		Agents: AgentsConfig{

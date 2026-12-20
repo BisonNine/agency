@@ -34,6 +34,11 @@ Agency is an independent Go project; it began as a fork on 2026-03-20 (the READM
   mutate → resolve secret refs → validate, every refusal together, incl. a
   `*config.ValidationError` the callback returned → atomic save → swap); Agency
   derives its pruned running copy from it at boot and on every reload (`store.Reload()`).
+  `model_name` is unique (`config.SameModelName`: exact, case-sensitive, once trimmed, as
+  the catalogue keys models): `ValidateModels` and the model endpoints refuse a repeat.
+  A file an older release wrote may repeat one; `PruneInvalid` keeps the entry that ran
+  (`ModelInUse`: the first valid enabled one, else the first) and drops the others from
+  the running copy with a WARN, never from the file.
   Handlers must not call `config.LoadConfig` themselves. Secret fields may hold
   `env:NAME` / `file:/path` references (`config/secrets.go`), resolved at load and written
   back on save; unknown keys are warned at load (`config/unknown_keys.go`).

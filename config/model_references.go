@@ -79,7 +79,7 @@ func (c *Config) ModelReferences(alias string) []string {
 }
 
 // modelNameSets reports which aliases exist in Models and which have at least
-// one enabled entry. Duplicate aliases are legal (load balancing), so "exists"
+// one enabled entry. An older config may still repeat an alias, so "exists"
 // means at least one entry with that model_name.
 func (c *Config) modelNameSets() (exists, enabled map[string]bool) {
 	exists = make(map[string]bool, len(c.Models))

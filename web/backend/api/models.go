@@ -148,6 +148,9 @@ func (h *Handler) handleAddModel(w http.ResponseWriter, r *http.Request) {
 		if _, perr := cfg.GetProvider(mc.Provider); perr != nil {
 			return badRequest("Validation error: %v", perr)
 		}
+		if cfg.ModelNameTaken(mc.ModelName, -1) {
+			return badRequest("Validation error: model name %q already in use", mc.ModelName)
+		}
 		cfg.Models = append(cfg.Models, mc)
 		index = len(cfg.Models) - 1
 		return nil
@@ -204,19 +207,20 @@ func (h *Handler) handleUpdateModel(w http.ResponseWriter, r *http.Request) {
 			return badRequest("Validation error: %v", perr)
 		}
 		// Reject a model_name that collides with a different model.
-		if mc.ModelName != oldName {
-			for i := range cfg.Models {
-				if i != idx && cfg.Models[i].ModelName == mc.ModelName {
-					return badRequest("Validation error: model name %q already in use", mc.ModelName)
-				}
-			}
+		renamed := mc.ModelName != oldName
+		if renamed && cfg.ModelNameTaken(mc.ModelName, idx) {
+			return badRequest("Validation error: model name %q already in use", mc.ModelName)
 		}
+		// The references follow the entry they run on. In an older config
+		// that repeats the old name, renaming an entry that never ran leaves
+		// them with the one that does.
+		repoint := renamed && cfg.ModelInUse(oldName) == idx
 
 		cfg.Models[idx] = mc
 
 		// If the alias was renamed, repoint every reference (agent defaults,
 		// per-agent chains, routing, vision models, summarization) so nothing orphans.
-		if mc.ModelName != oldName {
+		if repoint {
 			cfg.RenameModelReferences(oldName, mc.ModelName)
 		}
 		return nil
@@ -249,8 +253,10 @@ func (h *Handler) handleDeleteModel(w http.ResponseWriter, r *http.Request) {
 
 		// A referenced model cannot be deleted: silently dropping it would
 		// leave an agent sending the alias as a model id on every turn. The
-		// operator repoints the references first.
-		if refs := cfg.ModelReferences(deletedModelName); len(refs) > 0 {
+		// operator repoints the references first. An older config that
+		// repeats the name keeps it after the delete, so its references stay
+		// good.
+		if refs := cfg.ModelReferences(deletedModelName); len(refs) > 0 && !cfg.ModelNameTaken(deletedModelName, idx) {
 			return conflict("model %q is still referenced by: %s. Repoint those first.",
 				deletedModelName, strings.Join(refs, ", "))
 		}

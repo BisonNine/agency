@@ -8,8 +8,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"go.bison9.com/agent/modelspec"
@@ -17,9 +17,6 @@ import (
 	"go.bison9.com/agency/app"
 	"go.bison9.com/agency/logger"
 )
-
-// rrCounter is a global counter for round-robin load balancing across models.
-var rrCounter atomic.Uint64
 
 // CooldownConfig sets, per HTTP-status category, how long a model that keeps
 // failing is taken out of rotation (the "settled" cooldown reached after the
@@ -89,33 +86,60 @@ func (c *Config) HasCLIProvider() bool {
 	return false
 }
 
-// GetModelConfig returns the ModelConfig for the given model name.
-// If multiple configs exist with the same model_name, it uses round-robin
-// selection for load balancing. Returns an error if the model is not found.
+// GetModelConfig returns the first enabled ModelConfig named modelName, or an
+// error if there is none. Names are unique (ValidateModels); an older config
+// that repeats one runs on the first, as the catalogue does.
 func (c *Config) GetModelConfig(modelName string) (*modelspec.Model, error) {
-	matches := c.findMatches(modelName)
-	if len(matches) == 0 {
-		return nil, fmt.Errorf("model %q not found in models or providers", modelName)
-	}
-	if len(matches) == 1 {
-		return &matches[0], nil
-	}
-
-	// Multiple configs - use round-robin for load balancing
-	idx := rrCounter.Add(1) % uint64(len(matches))
-	return &matches[idx], nil
-}
-
-// findMatches finds all ModelConfig entries with the given model_name.
-func (c *Config) findMatches(modelName string) []modelspec.Model {
-	var matches []modelspec.Model
 	for i := range c.Models {
 		if c.Models[i].ModelName == modelName && c.Models[i].Enabled {
-			matches = append(matches, c.Models[i])
+			m := c.Models[i]
+			return &m, nil
 		}
 	}
-	return matches
+	return nil, fmt.Errorf("model %q not found in models or providers", modelName)
 }
+
+// SameModelName reports whether two model_name values name the same model:
+// equal once surrounding space is trimmed, case included, the way the model
+// catalogue keys its models.
+func SameModelName(a, b string) bool {
+	return strings.TrimSpace(a) == strings.TrimSpace(b)
+}
+
+// ModelNameTaken reports whether a model other than the one at index skip
+// (-1: none) is named name.
+func (c *Config) ModelNameTaken(name string, skip int) bool {
+	for i := range c.Models {
+		if i != skip && SameModelName(c.Models[i].ModelName, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// modelInUse returns the index of the entry among models that a name repeated
+// by an older config runs on: the first enabled one, else the first. The
+// catalogue only ever held that one.
+func modelInUse(models []modelspec.Model, name string) int {
+	first := -1
+	for i := range models {
+		if !SameModelName(models[i].ModelName, name) {
+			continue
+		}
+		if models[i].Enabled {
+			return i
+		}
+		if first < 0 {
+			first = i
+		}
+	}
+	return first
+}
+
+// ModelInUse returns the index of the model named name that runs: the only
+// one, or, in an older config that repeats the name, the first enabled one
+// (else the first). -1 when no model has the name.
+func (c *Config) ModelInUse(name string) int { return modelInUse(c.Models, name) }
 
 // dropOtherProtocolFields clears the fields a provider's protocol never
 // uses, so a value left over from another protocol is not written back on
@@ -165,14 +189,18 @@ func (c *Config) ValidateProviders() error {
 	return nil
 }
 
-// ValidateModels validates all ModelConfig entries in the models,
-// including that each model's provider reference resolves to a configured
-// provider. Multiple entries with the same model_name are allowed for load
-// balancing.
+// ValidateModels validates all ModelConfig entries in the models, including
+// that each model's provider reference resolves to a configured provider and
+// that no two models share a model_name (SameModelName).
 func (c *Config) ValidateModels() error {
 	for i := range c.Models {
 		if err := ValidateModel(&c.Models[i]); err != nil {
 			return fmt.Errorf("models[%d]: %w", i, err)
+		}
+		if j := slices.IndexFunc(c.Models[:i], func(m modelspec.Model) bool {
+			return SameModelName(m.ModelName, c.Models[i].ModelName)
+		}); j >= 0 {
+			return fmt.Errorf("models[%d]: duplicate model name %q: models[%d] already has it", i, c.Models[i].ModelName, j)
 		}
 		if _, err := c.GetProvider(c.Models[i].Provider); err != nil {
 			return fmt.Errorf("models[%d] (%q): %w", i, c.Models[i].ModelName, err)
@@ -244,7 +272,9 @@ func (c *Config) ValidateProvider(idx int) error {
 // lenient counterpart to ValidateProviders/ValidateModels: the gateway calls it
 // at startup so a single bad entry (e.g. a stale/unknown protocol, or a model
 // pointing at a missing provider) degrades gracefully instead of aborting the
-// whole process. It mutates the in-memory config only — it never writes to disk.
+// whole process. A model_name an older config repeats keeps the entry that ran
+// before names had to be unique (modelInUse) and drops the others. It mutates
+// the in-memory config only — it never writes to disk.
 func (c *Config) PruneInvalid() (droppedProviders, droppedModels int) {
 	seen := make(map[string]struct{}, len(c.Providers))
 	valid := make(map[string]struct{}, len(c.Providers))
@@ -294,7 +324,23 @@ func (c *Config) PruneInvalid() (droppedProviders, droppedModels int) {
 		}
 		keptModels = append(keptModels, m)
 	}
-	c.Models = keptModels
+
+	unique := make([]modelspec.Model, 0, len(keptModels))
+	for i := range keptModels {
+		m := keptModels[i]
+		if inUse := modelInUse(keptModels, m.ModelName); inUse != i {
+			logger.WarnCF("config", "ignoring model with a duplicate name", map[string]any{
+				"model":    m.ModelName,
+				"provider": m.Provider,
+				"model_id": m.Model,
+				"reason":   fmt.Sprintf("another entry named %q (model %q, provider %q) is used; rename or remove this one", keptModels[inUse].ModelName, keptModels[inUse].Model, keptModels[inUse].Provider),
+			})
+			droppedModels++
+			continue
+		}
+		unique = append(unique, m)
+	}
+	c.Models = unique
 	return droppedProviders, droppedModels
 }
 

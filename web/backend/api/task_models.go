@@ -24,8 +24,8 @@ func (h *Handler) registerTaskModelRoutes(mux *http.ServeMux) {
 
 // taskModelOption is a model_list name the page may add, with whether its
 // provider can serve each use, judged from the protocol: "yes", "no" or
-// "unknown". A name with several entries (load balancing) is "no" for a use
-// when any of its enabled entries cannot serve it.
+// "unknown". A name an older config repeats is "no" for a use when any of its
+// enabled entries cannot serve it.
 type taskModelOption struct {
 	Name    string            `json:"name"`
 	Enabled bool              `json:"enabled"`

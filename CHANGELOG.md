@@ -53,6 +53,25 @@
 
 ### Changed
 
+- **BREAKING: two models may no longer have the same `model_name`.**
+  Earlier releases accepted a repeated name in `models` and described it as
+  load balancing, but only one of the entries was ever used (the first
+  enabled one); the others were left out with a `model left out of the model
+  catalogue` warning at start. A repeated name is now refused wherever models
+  are changed: adding a model or renaming one on the Models page ("Validation
+  error: model name "Alice's model" already in use"), and saving the
+  configuration from the WebUI pages, the raw editor, `PUT /api/config` or
+  `PATCH /api/config` ("models[2]: duplicate model name "Alice's model":
+  models[0] already has it"). Names are compared exactly, including case, ignoring spaces at either
+  end. A configuration that already repeats a name still starts and reloads,
+  on the entry that was used before; each other entry is ignored with the
+  warning `ignoring model with a duplicate name` (naming the entry and the one
+  kept), and the file is not changed. Until the repeat is fixed, those
+  configuration saves are refused with the message above; the Models page
+  still works. Migration: rename or delete the extra entries on the Models page (deleting
+  one is allowed even though its name is in use, because the name stays
+  defined, and renaming the unused one leaves the agents on the one they
+  were using).
 - **`agent_spawn` with `kind` `text` can run on the agent's own models.**
   `model` may now name a model in **Generate text** or one of the calling
   agent's own models (its sub-agent models when it has any, else its

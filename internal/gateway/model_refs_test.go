@@ -171,3 +171,52 @@ func TestRuntimeConfig_ReadOnlyConfigFallsBackToRuntimePrune(t *testing.T) {
 		t.Fatalf("alerts = %+v, want one missing-model alert", got)
 	}
 }
+
+// duplicateNameConfigJSON is a config an older release wrote: two models named
+// "shared", of which only the first ever ran.
+func duplicateNameConfigJSON(marker string) string {
+	return `{
+		"providers": [{"name": "p", "protocol": "openai-chat", "base_url": "https://example.invalid/v1", "api_key": "k"}],
+		"models": [
+			{"model_name": "shared", "model": "gpt-4o", "provider": "p", "enabled": true},
+			{"model_name": "shared", "model": "gpt-4o-mini", "provider": "p", "enabled": true}
+		],
+		"agents": {
+			"defaults": {"models": []},
+			"list": [{"id": "alice", "name": "Alice", "default": true, "models": ["shared"]}]
+		},
+		"_marker": "` + marker + `"
+	}`
+}
+
+// TestRuntimeConfig_DuplicateModelNameKeepsFirst is the boot path: a config
+// that repeats a model name still starts, on the first entry, with the agent's
+// reference kept; the file is not rewritten and no alert is raised.
+func TestRuntimeConfig_DuplicateModelNameKeepsFirst(t *testing.T) {
+	rec := testalerts.Install(t)
+	body := duplicateNameConfigJSON("boot")
+	store := openStore(t, t.TempDir(), body)
+
+	cfg, prune, err := runtimeConfig(store)
+	if err != nil {
+		t.Fatalf("runtimeConfig: %v", err)
+	}
+	if len(cfg.Models) != 1 || cfg.Models[0].Model != "gpt-4o" {
+		t.Fatalf("runtime models = %+v, want the first shared entry only", cfg.Models)
+	}
+	if err = cfg.ValidateModels(); err != nil {
+		t.Fatalf("runtime config does not validate: %v", err)
+	}
+	if got := cfg.Agents.List[0].Models; !slices.Equal(got, []string{"shared"}) {
+		t.Fatalf("runtime agent models = %q, want [shared]", got)
+	}
+	if prune.persisted() || len(prune.skipped) != 0 {
+		t.Fatalf("prune = %+v, want nothing removed or skipped", prune)
+	}
+	if onDisk, rerr := os.ReadFile(store.Path()); rerr != nil || string(onDisk) != body {
+		t.Fatalf("config file was rewritten (err=%v)", rerr)
+	}
+	if got := rec.Alerts(); len(got) != 0 {
+		t.Fatalf("alerts = %+v, want none", got)
+	}
+}

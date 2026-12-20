@@ -922,7 +922,8 @@ if (useGroup("F", "Agents — autosave and list realignment")) {
     // desktop check catches a return to that mode. The list is made long with
     // twenty temporary models, removed again afterwards.
     const c = await config()
-    const origModels = c.models ?? []
+    // Without any temporary models an interrupted earlier run left behind.
+    const origModels = (c.models ?? []).filter((m) => !m.model_name.startsWith("zz-e2e-scroll-"))
     const base = origModels.find((m) => m.enabled)
     if (!base) return "skipped, no enabled model to clone"
     const rail = (c.agents.list ?? []).map((a) => a.name || a.id).filter((n) => n !== PROBE)

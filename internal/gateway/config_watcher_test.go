@@ -410,6 +410,33 @@ func TestConfigWatcher_InvalidBindingStillRejected(t *testing.T) {
 	}
 }
 
+// TestConfigWatcher_DuplicateModelNameReloadsOnFirst: a reload of a file that
+// repeats a model name is applied, not refused, and runs on the first entry
+// with the name; no "Config file invalid" alert.
+func TestConfigWatcher_DuplicateModelNameReloadsOnFirst(t *testing.T) {
+	rec := testalerts.Install(t)
+	store, path := seedStore(t)
+
+	h := startWatcher(t, store, rec)
+
+	if err := os.WriteFile(path, []byte(duplicateNameConfigJSON("reload")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := h.settle(t)
+	if len(cfg.Models) != 1 || cfg.Models[0].Model != "gpt-4o" {
+		t.Fatalf("reloaded models = %+v, want the first shared entry only", cfg.Models)
+	}
+	if got := cfg.Agents.List[0].Models; !slices.Equal(got, []string{"shared"}) {
+		t.Fatalf("reloaded agent models = %q, want [shared]", got)
+	}
+	if got := len(store.Current().Models); got != 2 {
+		t.Fatalf("store models = %d, want both entries kept as written", got)
+	}
+	if got := rec.Alerts(); len(got) != 0 {
+		t.Fatalf("alerts = %+v, want none", got)
+	}
+}
+
 // TestModelRefAlerts_SkippedOncePerReferenceUntilFixed: a reference skipped
 // at runtime (still in the file) alerts the first time it is seen, not on
 // later reloads, and again if it comes back after being fixed. A reference
