@@ -73,7 +73,7 @@ Older releases accepted a repeated name in `config.json` but only ever used one 
 
 Every model in `config.json` also has an `id`: six lowercase hexadecimal characters, such as `3fa9c1`. Agency assigns it when it first loads a model without one (at start, on a reload, or when the model is added or the configuration saved) and writes it to `config.json`; it never changes after that, also when the model is renamed. You don't see it on the Models page and have no reason to set it: leave it alone, and don't edit or copy it. Agents can give a model's id to `agent_spawn` instead of its name, which is short and hard to mistype; Agency's log lines about tasks and sub-agents show it as `model_id`.
 
-A model entry whose `id` is not six lowercase hexadecimal characters, or is the same as an earlier entry's (for example after copying an entry in `config.json`), is ignored and listed on [Check up](../admin/checkup.md) under **Ignored models**. Delete that entry's `id` line and Agency assigns it a new one.
+A model entry whose `id` is not six lowercase hexadecimal characters, or is the same as an earlier entry's (for example after copying an entry in `config.json`), is ignored and listed on [Check up](../admin/checkup.md) under **Ignored models**. Delete that entry's `id` line and Agency assigns it a new one. A copy saved through the WebUI's raw configuration or the API (`PUT` or `PATCH /api/config`) with another entry's `id` is given a new one; a malformed `id` saved that way is refused.
 
 ## Cooldowns
 

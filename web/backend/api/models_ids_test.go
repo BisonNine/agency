@@ -6,9 +6,12 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
+
+	"go.bison9.com/agent/modelspec"
 
 	"go.bison9.com/agency/config"
 )
@@ -66,5 +69,32 @@ func TestUpdateConfig_RefusesMalformedModelID(t *testing.T) {
 	}`)
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `id \"XYZ\" is not 6 lowercase hexadecimal characters`) {
 		t.Fatalf("PUT = %d %q, want 400 naming the id", rec.Code, rec.Body.String())
+	}
+}
+
+// A full config save that copies a model entry with its id (a client that
+// clones an entry it read) gets a new id for the copy; the original keeps
+// its own.
+func TestPatchConfig_CopiedModelGetsNewID(t *testing.T) {
+	p, mux := providerMux(t)
+	if rec := serve(mux, http.MethodPut, "/api/models/0", `{"enabled":true}`); rec.Code != http.StatusOK {
+		t.Fatalf("save = %d %q", rec.Code, rec.Body.String())
+	}
+	orig := loadSaved(t, p).Models[0]
+	if !config.ValidModelID(orig.ID) {
+		t.Fatalf("model has no id: %+v", orig)
+	}
+	copied := orig
+	copied.ModelName = "Bob's copy"
+	body, err := json.Marshal(map[string]any{"models": []modelspec.Model{orig, copied}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := serve(mux, http.MethodPatch, "/api/config", string(body)); rec.Code != http.StatusOK {
+		t.Fatalf("PATCH = %d %q", rec.Code, rec.Body.String())
+	}
+	got := loadSaved(t, p).Models
+	if len(got) != 2 || got[0].ID != orig.ID || !config.ValidModelID(got[1].ID) || got[1].ID == orig.ID {
+		t.Fatalf("models after the copy: %+v; want %q kept and a new id for the copy", got, orig.ID)
 	}
 }

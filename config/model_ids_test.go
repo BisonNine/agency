@@ -304,3 +304,24 @@ func TestIgnoredModels_BadIDs(t *testing.T) {
 		t.Fatalf("ModelIDToKeep = %q %q %q", cfg.ModelIDToKeep(0), cfg.ModelIDToKeep(1), cfg.ModelIDToKeep(2))
 	}
 }
+
+// A save that copies an entry with its id gives the copy a new id and leaves
+// the original's; a repeat the config already had (a hand-edited file) is
+// left for invalidEntries to ignore.
+func TestAssignModelIDs_CopiedEntry(t *testing.T) {
+	prev := &Config{Models: []modelspec.Model{{ModelName: "Alpha", ID: "3fa9c1"}}}
+	next := &Config{Models: []modelspec.Model{{ModelName: "Copy", ID: "3fa9c1"}, {ModelName: "Alpha", ID: "3fa9c1"}}}
+	next.assignModelIDs(prev)
+	if next.Models[1].ID != "3fa9c1" || !ValidModelID(next.Models[0].ID) || next.Models[0].ID == "3fa9c1" {
+		t.Fatalf("after copying Alpha: %+v; want Alpha's id kept and a new one for the copy", next.Models)
+	}
+
+	handEdited := &Config{Models: []modelspec.Model{{ModelName: "Alpha", ID: "3fa9c1"}, {ModelName: "Beta", ID: "3fa9c1"}}}
+	again, err := handEdited.Clone()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if assigned := again.assignModelIDs(handEdited); len(assigned) != 0 || again.Models[1].ID != "3fa9c1" {
+		t.Fatalf("a repeat already in the config was changed: %+v", again.Models)
+	}
+}

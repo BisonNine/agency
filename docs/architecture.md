@@ -53,9 +53,11 @@ Agency is an independent Go project; it began as a fork on 2026-03-20 (the READM
   `Store.Update` gives a save's entries without one an id, the same-named
   entry's of the config before the save when free (a client writing models back
   without ids keeps them), else a new one. A malformed id, or one an earlier
-  entry has, is never replaced: `invalidEntries` ignores the entry
-  (`ModelInvalid` / `ModelDuplicateID`) and `ValidateModels` refuses it on a
-  full save. `agent_spawn` resolves `model` by name first, then by id
+  entry has, is never replaced in the file: `invalidEntries` ignores the
+  entry (`ModelInvalid` / `ModelDuplicateID`); `ValidateModels` refuses a
+  malformed one on a full save, and `Store.Update` gives an entry a save
+  copied with its id a new one (`dropCopiedModelIDs`, only for a repeat the
+  config before the save did not have). `agent_spawn` resolves `model` by name first, then by id
   (`Config.ModelNameByID`), in both modes, among the same models
   (`SubagentManager.matchWorkerModel`, `taskModelHost.namedModel`); refusals
   list `<id>  <name>` lines (`toolsagents.ModelChoices`); task and spawn log

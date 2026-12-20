@@ -106,11 +106,17 @@ func (c *Config) modelIDProblem(i int) (string, int) {
 }
 
 // assignModelIDs gives every entry without an id one, and returns the
-// indexes it assigned. An entry of prev (the config before a save; nil at
-// load) with the same model_name lends its id when no entry has it yet, so
-// a client that writes the models back without their ids does not change
-// them. A new id is random and differs from every id in c and prev.
+// indexes it assigned. On a save (prev, the config before it; nil at load),
+// an id the save repeats that prev did not repeat (a client copied an entry
+// with its id) stays with the entry that had it, matched by name, else the
+// first, and the copies get new ones; an entry of prev with the same
+// model_name lends its id when no entry has it yet, so a client that writes
+// the models back without their ids does not change them. A new id is
+// random and differs from every id in c and prev.
 func (c *Config) assignModelIDs(prev *Config) []int {
+	if prev != nil {
+		c.dropCopiedModelIDs(prev)
+	}
 	taken := map[string]bool{}
 	for _, cfg := range []*Config{c, prev} {
 		if cfg == nil {
@@ -146,6 +152,48 @@ func (c *Config) assignModelIDs(prev *Config) []int {
 		assigned = append(assigned, i)
 	}
 	return assigned
+}
+
+// dropCopiedModelIDs clears the id of each entry that repeats a valid id
+// prev did not repeat, but the entry that had it in prev (by name; else the
+// first one).
+func (c *Config) dropCopiedModelIDs(prev *Config) {
+	inPrev := map[string][]int{}
+	for j := range prev.Models {
+		inPrev[prev.Models[j].ID] = append(inPrev[prev.Models[j].ID], j)
+	}
+	groups := map[string][]int{}
+	var order []string
+	for i := range c.Models {
+		id := c.Models[i].ID
+		if !ValidModelID(id) {
+			continue
+		}
+		if _, seen := groups[id]; !seen {
+			order = append(order, id)
+		}
+		groups[id] = append(groups[id], i)
+	}
+	for _, id := range order {
+		idxs := groups[id]
+		if len(idxs) < 2 || len(inPrev[id]) > 1 {
+			continue
+		}
+		keeper := idxs[0]
+		if js := inPrev[id]; len(js) == 1 {
+			for _, i := range idxs {
+				if SameModelName(c.Models[i].ModelName, prev.Models[js[0]].ModelName) {
+					keeper = i
+					break
+				}
+			}
+		}
+		for _, i := range idxs {
+			if i != keeper {
+				c.Models[i].ID = ""
+			}
+		}
+	}
 }
 
 // newModelID returns a random model id not in taken.

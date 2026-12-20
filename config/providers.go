@@ -192,8 +192,8 @@ func (c *Config) ValidateProviders() error {
 // ValidateModels validates all ModelConfig entries in the models, including
 // that each model's provider reference resolves to a configured provider,
 // that no two models share a model_name (SameModelName), and that each id
-// is well formed and not an earlier entry's (an entry without one is given
-// one on save).
+// is well formed (an entry without one is given one on save, and so is a
+// copy of another entry's, Config.assignModelIDs).
 func (c *Config) ValidateModels() error {
 	for i := range c.Models {
 		if err := ValidateModel(&c.Models[i]); err != nil {
@@ -207,7 +207,8 @@ func (c *Config) ValidateModels() error {
 		if _, err := c.GetProvider(c.Models[i].Provider); err != nil {
 			return fmt.Errorf("models[%d] (%q): %w", i, c.Models[i].ModelName, err)
 		}
-		if problem, _ := c.modelIDProblem(i); problem != "" {
+		if id := c.Models[i].ID; id != "" && !ValidModelID(id) {
+			problem, _ := c.modelIDProblem(i)
 			return fmt.Errorf("models[%d]: %s", i, problem)
 		}
 	}

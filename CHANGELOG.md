@@ -31,7 +31,8 @@
   logged (`ignoring invalid model`, `ignoring model with a duplicate id`) and
   listed under **Ignored models** on Check up; delete that `id` line and a
   new one is assigned. A full configuration save (`PUT`/`PATCH /api/config`)
-  with such an id is refused. The id is not shown on the Models page or in
+  with a malformed id is refused; one that copies an entry with its id gives
+  the copy a new id. The id is not shown on the Models page or in
   `GET /api/models`, and the model endpoints keep it whatever a request
   sends. `agent_spawn`'s `model` now takes a model's id as well as its name,
   with and without `kind`: a name is matched first, then an id (case and
