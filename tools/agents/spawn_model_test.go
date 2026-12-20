@@ -228,6 +228,17 @@ func TestSpawner_ModelByID(t *testing.T) {
 	if !res.IsError || res.ForLLM != want {
 		t.Fatalf("refusal = %q\nwant %q", res.ForLLM, want)
 	}
+	// An agent that has agent_models (with agent_spawn) is pointed to it.
+	cfg.Agents.List = []config.AgentConfig{{ID: "alice", Tools: []string{"agent_spawn"}}}
+	res = mustSpawn(t, sp, context.Background(), global.SpawnRequest{Mode: global.SpawnAndWait, Task: "do it", Model: "c0ffee"})
+	if hint := "\nagent_models lists every model you can use."; res.ForLLM != want+hint {
+		t.Errorf("refusal with agent_models = %q\nwant %q", res.ForLLM, want+hint)
+	}
+	cfg.Agents.List[0].DenyTools = []string{"agent_models"}
+	res = mustSpawn(t, sp, context.Background(), global.SpawnRequest{Mode: global.SpawnAndWait, Task: "do it", Model: "c0ffee"})
+	if res.ForLLM != want {
+		t.Errorf("refusal with agent_models denied = %q\nwant %q", res.ForLLM, want)
+	}
 	if _, err := sp.RunSync(context.Background(), "do it", "7b20e4"); err != nil || gotModel != "Pro" {
 		t.Fatalf("RunSync by id: %v, ran %q", err, gotModel)
 	}

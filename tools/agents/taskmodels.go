@@ -128,6 +128,13 @@ type TaskModelRunner interface {
 	Run(ctx context.Context, agentID, workspace string, req TaskModelRequest) (*TaskModelResult, error)
 }
 
+// TaskModelLister is an optional capability of a TaskModelRunner: the names
+// of the models agentID may name in a call of kind, by the rules Check
+// applies (none when the agent may not make calls of kind).
+type TaskModelLister interface {
+	NameableModels(agentID, kind string) []string
+}
+
 // taskRequestOf is the request a task record replays.
 func taskRequestOf(rec *TaskRecord) TaskModelRequest {
 	return TaskModelRequest{

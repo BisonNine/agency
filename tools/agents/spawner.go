@@ -223,8 +223,8 @@ func (s *Spawner) workerModel(agentID, model string) (string, string) {
 	}
 	c, ok := s.mgr.matchWorkerModel(cands, model)
 	if !ok {
-		return "", fmt.Sprintf("model %q is not available for agent %q; choose one of its worker models, by id or by name:\n%s",
-			model, s.mgr.targetAgent(agentID), ModelChoices(s.mgr.candidateChoices(cands)))
+		return "", fmt.Sprintf("model %q is not available for agent %q; choose one of its worker models, by id or by name:\n%s%s",
+			model, s.mgr.targetAgent(agentID), ModelChoices(s.mgr.candidateChoices(cands)), s.mgr.modelsToolHint())
 	}
 	if _, byName := MatchCandidate(cands, model); !byName {
 		return c.Name, ""

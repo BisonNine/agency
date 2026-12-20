@@ -60,8 +60,13 @@ Agency is an independent Go project; it began as a fork on 2026-03-20 (the READM
   config before the save did not have). `agent_spawn` resolves `model` by name first, then by id
   (`Config.ModelNameByID`), in both modes, among the same models
   (`SubagentManager.matchWorkerModel`, `taskModelHost.namedModel`); refusals
-  list `<id>  <name>` lines (`toolsagents.ModelChoices`); task and spawn log
-  lines carry `model_id`.
+  list `<id>  <name>` lines (`toolsagents.ModelChoices`), ending with a
+  pointer to `agent_models` when the caller has it (`ModelsToolHint`); task
+  and spawn log lines carry `model_id`. `agent_models` lists the same set:
+  `Spawner.SpawnModels` (`global.ModelLister`) takes the self-spawn worker
+  candidates (`CandidatesFor("")`) and, per kind, the task-model host's
+  `NameableModels` (`TaskModelLister`: `nameableModels` when the agent is
+  granted the kind), so neither rule is restated.
   Handlers must not call `config.LoadConfig` themselves. Secret fields may hold
   `env:NAME` / `file:/path` references (`config/secrets.go`), resolved at load and written
   back on save; unknown keys are warned at load (`config/unknown_keys.go`).
@@ -311,10 +316,10 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   `default_tools`). Suites (`forum`, `fusion`, `maestro`, `cogmem`, `ccv3`, `classifiers`, `knowledge`) and
   `mcp_tools` have their own switches; the one-tool suite `billing` has none: every
   configured agent has it, and `deny_tools` removes it. **Implied tools:** a tool in
-  `config.ImpliedTools` (`shell_ctrl`, implied by `shell_exec`; `agent_cancel`,
-  implied by `agent_spawn`) is granted only with the tool that implies it
+  `config.ImpliedTools` (`shell_ctrl`, implied by `shell_exec`; `agent_cancel`
+  and `agent_models`, implied by `agent_spawn`) is granted only with the tool that implies it
   (`config.GrantingTool`): naming it in `tools`, `"*"` or a prefix never grants
-  it (a `"*"` or prefix that grants `agent_spawn` brings `agent_cancel` with
+  it (a `"*"` or prefix that grants `agent_spawn` brings `agent_cancel` and `agent_models` with
   it), `deny_tools` removes it, and it is not in the catalogue's tool list
   (`Describe`, the Agents page, `CODING_TOOLS`); Check Up lists it "yes (with
   shell_exec)" / "yes (with agent_spawn)" and the capabilities golden file

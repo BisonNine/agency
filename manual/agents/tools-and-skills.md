@@ -79,6 +79,7 @@ The `shell_exec` box under **Internal tools** lets the agent run commands on thi
 - `working_dir` may be any existing folder; the default is where the agent's previous command ended, else its workspace.
 - `shell_ctrl` comes with `shell_exec`: it manages the commands the agent runs in the background. Add it to **Denied tools** to withhold it. See [Shell commands and jobs](./shell.md).
 - `agent_cancel` comes with `agent_spawn`: the agent cancels its own sub-agents with it. Add it to **Denied tools** to withhold it. See [Sub-agents](./subagents.md#stopping-sub-agents).
+- `agent_models` comes with `agent_spawn`: the agent lists the models it may give `agent_spawn` with it. Add it to **Denied tools** to withhold it. See [Sub-agents](./subagents.md#how-the-agent-uses-it).
 - If `shell_exec` is also in **Denied tools**, its row shows "Ignored: blocked by Denied tools." and the agent cannot run commands.
 - An agent allowed to message or spawn another agent that has shell commands can have that agent run them. **Check up** lists both under **Shell access**.
 

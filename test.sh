@@ -684,6 +684,7 @@ PY
       "agent_list",
       "agent_message",
       "agent_cancel",
+      "agent_models",
       "cogmem_domain_get",
       "cogmem_memory_search",
       "cogmem_domain_list",

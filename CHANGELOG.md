@@ -45,6 +45,21 @@
   `subagent.runsync.finished`, `Task model call started`) add `model_id`. In
   the `ignoring model with a duplicate name` line, added in this version, the
   API model id is now `api_model`.
+- **New tool `agent_models`: the models an agent may give `agent_spawn`.**
+  It returns JSON, one entry per model: `id`, `name`, `provider` and `uses`,
+  which are `agent` (a sub-agent of the agent itself, `agent_spawn` without
+  `kind`; the first is the default) and each task-model kind (`text`,
+  `image`, `tts`, `stt`) the agent may use the model for, for example
+  `{"models":[{"id":"3fa9c1","name":"Flash","provider":"openrouter","uses":["agent","text"]}]}`.
+  The optional `kind` argument (`agent`, `text`, `image`, `tts` or `stt`)
+  lists one use only. It lists exactly the models `agent_spawn` accepts, by
+  the same rules (a disabled model, or a kind the agent is not granted, is
+  not listed); a sub-agent of another agent (`agent_id`) runs on that agent's
+  models, which it does not list. At the sub-agent depth limit it is refused,
+  as `agent_spawn` is. The `agent_spawn` `model` description now points to
+  it, and a refusal that lists models ends with `agent_models lists every
+  model you can use.` when the agent has the tool. It comes with
+  `agent_spawn` (see Changed).
 - **Check up shows model entries Agency ignores.** A new marked row,
   **Ignored models**, appears when `config.json` has model entries the
   running instance does not use, the same ones it logs at start and reload
@@ -135,6 +150,14 @@
   argument still takes its default. Migration: add the value to the
   parameter's `enum`, or remove the `enum`. Fusion API tools already refused
   such values.
+- **BREAKING: an agent granted `agent_spawn` now also has `agent_models`.**
+  It comes with `agent_spawn` (also when a `"*"` or prefix entry grants
+  `agent_spawn`) and is not a separate box on the Agents page or an entry in
+  the agent's `tools` list; Check Up lists it "with agent_spawn". To restore
+  the previous access, add `agent_models` to the agent's `deny_tools`. An MCP
+  host whose `internal_tools` or `external_tools` names its tools one by one
+  publishes `agent_models` only when it is added there. See Added for what
+  the tool does.
 - **BREAKING: two models may no longer have the same `model_name`.**
   Earlier releases accepted a repeated name in `models` and described it as
   load balancing, but only one of the entries was ever used (the first

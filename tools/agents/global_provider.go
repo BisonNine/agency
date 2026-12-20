@@ -79,7 +79,7 @@ func spawnToolSchema() map[string]any {
 			},
 			"model": map[string]any{
 				"type":        "string",
-				"description": "Optional model to run, by its id (6 hex characters, such as 3fa9c1) or its exact model name (with kind, never the API model id); omit it to use the default. Without kind: one of the executing agent's worker models (yours on a self-spawn, or the target agent's): its configured worker models, else its own models; the default is the first. Useful to run a heavier model for a demanding subtask while you stay on a lighter one. With kind text: a model in the Generate text list or one of your own models; the default is the Generate text list in order. With kind image, tts or stt: a model in that kind's list. A model that can't be used is refused with the id and name of each one that can.",
+				"description": "Optional model to run, by its id (6 hex characters, such as 3fa9c1) or its exact model name (with kind, never the API model id); omit it to use the default. Without kind: one of the executing agent's worker models (yours on a self-spawn, or the target agent's): its configured worker models, else its own models; the default is the first. Useful to run a heavier model for a demanding subtask while you stay on a lighter one. With kind text: a model in the Generate text list or one of your own models; the default is the Generate text list in order. With kind image, tts or stt: a model in that kind's list. agent_models lists the models you can use, with their ids. A model that can't be used is refused with the id and name of each one that can.",
 			},
 			"media": map[string]any{
 				"type":        "array",
@@ -176,6 +176,10 @@ func (globalAgentProvider) RegisterTools(deps toolspec.Deps) []toolspec.ToolDefi
 	var canceller global.TaskCanceller
 	if v, ok := deps.Spawn.(global.TaskCanceller); ok {
 		canceller = v
+	}
+	var lister global.ModelLister
+	if v, ok := deps.Spawn.(global.ModelLister); ok {
+		lister = v
 	}
 
 	defs := []toolspec.ToolDefinition{
@@ -290,11 +294,11 @@ func (globalAgentProvider) RegisterTools(deps toolspec.Deps) []toolspec.ToolDefi
 		},
 		messageTool(hostDeps(deps)),
 	}
-	// agent_cancel comes with agent_spawn (config.ImpliedTools): it is never
-	// a tool of its own in the tools list, so the catalogue's deps-free
-	// enumeration does not list it.
+	// agent_cancel and agent_models come with agent_spawn
+	// (config.ImpliedTools): they are never tools of their own in the tools
+	// list, so the catalogue's deps-free enumeration does not list them.
 	if td, ok := deps.Host.(tools.ToolDeps); ok && td.Cfg != nil {
-		defs = append(defs, cancelTool(canceller))
+		defs = append(defs, cancelTool(canceller), modelsTool(lister))
 	}
 	return defs
 }

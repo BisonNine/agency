@@ -218,13 +218,18 @@ its reply is saved for the agent. Each kind uses its list:
   cooldown and moving on when one fails. A name the call can't use, or a
   model that is disabled on the **Models** page or whose provider is not
   configured, is refused before anything runs, listing the id and name of
-  every model the agent can use, one per line:
+  every model the agent can use, one per line, and, when the agent has
+  `agent_models`, pointing to it:
 
   ```
   Model "grok-none" can't be used for text; use one of these, by id or by model name exactly as written:
     3fa9c1  fast
     7b20e4  Grok None (thinking off)
+  agent_models lists every model you can use.
   ```
+
+  `agent_models` lists, for each kind the agent may use, the models it may
+  name (see [Sub-agents](../agents/subagents.md#how-the-agent-uses-it)).
 - Output is saved in the agent's workspace (a clone's: its source's) under
   `files/generated/<date>/`. The result gives the paths; images and audio are
   never put in the agent's context, so it sends them with `msg_send_file`.

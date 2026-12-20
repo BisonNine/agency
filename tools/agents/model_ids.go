@@ -93,3 +93,11 @@ func (sm *SubagentManager) candidateChoices(cands []models.Candidate) []ModelCho
 	}
 	return out
 }
+
+// modelsToolHint is ModelsToolHint for the owning agent.
+func (sm *SubagentManager) modelsToolHint() string {
+	if sm.config == nil {
+		return ""
+	}
+	return ModelsToolHint(sm.config(), sm.ownerAgentID)
+}

@@ -140,6 +140,25 @@ type TaskCancelResult struct {
 	Unknown []string `json:"unknown,omitempty"`
 }
 
+// SpawnModel is one model agent_models lists: a model the owning agent may
+// give agent_spawn as 'model', and what for.
+type SpawnModel struct {
+	ID       string `json:"id,omitempty"`
+	Name     string `json:"name"`
+	Provider string `json:"provider,omitempty"`
+	// Uses are what the model may be named for: "agent" (a self-spawned
+	// sub-agent, agent_spawn without kind) and the task kinds (text, image,
+	// tts, stt).
+	Uses []string `json:"uses"`
+}
+
+// ModelLister is an optional capability of a Spawner: list the models the
+// owning agent may give agent_spawn (agent_models). kind "" lists every use;
+// "agent" or a task kind only that one.
+type ModelLister interface {
+	SpawnModels(ctx context.Context, kind string) ([]SpawnModel, error)
+}
+
 // TurnUsage is the resource accounting for one agent turn (all LLM iterations
 // of a sub-agent run), as reported by the provider dispatch status.
 type TurnUsage struct {

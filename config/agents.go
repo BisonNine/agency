@@ -349,7 +349,7 @@ func MatchToolPattern(patterns []string, name string) bool {
 // that list; a denied tool is never allowed.
 //
 // shell_exec is allowed only when the list names it exactly, and a tool in
-// ImpliedTools (shell_ctrl, agent_cancel) only through the tool that implies
+// ImpliedTools (shell_ctrl, agent_cancel, agent_models) only through the tool that implies
 // it.
 func (a *AgentConfig) IsToolAllowed(name string) bool {
 	if a == nil {
@@ -403,6 +403,12 @@ const AgentSpawnTool = "agent_spawn"
 // has it too (see ImpliedTools), and deny_tools can remove it.
 const AgentCancelTool = "agent_cancel"
 
+// AgentModelsTool is the published name of the tool that lists the models an
+// agent may give agent_spawn. It is never granted on its own: an agent
+// granted agent_spawn has it too (see ImpliedTools), and deny_tools can
+// remove it.
+const AgentModelsTool = "agent_models"
+
 // ImpliedTools lists the tools a grant brings with it: an agent allowed the
 // key tool is allowed each tool in its list, unless deny_tools names it. A
 // tool listed here is granted only that way; naming it in the tools list, a
@@ -410,7 +416,7 @@ const AgentCancelTool = "agent_cancel"
 // it came with.
 var ImpliedTools = map[string][]string{
 	ShellExecTool:  {ShellCtrlTool},
-	AgentSpawnTool: {AgentCancelTool},
+	AgentSpawnTool: {AgentCancelTool, AgentModelsTool},
 }
 
 // GrantingTool returns the tool whose grant implies name, if name is granted

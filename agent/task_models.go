@@ -79,7 +79,10 @@ type taskModelHost struct {
 	ownModels func() []models.Candidate
 }
 
-var _ toolsagents.TaskModelRunner = (*taskModelHost)(nil)
+var (
+	_ toolsagents.TaskModelRunner = (*taskModelHost)(nil)
+	_ toolsagents.TaskModelLister = (*taskModelHost)(nil)
+)
 
 // kindUse maps a spawn kind to the Task models use it needs.
 func kindUse(kind string) config.TaskUse {
@@ -149,7 +152,7 @@ func (h *taskModelHost) prepare(agentID, workspace string, req toolsagents.TaskM
 	}
 	candidates := cfg.TaskModels.ModelsFor(use)
 	if modelNamed(req) {
-		model, err := h.namedModel(cfg, use, req.Model)
+		model, err := h.namedModel(cfg, agentID, use, req.Model)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -176,8 +179,9 @@ func (h *taskModelHost) prepare(agentID, workspace string, req toolsagents.TaskM
 // spaces aside, as a spawn's worker model is matched), else by its id
 // (config.ValidModelID), never by the API's model id, which several models
 // may share. When none matches, the refusal names model and lists every
-// model the call could use, each by its id and name.
-func (h *taskModelHost) namedModel(cfg *config.Config, use config.TaskUse, model string) (string, error) {
+// model the call could use, each by its id and name, and points agentID to
+// agent_models when it has that tool.
+func (h *taskModelHost) namedModel(cfg *config.Config, agentID string, use config.TaskUse, model string) (string, error) {
 	names := h.nameableModels(cfg, use)
 	byName := make([]models.Candidate, len(names))
 	for i, n := range names {
@@ -197,8 +201,22 @@ func (h *taskModelHost) namedModel(cfg *config.Config, use config.TaskUse, model
 	for i, n := range names {
 		choices[i] = toolsagents.ModelChoice{ID: cfg.ModelID(n), Name: n}
 	}
-	return "", fmt.Errorf("Model %q can't be used for %s; use one of these, by id or by model name exactly as written:\n%s",
-		strings.TrimSpace(model), kind, toolsagents.ModelChoices(choices))
+	return "", fmt.Errorf("Model %q can't be used for %s; use one of these, by id or by model name exactly as written:\n%s%s",
+		strings.TrimSpace(model), kind, toolsagents.ModelChoices(choices), toolsagents.ModelsToolHint(cfg, agentID))
+}
+
+// NameableModels implements TaskModelLister: nameableModels for a call of
+// kind, none when agentID may not make one (as prepare refuses it).
+func (h *taskModelHost) NameableModels(agentID, kind string) []string {
+	cfg := h.al.GetConfig()
+	if cfg == nil {
+		return nil
+	}
+	use := kindUse(kind)
+	if !cfg.AgentByID(agentID).TaskModelAllowed(use) {
+		return nil
+	}
+	return h.nameableModels(cfg, use)
 }
 
 // nameableModels are the names of the models a call of use may name, usable

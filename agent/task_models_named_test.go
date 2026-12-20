@@ -686,8 +686,12 @@ func listed(quoted string) string {
 	for q := range strings.SplitSeq(quoted, ", ") {
 		b.WriteString("\n  " + strings.Trim(q, `"`))
 	}
-	return b.String()
+	return b.String() + modelsHint
 }
+
+// modelsHint ends a refusal that lists models for an agent that has
+// agent_models (alice, granted agent_spawn).
+const modelsHint = "\nagent_models lists every model you can use."
 
 // A task model may be named by its id as well as by its name, in every
 // kind; the id of a model the call can't use is refused like its name, and
@@ -709,7 +713,7 @@ func TestTaskModelHost_ModelByID(t *testing.T) {
 		{toolsagents.TaskModelRequest{Kind: "tts", Model: "a00004", Prompt: "hi"}, "gemini-tts"},
 		{toolsagents.TaskModelRequest{Kind: "stt", Model: "a00005", Files: []string{"files/clip.ogg"}}, "eleven"},
 	} {
-		model, err := e.host.namedModel(e.cfg, kindUse(tc.req.Kind), tc.req.Model)
+		model, err := e.host.namedModel(e.cfg, "", kindUse(tc.req.Kind), tc.req.Model)
 		if err != nil || model != tc.want {
 			t.Errorf("%s %q = %q, %v; want %q", tc.req.Kind, tc.req.Model, model, err, tc.want)
 		}
@@ -719,12 +723,55 @@ func TestTaskModelHost_ModelByID(t *testing.T) {
 	}
 	want := "Model \"a00003\" can't be used for text; use one of these, by id or by model name exactly as written:\n" +
 		"  a00000  chat-a\n  a00001  chat-b"
-	if got := e.check(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Model: "a00003", Prompt: "hi"}); got != want {
-		t.Errorf("tts model's id for text = %q\nwant %q", got, want)
+	if got := e.check(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Model: "a00003", Prompt: "hi"}); got != want+modelsHint {
+		t.Errorf("tts model's id for text = %q\nwant %q", got, want+modelsHint)
 	}
+	// Without agent_models the refusal does not point to it.
+	e.cfg.Agents.List[0].DenyTools = []string{"agent_models"}
+	if got := e.check(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Model: "a00003", Prompt: "hi"}); got != want {
+		t.Errorf("refusal with agent_models denied = %q\nwant %q", got, want)
+	}
+	e.cfg.Agents.List[0].DenyTools = nil
 	e.cfg.Models[1].ModelName = "a00000" // a name that is another model's id
 	e.cfg.TaskModels.TextModels[1].Model = "a00000"
-	if model, err := e.host.namedModel(e.cfg, config.TaskUseText, "a00000"); err != nil || model != "a00000" {
+	if model, err := e.host.namedModel(e.cfg, "", config.TaskUseText, "a00000"); err != nil || model != "a00000" {
 		t.Errorf("name like an id = %q, %v; want the model named so", model, err)
+	}
+}
+
+// agent_models lists, for each kind, exactly the models a call of that kind
+// may name: each listed one is accepted, a disabled model and a kind the
+// agent is not granted list nothing.
+func TestTaskModelHost_NameableModelsAreAccepted(t *testing.T) {
+	e := newTaskHostEnv(t, withOwnModels, func(cfg *config.Config) {
+		cfg.Models = append(cfg.Models, modelspec.Model{ModelName: "off", Model: "off-wire", Provider: "p"})
+		cfg.TaskModels.TextModels = append(cfg.TaskModels.TextModels, config.TaskModelRef{Model: "off"})
+	})
+	e.sync()
+	e.write(t, "files/clip.ogg", []byte("OggS"))
+	for _, kind := range toolsagents.TaskKinds {
+		names := e.host.NameableModels("alice", kind)
+		if len(names) == 0 {
+			t.Errorf("%s: nothing listed", kind)
+		}
+		for _, name := range names {
+			if name == "off" {
+				t.Errorf("%s: disabled model listed", kind)
+			}
+			req := toolsagents.TaskModelRequest{Kind: kind, Model: name, Prompt: "hi"}
+			if kind == "stt" {
+				req.Files = []string{"files/clip.ogg"}
+			}
+			if got := e.check(t, "alice", req); got != "" {
+				t.Errorf("%s: listed %q refused: %s", kind, name, got)
+			}
+		}
+	}
+	if got := e.host.NameableModels("bob", "text"); got != nil {
+		t.Errorf("bob, without a task-model grant: %v", got)
+	}
+	e.cfg.Agents.List[0].TaskModels.Image = false
+	if got := e.host.NameableModels("alice", "image"); got != nil {
+		t.Errorf("alice, image not granted: %v", got)
 	}
 }
