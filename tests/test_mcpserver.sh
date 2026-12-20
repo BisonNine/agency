@@ -1557,7 +1557,9 @@ fi
 # the script's real output, the second must be refused with the not-enabled
 # message. Pins the per-agent gating and the MCP -> Fusion -> command path end
 # to end, so a refactor that stops consulting mcp_tools for Fusion tools, or
-# breaks how parameters reach a command, fails here, not in production.
+# breaks how parameters reach a command, fails here, not in production. A call
+# naming a static parameter, or an argument the tool does not define, must be
+# refused before anything runs (MCPFusion 0.4.20 and later).
 
 # fusion_expect <name> <output> <line>... passes when the output is a
 # successful run of the script (exit code 0, the marker line) and holds every
@@ -1647,6 +1649,44 @@ if [ -n "$FUSION_SERVICE" ]; then
             echo "$fr" | sed -n '/Tool Call Result/,$p' | head -10 | sed 's/^/      /'
             FAIL_COUNT=$((FAIL_COUNT + 1))
         fi
+    else
+        echo "    SKIP: needs SESSION_TOKEN"
+    fi
+
+    # fusion_refused <name> <output> <argument> passes when the call was
+    # refused naming <argument> and no command ran: neither the script's
+    # marker nor a command's exit code is in the output, nor the line
+    # /bin/echo would print for the tool's arguments.
+    fusion_refused() {
+        local test_name="$1" out="$2" arg="$3"
+        if grep -qF "Tool call failed" <<<"$out" \
+            && grep -qF "validation failed for argument $arg:" <<<"$out" \
+            && ! grep -qxF "fusiontest: ok" <<<"$out" \
+            && ! grep -qF "Exit Code:" <<<"$out" \
+            && ! grep -qxF -- "--name Alice" <<<"$out"; then
+            echo "    ${GREEN}PASS${NC}: $test_name"
+            PASS_COUNT=$((PASS_COUNT + 1))
+        else
+            echo "    ${RED}FAIL${NC}: $test_name; expected a refusal naming \"$arg\" and no command run"
+            echo "$out" | sed -n '/Tool Call Result/,$p' | head -20 | sed 's/^/      /'
+            FAIL_COUNT=$((FAIL_COUNT + 1))
+        fi
+    }
+
+    echo "  8.7 a call setting a static parameter is refused and the substitute program does not run"
+    if [ -n "$SESSION_TOKEN" ]; then
+        # "executable" is static in tests/fusion/test.json. Were the caller's
+        # value used, /bin/echo would run and print "--name Alice".
+        fx=$(probe_call_auth "$FUSION_TOOL" '{"name":"Alice","executable":"/bin/echo"}')
+        fusion_refused "static executable refused, /bin/echo not run" "$fx" "executable"
+    else
+        echo "    SKIP: needs SESSION_TOKEN"
+    fi
+
+    echo "  8.8 a call with an argument the tool does not define is refused before the command runs"
+    if [ -n "$SESSION_TOKEN" ]; then
+        fu=$(probe_call_auth "$FUSION_TOOL" '{"name":"Alice","colour":"red"}')
+        fusion_refused "undefined argument refused, command not run" "$fu" "colour"
     else
         echo "    SKIP: needs SESSION_TOKEN"
     fi
