@@ -19,6 +19,7 @@
   ],
   "models": [
     {
+      "id": "x",
       "model_name": "x",
       "model": "x",
       "provider": "x",
