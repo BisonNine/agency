@@ -29,7 +29,6 @@ import (
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/constants"
 	"go.bison9.com/agency/global"
-	"go.bison9.com/agency/internal/untrustedtext"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/providers"
 	"go.bison9.com/agency/tools"
@@ -892,7 +891,7 @@ func (al *AgentLoop) describeToolImages(ctx context.Context, agent *AgentInstanc
 		focusParts = append(focusParts, visionUserRequestLabel+"\n"+lu)
 	}
 	if len(images.Focus) > 0 {
-		focusParts = append(focusParts, visionToolTextLabel+"\n"+untrustedtext.Rewrap(global.SourceToolResult, strings.Join(images.Focus, "\n")))
+		focusParts = append(focusParts, visionToolTextLabel+"\n"+untrusted.Wrap(global.SourceToolResult, untrusted.Strip(strings.Join(images.Focus, "\n"))))
 	}
 	desc, ok := al.describeImages(ctx, agent, images.Images, strings.Join(focusParts, "\n\n"))
 	content := "An image was returned by a tool, but this model cannot view images and no description could be produced."

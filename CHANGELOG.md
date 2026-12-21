@@ -5,7 +5,7 @@
 ### Security
 
 - **Text shaped like an untrusted block is no longer passed through as
-  one.** A Fusion tool's result, and a classifier's item value handed to
+  one** (agent SDK 0.2.11). A Fusion tool's result, and a classifier's item value handed to
   `agent_message`, `agent_spawn`, forum configuration or Maestro actions,
   were left as they were when they already looked like a marked block, so a
   remote service or an email body could forge the markers and put a line
@@ -13,6 +13,9 @@
   classifier's action argument is marked again as one block, its text
   inside. A classifier's or a watch's or listener's failure notice whose
   error already held a block is now one block, without the inner markers.
+  Text a classifier reads from its source and fetch tools, and a watch's or
+  listener's probe result, has control tokens and markers replaced by
+  `[removed-token]` whether or not the tool marked it.
 - **A Fusion tool's static parameters can no longer be overridden by the
   caller** (MCPFusion 0.4.20). A parameter marked `"static": true` in a file
   in the `fusion/` folder now always takes the value in that file. An agent

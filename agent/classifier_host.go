@@ -32,7 +32,6 @@ import (
 	"go.bison9.com/agency/fileutil"
 	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/internal/audit"
-	"go.bison9.com/agency/internal/untrustedtext"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/providers"
 	"go.bison9.com/agency/routing"
@@ -270,7 +269,7 @@ func (h *ClassifierHost) Call(ctx context.Context, agentID, tool string, args ma
 	// The result is read as data: every block's frame goes (a result can
 	// hold several, or forge one), and the text is wrapped again wherever
 	// it is shown to a model.
-	return untrustedtext.Strip(out), nil
+	return untrusted.Strip(out), nil
 }
 
 // Complete implements classifier.ModelCaller: one request, with no tools, on
@@ -518,9 +517,9 @@ func (h *ClassifierHost) Redact(s string) string { return redactSecrets(s) }
 
 // WrapActionArg is classifier.Host.WrapActionArg: untrusted item or fetch text
 // substituted into an LLM-facing action tool (agent_message, agent_spawn,
-// forum_config_*, maestro_*) is fenced as one block (untrustedtext.Rewrap:
-// a value that already holds a block, or looks like one, is stripped to its
-// text and wrapped again, never passed through) or neutralised on short
+// forum_config_*, maestro_*) is fenced as one block (untrusted.Wrap of
+// untrusted.Strip: a value that already holds a block, or looks like one,
+// is flattened to its text and wrapped again, never passed through) or neutralised on short
 // label/title fields, so the unwrapped provenance from Call is not lost
 // when the classifier hands item data to an assistant or worker. Non-LLM
 // action tools (such as mail_move) keep bare identifiers untouched.
@@ -531,19 +530,19 @@ func (h *ClassifierHost) WrapActionArg(tool, where, value string) string {
 	switch tool {
 	case "agent_message":
 		if where == "args.message" {
-			return untrustedtext.Rewrap(global.SourceClassifiedItem, value)
+			return untrusted.Wrap(global.SourceClassifiedItem, untrusted.Strip(value))
 		}
 	case "agent_spawn":
 		switch where {
 		case "args.task":
-			return untrustedtext.Rewrap(global.SourceClassifiedItem, value)
+			return untrusted.Wrap(global.SourceClassifiedItem, untrusted.Strip(value))
 		case "args.name":
 			return untrusted.Neutralise(value)
 		}
 	case "forum_config_import", "forum_config_update":
 		switch actionArgLeafKey(where) {
 		case "topic", "prompt", "instructions", "description", "notes", "content", "context", "summary":
-			return untrustedtext.Rewrap(global.SourceClassifiedItem, value)
+			return untrusted.Wrap(global.SourceClassifiedItem, untrusted.Strip(value))
 		case "name", "title":
 			return untrusted.Neutralise(value)
 		}
@@ -551,7 +550,7 @@ func (h *ClassifierHost) WrapActionArg(tool, where, value string) string {
 		if strings.HasPrefix(tool, "maestro_") {
 			switch actionArgLeafKey(where) {
 			case "prompt", "instructions", "description", "notes", "context", "entry", "message", "content", "body":
-				return untrustedtext.Rewrap(global.SourceClassifiedItem, value)
+				return untrusted.Wrap(global.SourceClassifiedItem, untrusted.Strip(value))
 			case "title":
 				return untrusted.Neutralise(value)
 			}

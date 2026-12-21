@@ -14,7 +14,6 @@ import (
 	"go.bison9.com/agency/agent"
 	"go.bison9.com/agency/app"
 	"go.bison9.com/agency/classifier"
-	"go.bison9.com/agency/internal/untrustedtext"
 	"go.bison9.com/agency/logger"
 	toolsclassifier "go.bison9.com/agency/tools/classifier"
 )
@@ -42,9 +41,9 @@ func newClassifierService(host *agent.ClassifierHost) *classifier.Service {
 		Ceilings:     host.Ceilings,
 		Scopes:       host.Scopes,
 		Redact:       host.Redact,
-		// Rewrap: a tool's or model's error can already hold a block (an
-		// MCP or Fusion error); it is marked once, its frame stripped.
-		WrapUntrusted: untrustedtext.Rewrap,
+		// A tool's or model's error can already hold a block (an MCP or
+		// Fusion error): it is flattened and marked once.
+		WrapUntrusted: func(source, s string) string { return untrusted.Wrap(source, untrusted.Strip(s)) },
 		Neutralise:    untrusted.Neutralise,
 		WrapActionArg: host.WrapActionArg,
 	})
