@@ -803,7 +803,8 @@ func TestTaskModelHost_NameableModelsAreAccepted(t *testing.T) {
 func TestNewSpawner_TextCallsOnOwnModelsAtOnce(t *testing.T) {
 	names := []string{"OR Grok High", "Qwen4 35B UNC", "Flash Writing", "V4 Pro Writing", grokName}
 	e := newTaskHostEnv(t, func(cfg *config.Config) {
-		own := []string{"chat-a"}
+		own := make([]string, 0, 1+len(names))
+		own = append(own, "chat-a")
 		for i, n := range names {
 			cfg.Models = append(cfg.Models, modelspec.Model{ModelName: n, Model: "wire-" + string(rune('a'+i)), Provider: "p", Enabled: true})
 			own = append(own, n)
@@ -817,14 +818,12 @@ func TestNewSpawner_TextCallsOnOwnModelsAtOnce(t *testing.T) {
 	sp := e.al.newSpawner(inst, "alice", e.cfg, e.al.spawnCandidates, func(string, string) bool { return true })
 	var wg sync.WaitGroup
 	for _, n := range names {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			res, err := sp.Spawn(context.Background(), global.SpawnRequest{Mode: global.SpawnAndWait, Label: "cmp", Kind: "text", Model: n, Task: "write"})
 			if err != nil || res.IsError || !strings.Contains(res.ForLLM, "Model: "+n+"\n") {
 				t.Errorf("%s: %+v, %v", n, res, err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	res, err := sp.Spawn(context.Background(), global.SpawnRequest{Mode: global.SpawnAndWait, Label: "bad", Kind: "text", Model: "Grok High", Task: "write"})
