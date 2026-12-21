@@ -146,3 +146,80 @@ func TestFusionTemplates_LinkedAndCopiedLoad(t *testing.T) {
 		t.Errorf("clock_date output = %q, want exit code 0 and a UTC time", res.ForLLM)
 	}
 }
+
+// oldClock is clock.json as an earlier version might have shipped it: the
+// command group named bobclock and its command time, so tools from it are
+// told apart from the shipped template's.
+func oldClock(t *testing.T) []byte {
+	t.Helper()
+	data, err := fusiontemplates.Read("clock.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := strings.Replace(string(data), `"clock": {`, `"bobclock": {`, 1)
+	s = strings.Replace(s, `"id": "date"`, `"id": "time"`, 1)
+	if s == string(data) {
+		t.Fatal("clock.json changed shape; update oldClock")
+	}
+	return []byte(s)
+}
+
+// A start replaces an old copy of a template in fusion/ before the engine
+// loads the folder: the engine offers the shipped template's tools and
+// ignores the backup.
+func TestFusionTemplates_ReplacedCopyLoadsAndBackupIgnored(t *testing.T) {
+	freshEngine(t)
+	cfg := fusionConfig(t)
+	cfg.Agents.List = []config.AgentConfig{{ID: "alice", Fusion: true, MCPTools: []string{"clock", "bobclock"}}}
+	if err := os.MkdirAll(cfg.FusionPath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	live := filepath.Join(cfg.FusionPath(), "clock.json")
+	if err := os.WriteFile(live, oldClock(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	layout.Prepare(cfg)
+
+	if _, err := os.Stat(live + fusiontemplates.BackupSuffix); err != nil {
+		t.Fatalf("no backup: %v", err)
+	}
+	got := registeredNames(cfg, "alice")
+	if !slices.Contains(got, "clock_date") {
+		t.Errorf("tools = %v, want clock_date from the replaced file", got)
+	}
+	for _, name := range got {
+		if strings.HasPrefix(name, "bobclock_") {
+			t.Errorf("tool %s loaded from the backup", name)
+		}
+	}
+}
+
+// Two files in fusion/ defining the same command group: the engine reads
+// the files in name order and the later one wins. A renamed copy that sorts
+// before the template's name therefore loses to the template, which is why
+// the manual says to remove the template-named file.
+func TestFusionTemplates_SameGroupInTwoFilesLaterNameWins(t *testing.T) {
+	freshEngine(t)
+	cfg := fusionConfig(t)
+	cfg.Agents.List = []config.AgentConfig{{ID: "alice", Fusion: true, MCPTools: []string{"clock"}}}
+	if err := os.MkdirAll(cfg.FusionPath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	data, err := fusiontemplates.Read("clock.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg.FusionPath(), "clock.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mine := strings.Replace(string(data), `"id": "date"`, `"id": "alice"`, 1)
+	if err := os.WriteFile(filepath.Join(cfg.FusionPath(), "alice-clock.json"), []byte(mine), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got := registeredNames(cfg, "alice")
+	if !slices.Contains(got, "clock_date") || slices.Contains(got, "clock_alice") {
+		t.Errorf("tools = %v, want clock_date only (clock.json sorts after alice-clock.json)", got)
+	}
+}

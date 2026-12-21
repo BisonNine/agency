@@ -15,6 +15,7 @@ package report
 import (
 	"time"
 
+	"go.bison9.com/agency/internal/fusiontemplates"
 	"go.bison9.com/agency/internal/mcpreg"
 )
 
@@ -49,6 +50,9 @@ type Environment struct {
 	// HomeDir is the running process's home directory ($HOME), the one the
 	// CLIs it starts see; "" when unknown.
 	HomeDir string
+	// FusionUpdate is what this start did to the configs in the Fusion
+	// folder named like a shipped template (layout.FusionUpdate).
+	FusionUpdate fusiontemplates.ConfigUpdate
 }
 
 // Report is the collected report: identity, then one Section per area.

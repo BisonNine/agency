@@ -19,6 +19,7 @@ import (
 	"go.bison9.com/agency/app"
 	"go.bison9.com/agency/channels/matrix"
 	"go.bison9.com/agency/config"
+	"go.bison9.com/agency/internal/layout"
 	"go.bison9.com/agency/internal/mcpreg"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/report"
@@ -92,9 +93,10 @@ func (h *Handler) enabledCLIRegistrations(ctx context.Context, cfg *config.Confi
 	return out
 }
 
-// runningEnvironment is reportEnvironment plus what the running listener has
-// observed: the last forwarded request from a proxy that is not trusted, and
-// the Matrix rooms seen to be encrypted.
+// runningEnvironment is reportEnvironment plus what the running process has
+// observed: the last forwarded request from a proxy that is not trusted, the
+// Matrix rooms seen to be encrypted, and what this start did to the Fusion
+// configs named like a shipped template.
 func (h *Handler) runningEnvironment(dataDir string, now time.Time) report.Environment {
 	env := reportEnvironment(h.configPath, dataDir, now)
 	env.ForwardedPeer, env.ForwardedSeen = h.untrustedProxySeen()
@@ -103,6 +105,7 @@ func (h *Handler) runningEnvironment(dataDir string, now time.Time) report.Envir
 		rooms = h.encryptedMatrixRooms
 	}
 	env.EncryptedMatrixRooms = rooms()
+	env.FusionUpdate = layout.FusionUpdate()
 	return env
 }
 

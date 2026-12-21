@@ -15,6 +15,26 @@ folder of the data directory (`<AGENCY_HOME>/fusion-templates/`, by default
 package and a system install). Nothing in that folder is loaded: a template
 is used only once you copy or link it into `fusion/`.
 
+**A file in `fusion/` with the same name as a shipped template is
+replaced.** At every start, Agency compares each file in `fusion/` named
+like a shipped template, such as `fusion/metar.json`, with the template of
+the version that is running. When they differ, Agency keeps the file as
+`<name>.bak` (`fusion/metar.json.bak`) and puts the shipped template in its
+place, with the file's permissions and owner. This happens whether or not
+you changed the file. Only one earlier version is kept: the next
+replacement overwrites the `.bak`. Fusion loads only `*.json` files, so a
+`.bak` is never loaded. A link is never replaced, and a file with any other
+name is never touched. When the file cannot be replaced (for example, the
+folder is not writable), it is left as it is and the log says why.
+
+To keep a template you changed, give your copy a name of its own, such as
+`fusion/metar-local.json`, before you upgrade, and remove the file with the
+template's name. When two files define the same service or command group,
+Fusion reads the files in name order and the later file's definition
+replaces the earlier one (the log warns, naming the file). `metar-local.json`
+sorts before `metar.json`, so with both in the folder the shipped template
+would win.
+
 `clock.json` is Agency's own example; the others come from the MCPFusion
 project, which publishes more definitions in its repository.
 
@@ -51,7 +71,7 @@ version that is running: after an install, an `apt` upgrade, `agency
 upgrade` or a replaced binary, the next start puts back a template you
 changed there and removes one that is no longer shipped. Files you add to
 the folder yourself are left alone. Make your changes in a copy in
-`fusion/`, not in the template.
+`fusion/` under a name of its own, not in the template.
 
 ## Add a service
 
@@ -63,11 +83,20 @@ Services are defined by files, not in the WebUI.
    format, and `httpbin.json` is a small one to start from.
 2. Put the file in the `fusion/` folder of the data directory
    (`<AGENCY_HOME>/fusion/`, by default `~/.agency/fusion/`). Every `*.json`
-   file there is loaded. For a shipped template, either copy it, to make
-   changes of your own:
+   file there is loaded. For a shipped template, copy it under its own
+   name, so that each start keeps it equal to the template (replacing it,
+   and keeping the old file as `metar.json.bak`, when a new version ships
+   a different one):
 
    ```
    cp ~/.agency/fusion-templates/metar.json ~/.agency/fusion/
+   ```
+
+   or, to make changes of your own, copy it under another name, which
+   Agency never replaces:
+
+   ```
+   cp ~/.agency/fusion-templates/metar.json ~/.agency/fusion/metar-local.json
    ```
 
    or link it, so that it follows the template as Agency updates it:
@@ -96,7 +125,10 @@ service. Its tools are named `<group>_<id>`, after the group's key in the
 command `date` gives the tool `clock_date`.
 
 The [Check up](admin/checkup.md) report lists the `fusion/` and
-`fusion-templates/` folders and the token store under Data.
+`fusion-templates/` folders and the token store under Data. Its **Fusion
+template updates** row lists the files in `fusion/` that this start
+replaced, with their backups, those it could not update, and links named
+like a template that point to a file that is not the shipped template.
 
 ## Sending a command's output straight to the user
 

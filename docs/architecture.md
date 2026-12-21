@@ -163,6 +163,23 @@ Agency is an independent Go project; it began as a fork on 2026-03-20 (the READM
   manifest that is no longer shipped is removed; other files are the operator's and are
   left alone; a current folder is not written. Default permission area (no area of its
   own); not in backups (no databases, and it is rewritten at start); a Check Up Data row.
+  **Template-named configs in `fusion/` are replaced:** right after the refresh,
+  `layout.Prepare` runs `fusiontemplates.UpdateConfigs(fusion/)`, before anything builds the
+  Fusion engine (`tools/fusion` `sharedEngine`, lazily, after `Prepare`). Each regular file
+  whose name is a shipped template's and whose bytes differ from the embedded template is
+  first written to `<name>.bak` (overwriting the previous backup), read back and compared,
+  then replaced by the template; both writes go through a temporary file in `fusion/`
+  (`.agency-fusion-*`, never `*.json`) and a rename, with the live file's permission bits
+  and, when they differ from the process's, its owner and group (a failed chown is a
+  failure). A failed backup leaves the file unreplaced. Equal files are not written;
+  symlinks (never followed or replaced), folders and every other name are left alone; a
+  symlink whose content differs is reported. MCPFusion's `WithConfigDir` loads
+  `filepath.Glob(fusion/*.json)` in sorted order and a later file's service or command
+  group replaces an earlier one of the same name (with a warning), so `*.json.bak` is
+  never loaded. Logged per file (INFO replaced, ERROR backup/replace failure, WARN folder
+  not writable or file unreadable); the result is kept for `layout.FusionUpdate()`, which
+  the Check Up handler passes as `report.Environment.FusionUpdate` to the Data row
+  "Fusion template updates". No setting turns it off.
   **Paths inside the data directory are stored relative to it**, so the directory can be
   moved by hand (`config/datapaths.go`): `config.ToStoredPath(home, p)` (inside → relative
   with `/`, outside and relative kept) and `config.ResolvePath(home, p)` (`~` expanded,

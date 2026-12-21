@@ -142,6 +142,26 @@
 
 ### Changed
 
+- **BREAKING: a file in the `fusion/` folder named like a shipped Fusion
+  template is replaced by the template at start.** At every start, before
+  Fusion loads its files, each file in `<AGENCY_HOME>/fusion/` with the same
+  name as a template in `fusion-templates/` (such as `fusion/metar.json` or
+  `fusion/microsoft365.json`) is compared with the template of the version
+  that is running. When they differ, the file is copied to `<name>.bak` in
+  the same folder (such as `fusion/metar.json.bak`, overwriting an earlier
+  backup) and replaced by the template, keeping its permissions and owner.
+  This happens whether or not the file was edited, so fixes to a template
+  now reach copies of it. A file equal to the template is not touched; links,
+  the `env` file and files with other names never are. A `.bak` is not
+  loaded. Each replacement is logged (`Fusion config replaced by the shipped
+  template`, naming the file and its backup), and Check up lists them under
+  Data, **Fusion template updates**. If the backup cannot be written, the
+  file is left as it is and an error is logged. Migration: before upgrading,
+  rename any template you changed to a name of its own (for example
+  `fusion/metar-local.json`), and keep no file with the template's name
+  beside it: when two files define the same service, the one whose name
+  sorts later wins, and `metar.json` sorts after `metar-local.json`. A
+  replaced file's previous version is in its `.bak`.
 - **BREAKING:** `agent_spawn`'s `model` (sub-agent mode, without `kind`) no
   longer accepts the provider's API model string; neither does a Maestro
   task's `llm_model_id` or `qa_llm_model_id`. Such a value is refused like an

@@ -18,6 +18,7 @@ package layout
 
 import (
 	"os"
+	"sync"
 
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/internal/fusiontemplates"
@@ -34,7 +35,9 @@ var chmod = os.Chmod
 // default area's. It runs at every start, before anything opens the files
 // they hold. An existing directory is left to perms.Enforce. It then
 // refreshes fusion-templates/ to the templates this binary ships
-// (refreshFusionTemplates). Problems are logged; none stops the start.
+// (refreshFusionTemplates) and brings each config in fusion/ named like a
+// template up to date with it (updateFusionConfigs). Problems are logged;
+// none stops the start.
 func Prepare(cfg *config.Config) {
 	if cfg.DataDir() == "" {
 		return
@@ -62,6 +65,7 @@ func Prepare(cfg *config.Config) {
 		}
 	}
 	refreshFusionTemplates(cfg)
+	updateFusionConfigs(cfg)
 }
 
 // refreshFusionTemplates makes fusion-templates/ hold exactly the templates
@@ -81,4 +85,52 @@ func refreshFusionTemplates(cfg *config.Config) {
 			"path": cfg.FusionTemplatesPath(), "written": ch.Written, "removed": ch.Removed,
 		})
 	}
+}
+
+var (
+	fusionUpdateMu sync.Mutex
+	fusionUpdate   fusiontemplates.ConfigUpdate
+)
+
+// FusionUpdate returns what the last Prepare did to the configs in fusion/
+// named like a shipped template, for Check up.
+func FusionUpdate() fusiontemplates.ConfigUpdate {
+	fusionUpdateMu.Lock()
+	defer fusionUpdateMu.Unlock()
+	return fusionUpdate
+}
+
+// updateFusionConfigs replaces each regular file in fusion/ named like a
+// shipped template, and differing from it, with the template, keeping the
+// previous version as <name>.bak (fusiontemplates.UpdateConfigs). It runs
+// before the Fusion engine loads fusion/, so the engine reads the updated
+// files. Each replacement is logged at INFO; a backup or replacement that
+// fails at ERROR, any other failure at WARN; the file is then left as it is.
+func updateFusionConfigs(cfg *config.Config) {
+	dir := cfg.FusionPath()
+	u := fusiontemplates.UpdateConfigs(dir)
+	for _, name := range u.Replaced {
+		logger.InfoCF("layout", "Fusion config replaced by the shipped template", map[string]any{
+			"file": name, "backup": name + fusiontemplates.BackupSuffix, "path": dir,
+		})
+	}
+	for _, f := range u.Failed {
+		fields := map[string]any{"file": f.Name, "path": dir, "error": f.Err.Error()}
+		switch f.Stage {
+		case fusiontemplates.StageBackup:
+			logger.ErrorCF("layout", "Cannot back up a Fusion config; it was not replaced by the shipped template", fields)
+		case fusiontemplates.StageReplace:
+			logger.ErrorCF("layout", "Cannot replace a Fusion config by the shipped template; it is unchanged", fields)
+		default:
+			logger.WarnCF("layout", "Cannot update a Fusion config to the shipped template; it is unchanged", fields)
+		}
+	}
+	for _, link := range u.Links {
+		logger.InfoCF("layout", "Fusion config is a link that differs from the shipped template; left as it is", map[string]any{
+			"file": link, "path": dir,
+		})
+	}
+	fusionUpdateMu.Lock()
+	fusionUpdate = u
+	fusionUpdateMu.Unlock()
 }

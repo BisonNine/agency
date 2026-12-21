@@ -550,6 +550,11 @@ PY
                 cp tests/fusion/fusiontest.sh "$INTEG_HOME/bin/fusiontest.sh"
                 chmod 700 "$INTEG_HOME/bin/fusiontest.sh"
                 FUSION_SERVICE="fusiontest"
+                # An out-of-date copy of a shipped template (one extra blank
+                # line): the start must replace it, keeping it as clock.json.bak.
+                { cat internal/fusiontemplates/files/clock.json; echo; } > "$INTEG_HOME/fusion/clock.json"
+                chmod 600 "$INTEG_HOME/fusion/clock.json"
+                cp "$INTEG_HOME/fusion/clock.json" "$INTEG_TMP/old-clock.json"
 
                 # With AGENCY_TEST_CLI=1 and a Claude CLI on PATH, the config also
                 # gets a Claude CLI provider and model and an agent "cli" on it
@@ -845,6 +850,15 @@ EOF
                             integ_fail "fusion-templates/$tpl missing after startup"
                         fi
                     done
+                    # The out-of-date fusion/clock.json was replaced at start,
+                    # the old one kept beside it as clock.json.bak.
+                    if cmp -s "$SCRIPT_DIR/internal/fusiontemplates/files/clock.json" "$INTEG_HOME/fusion/clock.json" \
+                        && cmp -s "$INTEG_TMP/old-clock.json" "$INTEG_HOME/fusion/clock.json.bak"; then
+                        echo "  ${GREEN}PASS${NC}: fusion/clock.json replaced at startup, old copy in clock.json.bak"
+                        INTEGRATION_PASS_COUNT=$((INTEGRATION_PASS_COUNT + 1))
+                    else
+                        integ_fail "fusion/clock.json not replaced at startup, or clock.json.bak not the old copy"
+                    fi
 
                     # Drop a tiny valid 1x1 PNG so file_view_image has a real
                     # image to view (hermetic success probe).
