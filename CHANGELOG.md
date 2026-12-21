@@ -76,6 +76,29 @@
   which), its provider does not exist or is invalid, or the entry itself is
   invalid. The item links to the Models page, where the entry is renamed,
   fixed, or deleted. The row is gone once the file is fixed and reloaded.
+- **Check up lists Fusion config warnings.** A new row under Data, **Fusion
+  config warnings**, lists each warning Fusion gave while loading the files
+  in the `fusion/` folder at start, one per line, naming the file, the
+  service or command group, the tool, the parameter and the problem, for
+  example `records.json: service records, tool records_search, parameter
+  color: "enum" is ignored outside "validation"; move it under "validation"
+  to enforce it, or delete it`. A warning is a rule Fusion does not apply or
+  that does not fit its parameter: `enum`, `pattern`, `minLength`,
+  `maxLength`, `minimum`, `maximum` or `format` written beside `validation`
+  instead of inside it, a `default` outside the parameter's `enum` or range,
+  a range on a parameter that is not a number, a `format` on one that is not
+  a string, or an unknown `format`. The file still loads. The row is
+  highlighted when there is at least one warning and says "none" otherwise;
+  correct the file and restart to clear it. The same warnings are logged at
+  start (component `fusion`, WARN: `Configuration <file> loaded with <n>
+  warning(s)`, then one line per warning). The shipped templates give none.
+- **A Fusion command can name exit codes other than 0 that count as
+  success** (MCPFusion 0.4.21), with a new parameter `success_exit_codes`:
+  `"type": "array"`, `"location": "control"`, `"static": true` and a
+  `default` listing integers from 0 to 255, such as `[1]` for a search
+  where 1 means "nothing found". A listed code gives a successful result
+  like exit code 0. A file whose `success_exit_codes` is not static, not an
+  array, or not a list of exit codes is not loaded.
 - **Fusion templates.** Agency ships ready-made Fusion service definitions
   in a new folder of the data directory, `fusion-templates/`
   (`/opt/agency/fusion-templates/` for the Debian package and a system
@@ -151,7 +174,9 @@
   the same folder (such as `fusion/metar.json.bak`, overwriting an earlier
   backup) and replaced by the template, keeping its permissions and owner.
   This happens whether or not the file was edited, so fixes to a template
-  now reach copies of it. A file equal to the template is not touched; links,
+  now reach copies of it, such as the ranges and value lists corrected in
+  this version for the stricter checks of MCPFusion 0.4.21 (see the entry on
+  enforced ranges and formats). A file equal to the template is not touched; links,
   the `env` file and files with other names never are. A `.bak` is not
   loaded. Each replacement is logged (`Fusion config replaced by the shipped
   template`, naming the file and its backup), and Check up lists them under
@@ -162,6 +187,63 @@
   beside it: when two files define the same service, the one whose name
   sorts later wins, and `metar.json` sorts after `metar-local.json`. A
   replaced file's previous version is in its `.bak`.
+- **BREAKING: a Fusion command that fails is now an error result**
+  (MCPFusion 0.4.21). A command tool whose command exits with a code other
+  than 0, is killed by a signal, or cannot be started (program missing or
+  not executable) now fails the tool call; it used to return a successful
+  result reading `Status: Failed`. A timeout was already an error. The agent
+  still gets everything the command wrote, marked as untrusted content like
+  a successful command's output: a first line saying what happened (such as
+  `command exited with code 3`, `command was killed by signal 9 (killed)` or
+  `command could not be started: ...`), then the exit code, execution time,
+  status, standard output and standard error. MCP clients of the tool server
+  get `isError: true` with the same text, and the call counts as a failed
+  tool call. A command whose output is a document (a `document` block) is
+  not delivered to the user when it fails. Migration: a prompt, skill or
+  client that read `Status: Failed` or the exit code from a successful
+  result must treat the failed call as the failure. For a command where a
+  non-zero code is a normal answer (such as "nothing found"), list that code
+  in the command's `success_exit_codes` (see Added).
+- **BREAKING: Fusion tools enforce `required`, `pattern`, lengths, ranges and
+  formats** (MCPFusion 0.4.21), before the command runs or the request is
+  sent:
+  - A command tool refuses a call that leaves out a parameter marked
+    `"required": true` (or gives it as `null` or an empty string), with
+    `validation failed for parameter <name>: parameter is required`. The
+    command used to run without it.
+  - A command tool applies a parameter's `validation.pattern`,
+    `validation.minLength` and `validation.maxLength`, as API tools already
+    did, for example `validation failed for parameter code: value does not
+    match pattern: ^[A-Z]{4}$ (value: cyyz)`.
+  - API and command tools apply `validation.minimum` and `validation.maximum`
+    (inclusive, on number and integer parameters) and `validation.format`
+    (`date`, `date-time`, `time`, `email`, `uri`, `url`, `uuid`, `ipv4`,
+    `ipv6` and `hostname`, on string parameters); they were only hints. For
+    example `validation failed for parameter $top: must be at most 1000
+    (value: 2000)`. The tool schema an agent sees now carries `minimum`,
+    `maximum` and `format`.
+  - A file in the `fusion/` folder is not loaded when a parameter's
+    `minimum` is greater than its `maximum`, or when a command parameter's
+    `validation.pattern` does not compile or its `minLength` is negative or
+    greater than `maxLength`; the log names the file.
+
+  The shipped templates are corrected for this: `microsoft365.json` (the
+  maximum of 1000 on `$top` is removed except for the mail message tools,
+  the minimum on `reminderMinutesBeforeStart` is removed, and `showAs`,
+  `importance` and `onlineMeetingProvider` now refuse a value outside their
+  list), `trello.json` (the `search` and `get_board_actions` limits are no
+  longer capped, and `trello_get_board_lists` `filter` refuses anything but
+  `all`, `closed`, `none` or `open`), `google-workspace.json` (the Drive
+  `orderBy` list now accepts every sort key with ` desc`, including the
+  default `modifiedTime desc`, which was refused before, and the contacts
+  search `pageSize` is no longer capped) and `elastic.json` (the maximum on
+  `size` is removed). A copy of one of these in the `fusion/` folder under
+  the template's name is replaced by the corrected template at start (see
+  the entry on files named like a shipped template). Migration: in a Fusion
+  file of your own, widen or remove a range, pattern or format that refuses
+  values the service accepts, mark a parameter required only if the command
+  needs it, or correct the call. Check up's **Fusion config warnings** row
+  (see Added) lists rules Fusion ignores.
 - **BREAKING:** `agent_spawn`'s `model` (sub-agent mode, without `kind`) no
   longer accepts the provider's API model string; neither does a Maestro
   task's `llm_model_id` or `qa_llm_model_id`. Such a value is refused like an
@@ -275,6 +357,15 @@
 
 ### Fixed
 
+- **A Fusion command's timeout now stops it when it is due** (MCPFusion
+  0.4.21). A command used to run on until every process it started had
+  closed its output, so a script whose child kept running could outlast its
+  `timeout`, and the child could keep running after the call returned. On
+  Linux and macOS a command now runs in its own process group: at the
+  timeout (or when Agency stops) the group is sent SIGTERM, and after the
+  command's `kill_grace_period` (seconds, default 5; it had no effect
+  before, and 0 now means at once) anything still running is sent SIGKILL.
+  The output written until then is kept in the error result.
 - **Stopping the device channel now ends every device connection before it
   returns.** On a stop, restart, or config reload, connections still in their
   handshake were left open until the 15-second handshake timeout, and the

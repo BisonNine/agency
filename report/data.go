@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"path/filepath"
 
+	mcpfusion "go.bison9.com/mcpfusion/fusion"
+
 	"go.bison9.com/agency/app"
 	"go.bison9.com/agency/classifier/classifierfs"
 	"go.bison9.com/agency/config"
@@ -74,6 +76,12 @@ func collectData(_ context.Context, cfg *config.Config, env Environment) Section
 		row("Fusion templates", cfg.FusionTemplatesPath(), "service definitions shipped with this version, refreshed at every start; "+
 			"not loaded until copied or linked into "+cfg.FusionPath()),
 		row("Fusion template updates", cfg.FusionPath(), fusionUpdateText(env.FusionUpdate)),
+	)
+	if len(env.FusionWarnings) > 0 {
+		t.Highlight = append(t.Highlight, len(t.Rows))
+	}
+	t.Rows = append(t.Rows,
+		row("Fusion config warnings", cfg.FusionPath(), fusionWarningsText(env.FusionWarnings)),
 		row("Media store", "in-process registry of tool-produced files",
 			"cleanup "+onOff(mc.Enabled)+", max age "+itoa(mc.MaxAge)+" min, every "+itoa(mc.Interval)+" min"),
 		row("Backups", filepath.Join(dd, "backup"),
@@ -85,7 +93,7 @@ func collectData(_ context.Context, cfg *config.Config, env Environment) Section
 		Title: "Data",
 		Notes: []string{
 			"Where " + app.ShortName() + " keeps what it produces, and the retention that applies. Highlighted rows write " +
-				"conversation content to disk beyond the session archive.",
+				"conversation content to disk beyond the session archive, or list Fusion config warnings to correct.",
 		},
 		Tables: []Table{t},
 	}
@@ -107,6 +115,21 @@ func fusionUpdateText(u fusiontemplates.ConfigUpdate) string {
 	return joinLines(lines, "nothing replaced at this start") +
 		"\nA file here named like a shipped template is replaced at start whenever the template differs; " +
 		"the previous version is kept as <name>" + fusiontemplates.BackupSuffix
+}
+
+// fusionWarningsText lists the warnings MCPFusion gave while loading the
+// configs in the Fusion folder, one per line, each naming the file (by its
+// name in the folder), the service or command group, the tool and the
+// parameter.
+func fusionWarningsText(warnings []mcpfusion.ConfigWarning) string {
+	lines := make([]string, 0, len(warnings))
+	for _, w := range warnings {
+		w.File = filepath.Base(w.File)
+		lines = append(lines, bullet+w.String())
+	}
+	return joinLines(lines, "none") +
+		"\nA warning names a rule in a Fusion file that is ignored or does not fit its parameter; the file still loads. " +
+		"Correct the file and restart " + app.ShortName() + "."
 }
 
 func prefixState(p string) string {

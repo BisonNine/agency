@@ -84,3 +84,15 @@ func OAuthHandler(c *config.Config) http.Handler {
 	}
 	return e.OAuthHandler()
 }
+
+// ConfigWarnings returns the warnings MCPFusion gave while loading the
+// fusion config folder (rules it ignores, each naming its file, tool and
+// parameter), or nil when there are none or the engine could not be built.
+// The engine logged each at WARN when it loaded the folder.
+func ConfigWarnings(c *config.Config) []mcpfusion.ConfigWarning {
+	e := sharedEngine(c)
+	if e == nil {
+		return nil
+	}
+	return e.ConfigWarnings()
+}

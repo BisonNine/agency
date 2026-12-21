@@ -54,6 +54,34 @@
           ]
         },
         {
+          "id": "fail",
+          "name": "Fail",
+          "description": "Print a line on standard output and one on standard error, then exit with code 3. Takes no parameters.",
+          "parameters": [
+            {
+              "name": "mode",
+              "type": "string",
+              "location": "argument",
+              "default": "--fail",
+              "static": true
+            },
+            {
+              "name": "executable",
+              "type": "string",
+              "location": "control",
+              "default": "${AGENCY_HOME}/bin/fusiontest.sh",
+              "static": true
+            },
+            {
+              "name": "timeout",
+              "type": "integer",
+              "location": "control",
+              "default": 10,
+              "static": true
+            }
+          ]
+        },
+        {
           "id": "ping",
           "name": "Ping",
           "description": "Print a fixed reply. Takes no parameters.",

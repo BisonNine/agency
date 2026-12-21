@@ -176,7 +176,7 @@ func templateKind(cfg *mcpfusion.Config) string {
 }
 
 // Every shipped template loads in Fusion's own engine, without the
-// environment values it names, and the manual's table lists exactly the
+// environment values it names and without a load warning, and the manual's table lists exactly the
 // shipped templates with the services or command groups each defines, its
 // type, and every ${NAME} it takes from fusion/env.
 func TestTemplates_LoadAndMatchTheManual(t *testing.T) {
@@ -200,6 +200,9 @@ func TestTemplates_LoadAndMatchTheManual(t *testing.T) {
 			cfg, err := mcpfusion.LoadConfigFromJSON(data, name)
 			if err != nil {
 				t.Fatalf("LoadConfigFromJSON: %v", err)
+			}
+			for _, w := range cfg.Warnings {
+				t.Errorf("load warning: %s", w)
 			}
 			row, ok := rows[name]
 			if !ok {

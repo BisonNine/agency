@@ -23,6 +23,7 @@ import (
 	"go.bison9.com/agency/internal/mcpreg"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/report"
+	"go.bison9.com/agency/tools/fusion"
 )
 
 func (h *Handler) registerReportRoutes(mux *http.ServeMux) {
@@ -39,7 +40,7 @@ func (h *Handler) handleReportAssessment(w http.ResponseWriter, r *http.Request)
 		writeJSONError(w, http.StatusInternalServerError, "Failed to load config: "+err.Error())
 		return
 	}
-	env := h.runningEnvironment(cfg.DataDir(), time.Now())
+	env := h.runningEnvironment(cfg, time.Now()) //nolint:contextcheck // the Fusion engine it reads is process-wide and built once, outside any request
 	env.CLIRegistrations = h.enabledCLIRegistrations(r.Context(), cfg)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, report.Assess(r.Context(), cfg, env))
@@ -55,7 +56,7 @@ func (h *Handler) handleReportPDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	env := h.runningEnvironment(cfg.DataDir(), now)
+	env := h.runningEnvironment(cfg, now) //nolint:contextcheck // the Fusion engine it reads is process-wide and built once, outside any request
 	env.CLIRegistrations = h.enabledCLIRegistrations(r.Context(), cfg)
 	rep := report.Collect(r.Context(), cfg, env)
 
@@ -95,10 +96,11 @@ func (h *Handler) enabledCLIRegistrations(ctx context.Context, cfg *config.Confi
 
 // runningEnvironment is reportEnvironment plus what the running process has
 // observed: the last forwarded request from a proxy that is not trusted, the
-// Matrix rooms seen to be encrypted, and what this start did to the Fusion
-// configs named like a shipped template.
-func (h *Handler) runningEnvironment(dataDir string, now time.Time) report.Environment {
-	env := reportEnvironment(h.configPath, dataDir, now)
+// Matrix rooms seen to be encrypted, what this start did to the Fusion
+// configs named like a shipped template, and the warnings MCPFusion gave
+// while loading the Fusion configs.
+func (h *Handler) runningEnvironment(cfg *config.Config, now time.Time) report.Environment {
+	env := reportEnvironment(h.configPath, cfg.DataDir(), now)
 	env.ForwardedPeer, env.ForwardedSeen = h.untrustedProxySeen()
 	rooms := matrix.EncryptedRooms
 	if h.encryptedMatrixRooms != nil {
@@ -106,6 +108,7 @@ func (h *Handler) runningEnvironment(dataDir string, now time.Time) report.Envir
 	}
 	env.EncryptedMatrixRooms = rooms()
 	env.FusionUpdate = layout.FusionUpdate()
+	env.FusionWarnings = fusion.ConfigWarnings(cfg)
 	return env
 }
 

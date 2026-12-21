@@ -65,12 +65,11 @@
             },
             {
               "name": "filter",
-              "description": "Filter boards by status",
+              "description": "Filter boards: all, or a comma-separated list of closed, members, open, organization, public and starred",
               "type": "string",
               "required": false,
               "location": "query",
-              "default": "all",
-              "enum": ["all", "closed", "members", "open", "organization", "public", "starred"]
+              "default": "all"
             },
             {
               "name": "fields",
@@ -206,7 +205,9 @@
               "required": false,
               "location": "query",
               "default": "open",
-              "enum": ["all", "closed", "none", "open"]
+              "validation": {
+                "enum": ["all", "closed", "none", "open"]
+              }
             },
             {
               "name": "fields",
@@ -740,11 +741,10 @@
             },
             {
               "name": "color",
-              "description": "Color of the label",
+              "description": "Color of the label, for example yellow, purple, blue, red, green, orange, black, sky, pink or lime; null for no color",
               "type": "string",
               "required": true,
-              "location": "query",
-              "enum": ["yellow", "purple", "blue", "red", "green", "orange", "black", "sky", "pink", "lime", "null"]
+              "location": "query"
             },
             {
               "name": "idBoard",
@@ -785,11 +785,7 @@
               "type": "number",
               "required": false,
               "location": "query",
-              "default": 10,
-              "validation": {
-                "minimum": 1,
-                "maximum": 1000
-              }
+              "default": 10
             },
             {
               "name": "boards_limit",
@@ -797,11 +793,7 @@
               "type": "number",
               "required": false,
               "location": "query",
-              "default": 10,
-              "validation": {
-                "minimum": 1,
-                "maximum": 1000
-              }
+              "default": 10
             },
             {
               "name": "partial",
@@ -866,11 +858,7 @@
               "type": "number",
               "required": false,
               "location": "query",
-              "default": 50,
-              "validation": {
-                "minimum": 1,
-                "maximum": 1000
-              }
+              "default": 50
             }
           ],
           "response": { "type": "json" }

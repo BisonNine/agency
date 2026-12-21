@@ -97,8 +97,7 @@
               "location": "query",
               "default": 100,
               "validation": {
-                "minimum": 1,
-                "maximum": 1000
+                "minimum": 1
               }
             },
             {
@@ -168,8 +167,7 @@
               "location": "query",
               "default": 10,
               "validation": {
-                "minimum": 1,
-                "maximum": 1000
+                "minimum": 1
               }
             },
             {
@@ -212,8 +210,7 @@
               "location": "query",
               "default": 1000,
               "validation": {
-                "minimum": 1,
-                "maximum": 1000
+                "minimum": 1
               }
             },
             {
@@ -318,8 +315,7 @@
               "location": "query",
               "default": 100,
               "validation": {
-                "minimum": 1,
-                "maximum": 1000
+                "minimum": 1
               }
             },
             {
@@ -397,8 +393,7 @@
               "location": "query",
               "default": 10,
               "validation": {
-                "minimum": 1,
-                "maximum": 1000
+                "minimum": 1
               }
             },
             {
@@ -469,19 +464,11 @@
             {
               "name": "$orderby",
               "alias": "orderby",
-              "description": "Sort order for results",
+              "description": "Sort order for results: a message property and asc or desc, for example receivedDateTime desc, lastModifiedDateTime asc or subject asc",
               "type": "string",
               "required": false,
               "location": "query",
-              "default": "receivedDateTime desc",
-              "enum": [
-                "lastModifiedDateTime desc",
-                "lastModifiedDateTime asc",
-                "receivedDateTime desc",
-                "receivedDateTime asc",
-                "subject asc",
-                "subject desc"
-              ]
+              "default": "receivedDateTime desc"
             },
             {
               "name": "$skip",
@@ -523,8 +510,7 @@
               "location": "query",
               "default": 1000,
               "validation": {
-                "minimum": 1,
-                "maximum": 1000
+                "minimum": 1
               }
             },
             {
@@ -589,18 +575,10 @@
             {
               "name": "$orderby",
               "alias": "orderby",
-              "description": "Sort order for results. When $filter is also given, Microsoft Graph requires the sorted property to be in the filter (for example a receivedDateTime filter with a receivedDateTime sort).",
+              "description": "Sort order for results: a message property and asc or desc, for example receivedDateTime desc, lastModifiedDateTime asc or subject asc. When $filter is also given, Microsoft Graph requires the sorted property to be in the filter (for example a receivedDateTime filter with a receivedDateTime sort).",
               "type": "string",
               "required": false,
-              "location": "query",
-              "enum": [
-                "lastModifiedDateTime desc",
-                "lastModifiedDateTime asc",
-                "receivedDateTime desc",
-                "receivedDateTime asc",
-                "subject asc",
-                "subject desc"
-              ]
+              "location": "query"
             },
             {
               "name": "$skip",
@@ -690,8 +668,7 @@
               "location": "query",
               "default": 25,
               "validation": {
-                "minimum": 1,
-                "maximum": 1000
+                "minimum": 1
               }
             },
             {
@@ -806,8 +783,7 @@
               "location": "query",
               "default": 25,
               "validation": {
-                "minimum": 1,
-                "maximum": 1000
+                "minimum": 1
               }
             }
           ],
@@ -873,14 +849,16 @@
               "required": false,
               "location": "body",
               "default": "busy",
-              "enum": [
-                "free",
-                "tentative",
-                "busy",
-                "oof",
-                "workingElsewhere",
-                "unknown"
-              ]
+              "validation": {
+                "enum": [
+                  "free",
+                  "tentative",
+                  "busy",
+                  "oof",
+                  "workingElsewhere",
+                  "unknown"
+                ]
+              }
             },
             {
               "name": "isAllDay",
@@ -904,11 +882,13 @@
               "type": "string",
               "required": false,
               "location": "body",
-              "enum": [
-                "teamsForBusiness",
-                "skypeForBusiness",
-                "skypeForConsumer"
-              ]
+              "validation": {
+                "enum": [
+                  "teamsForBusiness",
+                  "skypeForBusiness",
+                  "skypeForConsumer"
+                ]
+              }
             },
             {
               "name": "importance",
@@ -916,11 +896,13 @@
               "type": "string",
               "required": false,
               "location": "body",
-              "enum": [
-                "low",
-                "normal",
-                "high"
-              ],
+              "validation": {
+                "enum": [
+                  "low",
+                  "normal",
+                  "high"
+                ]
+              },
               "default": "normal"
             },
             {
@@ -929,10 +911,7 @@
               "type": "number",
               "required": false,
               "location": "body",
-              "default": 15,
-              "validation": {
-                "minimum": 0
-              }
+              "default": 15
             }
           ],
           "response": {
@@ -1002,14 +981,16 @@
               "type": "string",
               "required": false,
               "location": "body",
-              "enum": [
-                "free",
-                "tentative",
-                "busy",
-                "oof",
-                "workingElsewhere",
-                "unknown"
-              ]
+              "validation": {
+                "enum": [
+                  "free",
+                  "tentative",
+                  "busy",
+                  "oof",
+                  "workingElsewhere",
+                  "unknown"
+                ]
+              }
             },
             {
               "name": "isAllDay",
@@ -1031,21 +1012,20 @@
               "type": "string",
               "required": false,
               "location": "body",
-              "enum": [
-                "low",
-                "normal",
-                "high"
-              ]
+              "validation": {
+                "enum": [
+                  "low",
+                  "normal",
+                  "high"
+                ]
+              }
             },
             {
               "name": "reminderMinutesBeforeStart",
               "description": "Minutes before event start to trigger reminder (e.g., 0, 15, 30, 60)",
               "type": "number",
               "required": false,
-              "location": "body",
-              "validation": {
-                "minimum": 0
-              }
+              "location": "body"
             }
           ],
           "response": {
@@ -1145,8 +1125,7 @@
               "location": "query",
               "default": 50,
               "validation": {
-                "minimum": 1,
-                "maximum": 1000
+                "minimum": 1
               }
             },
             {
@@ -1290,11 +1269,13 @@
               "type": "string",
               "required": false,
               "location": "body",
-              "enum": [
-                "low",
-                "normal",
-                "high"
-              ],
+              "validation": {
+                "enum": [
+                  "low",
+                  "normal",
+                  "high"
+                ]
+              },
               "default": "normal"
             }
           ],
@@ -1446,11 +1427,13 @@
               "type": "string",
               "required": false,
               "location": "body",
-              "enum": [
-                "low",
-                "normal",
-                "high"
-              ]
+              "validation": {
+                "enum": [
+                  "low",
+                  "normal",
+                  "high"
+                ]
+              }
             }
           ],
           "response": {
@@ -1531,17 +1514,11 @@
             {
               "name": "$orderby",
               "alias": "orderby",
-              "description": "Sort order for results",
+              "description": "Sort order for results: a message property and asc or desc, for example lastModifiedDateTime desc or subject asc",
               "type": "string",
               "required": false,
               "location": "query",
-              "default": "lastModifiedDateTime desc",
-              "enum": [
-                "lastModifiedDateTime desc",
-                "lastModifiedDateTime asc",
-                "subject asc",
-                "subject desc"
-              ]
+              "default": "lastModifiedDateTime desc"
             }
           ],
           "response": {
@@ -1650,26 +1627,17 @@
               "location": "query",
               "default": 50,
               "validation": {
-                "minimum": 1,
-                "maximum": 1000
+                "minimum": 1
               }
             },
             {
               "name": "$orderby",
               "alias": "orderby",
-              "description": "Sort order for results",
+              "description": "Sort order for results: a file property and asc or desc, for example name asc, lastModifiedDateTime desc or size desc",
               "type": "string",
               "required": false,
               "location": "query",
-              "default": "lastModifiedDateTime desc",
-              "enum": [
-                "lastModifiedDateTime desc",
-                "lastModifiedDateTime asc",
-                "name asc",
-                "name desc",
-                "size desc",
-                "size asc"
-              ]
+              "default": "lastModifiedDateTime desc"
             }
           ],
           "response": {
@@ -1716,26 +1684,17 @@
               "location": "query",
               "default": 100,
               "validation": {
-                "minimum": 1,
-                "maximum": 1000
+                "minimum": 1
               }
             },
             {
               "name": "$orderby",
               "alias": "orderby",
-              "description": "Sort order for results",
+              "description": "Sort order for results: a file property and asc or desc, for example name asc, lastModifiedDateTime desc or size desc",
               "type": "string",
               "required": false,
               "location": "query",
-              "default": "name asc",
-              "enum": [
-                "name asc",
-                "name desc",
-                "lastModifiedDateTime desc",
-                "lastModifiedDateTime asc",
-                "size desc",
-                "size asc"
-              ]
+              "default": "name asc"
             },
             {
               "name": "$expand",
@@ -1852,26 +1811,17 @@
               "location": "query",
               "default": 200,
               "validation": {
-                "minimum": 1,
-                "maximum": 1000
+                "minimum": 1
               }
             },
             {
               "name": "$orderby",
               "alias": "orderby",
-              "description": "Sort order for results",
+              "description": "Sort order for results: a file property and asc or desc, for example name asc, lastModifiedDateTime desc or size desc",
               "type": "string",
               "required": false,
               "location": "query",
-              "default": "name asc",
-              "enum": [
-                "name asc",
-                "name desc",
-                "lastModifiedDateTime desc",
-                "lastModifiedDateTime asc",
-                "size desc",
-                "size asc"
-              ]
+              "default": "name asc"
             },
             {
               "name": "$filter",
@@ -1981,8 +1931,7 @@
               "location": "query",
               "default": 50,
               "validation": {
-                "minimum": 1,
-                "maximum": 1000
+                "minimum": 1
               }
             },
             {
@@ -2044,26 +1993,17 @@
               "location": "query",
               "default": 200,
               "validation": {
-                "minimum": 1,
-                "maximum": 1000
+                "minimum": 1
               }
             },
             {
               "name": "$orderby",
               "alias": "orderby",
-              "description": "Sort order for results",
+              "description": "Sort order for results: a file property and asc or desc, for example name asc, lastModifiedDateTime desc or size desc",
               "type": "string",
               "required": false,
               "location": "query",
-              "default": "name asc",
-              "enum": [
-                "name asc",
-                "name desc",
-                "lastModifiedDateTime desc",
-                "lastModifiedDateTime asc",
-                "size desc",
-                "size asc"
-              ]
+              "default": "name asc"
             },
             {
               "name": "$filter",

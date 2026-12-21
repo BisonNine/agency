@@ -5,6 +5,8 @@
 # state, nothing but sh and printf.
 #
 #   --ping          print "fusiontest: pong" and nothing else
+#   --fail          print "fusiontest: failing" on standard output and
+#                   "fusiontest: failure detail" on standard error, then exit 3
 #   --name VALUE    the required "name" parameter
 #   --note VALUE    the optional "note" parameter
 #   $style          the optional "style" parameter, set by Fusion in the
@@ -17,6 +19,11 @@ while [ $# -gt 0 ]; do
         --ping)
             printf 'fusiontest: pong\n'
             exit 0
+            ;;
+        --fail)
+            printf 'fusiontest: failing\n'
+            printf 'fusiontest: failure detail\n' >&2
+            exit 3
             ;;
         --name|--note)
             if [ $# -lt 2 ]; then

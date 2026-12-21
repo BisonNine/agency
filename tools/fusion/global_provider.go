@@ -6,11 +6,13 @@
 package fusion
 
 import (
+	"errors"
 	"slices"
 	"sort"
 
 	"go.bison9.com/agent/toolkit/untrusted"
 	"go.bison9.com/agent/toolspec"
+	mcpfusion "go.bison9.com/mcpfusion/fusion"
 
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/logger"
@@ -99,7 +101,10 @@ func allowedDefs(defs []toolspec.ToolDefinition, a *config.AgentConfig) []toolsp
 
 // wrapFusionDef wraps d.Handler idempotently so any non-empty Result.ForLLM
 // (normal output or upstream error text) reaches the model inside
-// untrusted.Wrap markers without touching user-facing or media fields.
+// untrusted.Wrap markers without touching user-facing or media fields. A
+// failed command (*fusion.CommandError) comes back with an empty ForLLM and
+// the command's report, output included, in the error; that text becomes
+// the model's ForLLM, wrapped the same way, and the error is kept.
 func wrapFusionDef(d toolspec.ToolDefinition) toolspec.ToolDefinition {
 	if d.Handler == nil {
 		return d
@@ -107,6 +112,12 @@ func wrapFusionDef(d toolspec.ToolDefinition) toolspec.ToolDefinition {
 	orig := d.Handler
 	d.Handler = func(call *toolspec.ToolCall) (*toolspec.Result, error) {
 		res, err := orig(call)
+		var cmdErr *mcpfusion.CommandError
+		if err != nil && res != nil && res.ForLLM == "" && errors.As(err, &cmdErr) {
+			cp := *res
+			cp.ForLLM = untrusted.Wrap(err.Error())
+			return &cp, err
+		}
 		if err != nil || res == nil || res.ForLLM == "" {
 			return res, err
 		}

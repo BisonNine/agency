@@ -28,7 +28,7 @@ require (
 	github.com/tenebris-tech/secmsg v0.1.2
 	go.bison9.com/agent v0.2.9
 	go.bison9.com/maestro v0.5.15
-	go.bison9.com/mcpfusion v0.4.20
+	go.bison9.com/mcpfusion v0.4.21
 	golang.org/x/crypto v0.62.0
 	golang.org/x/image v0.49.0
 	golang.org/x/sys v0.51.0

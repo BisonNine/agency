@@ -88,7 +88,7 @@ The PDF has these sections, in order:
 | Agents | Per agent: its settings (models, memory, sub-agents, suites, **Forum**, **Character card** with a missing or ignored card marked, **Character card tools**, **Allow classifiers**, **Classifier model** with an unusable model marked, **Shell jobs (shell_ctrl)** with the job limits, and **Shell access with outside input**: the sources other than you it accepts input from, and how it can run commands), tools (with `forum_launch` listed when **Allow forum** is on and `shell_ctrl` "with shell_exec"), folder access, MCP access, and its [classifiers](../agents/classifiers.md#check-up) with invalid ones marked. |
 | External services | MCP servers and skills. |
 | Devices | Paired devices and pending pairings. |
-| Data | Where the config, logs, conversations, memory, character cards, classifiers, shell job logs and other data are stored. |
+| Data | Where the config, logs, conversations, memory, character cards, classifiers, shell job logs and other data are stored, and the Fusion configs replaced at start and the warnings Fusion gave while loading them (**Fusion config warnings**, highlighted when there is one; see [MCPFusion](../mcpfusion.md#add-a-service)). |
 | Scheduled activity | Scheduled jobs, task orchestration, and background tasks. |
 
 A part that cannot be read shows as "unavailable" with the reason; the rest of the report is still produced.

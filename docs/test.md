@@ -52,12 +52,14 @@ execute bit; `test.json` finds it through `${AGENCY_HOME}`, which Fusion
 expands). It makes no network call: `fusiontest_echo` takes `name` (required),
 `note` (optional) and `style` (optional, passed in the environment, default
 `plain`) and prints `fusiontest: ok` and one `key=value` line per parameter;
-`fusiontest_ping` takes nothing and prints `fusiontest: pong`. Section 8 of
+`fusiontest_ping` takes nothing and prints `fusiontest: pong`; `fusiontest_fail`
+takes nothing, prints a line on each output stream and exits 3. Section 8 of
 `tests/test_mcpserver.sh` checks per-agent Fusion gating and the MCP to Fusion
 to command path on the running binary: the agent whose `mcp_tools` lists the
 service can call `fusiontest_echo` and gets the script's output with the
 parameters it passed (optional ones absent or at their default when left out),
-a call without `name` is refused, and the agent with Fusion on and nothing
+a call without `name` is refused, `fusiontest_fail` comes back as an error
+result with its exit code and output, and the agent with Fusion on and nothing
 listed is refused. The capabilities test (below) and `tests/toollist` load the same
 `test.json`. `probe` must be on `PATH`
 (or set `PROBE_PATH`); if it is not found this section counts as a failure,

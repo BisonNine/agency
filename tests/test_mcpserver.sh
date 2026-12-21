@@ -1571,7 +1571,9 @@ fi
 # to end, so a refactor that stops consulting mcp_tools for Fusion tools, or
 # breaks how parameters reach a command, fails here, not in production. A call
 # naming a static parameter, or an argument the tool does not define, must be
-# refused before anything runs (MCPFusion 0.4.20 and later).
+# refused before anything runs (MCPFusion 0.4.20 and later). Its fail tool
+# exits 3, which must come back as an error result holding the exit code and
+# the command's output (MCPFusion 0.4.21 and later).
 
 # fusion_expect <name> <output> <line>... passes when the output is a
 # successful run of the script (exit code 0, the marker line) and holds every
@@ -1699,6 +1701,27 @@ if [ -n "$FUSION_SERVICE" ]; then
     if [ -n "$SESSION_TOKEN" ]; then
         fu=$(probe_call_auth "$FUSION_TOOL" '{"name":"Alice","colour":"red"}')
         fusion_refused "undefined argument refused, command not run" "$fu" "colour"
+    else
+        echo "    SKIP: needs SESSION_TOKEN"
+    fi
+
+    echo "  8.9 a command that exits non-zero is an error result carrying its exit code and output"
+    if [ -n "$SESSION_TOKEN" ]; then
+        # fusiontest_fail prints a line on each stream and exits 3
+        # (MCPFusion 0.4.21 and later: a failed command is an error result).
+        ff=$(probe_call_auth "${FUSION_SERVICE}_fail" '{}')
+        missing=""
+        for want in "command exited with code 3" "Exit Code: 3" "fusiontest: failing" "fusiontest: failure detail"; do
+            grep -qF "$want" <<<"$ff" || missing="$missing [$want]"
+        done
+        if grep -qF "Tool call failed" <<<"$ff" && [ -z "$missing" ]; then
+            echo "    ${GREEN}PASS${NC}: error result with the exit code and both output streams"
+            PASS_COUNT=$((PASS_COUNT + 1))
+        else
+            echo "    ${RED}FAIL${NC}: expected an error result; missing:${missing:- none, but the call did not fail}"
+            echo "$ff" | sed -n '/Tool Call Result/,$p' | head -20 | sed 's/^/      /'
+            FAIL_COUNT=$((FAIL_COUNT + 1))
+        fi
     else
         echo "    SKIP: needs SESSION_TOKEN"
     fi

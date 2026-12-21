@@ -3,7 +3,7 @@ agent alice
   character card: sherlock
   task models: (none)
   native tools: file_list, file_read_lines, time_now, web_search
-  fusion tools: fusiontest_echo, fusiontest_ping (denied)
+  fusion tools: fusiontest_echo, fusiontest_fail, fusiontest_ping (denied)
   forum tools: (none)
   ccv3 tool: (none)
   billing tool: billing

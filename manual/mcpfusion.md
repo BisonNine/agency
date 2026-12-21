@@ -127,7 +127,14 @@ The [Check up](admin/checkup.md) report lists the `fusion/` and
 `fusion-templates/` folders and the token store under Data. Its **Fusion
 template updates** row lists the files in `fusion/` that this start
 replaced, with their backups, those it could not update, and links named
-like a template that point to a file that is not the shipped template.
+like a template that point to a file that is not the shipped template. Its
+**Fusion config warnings** row lists each rule in a file in `fusion/` that
+Fusion does not apply or that does not fit its parameter, one per line with
+the file, tool and parameter, for example a validation key such as `enum`
+written beside `validation` instead of inside it, or a `default` outside the
+parameter's range. The file still loads; the row is highlighted until the
+file is corrected and Agency restarted. The same warnings are in the log at
+start.
 
 ## Sending a command's output straight to the user
 
@@ -185,12 +192,15 @@ What to know:
 - When the document cannot be delivered, the agent gets the output instead
   and is told why, so it can still answer. This happens in a reply to
   another agent, in a turn with no chat (`agency agent`, a scheduled task
-  with no chat, a service token), when the command fails or prints
-  nothing, and for `file` in a chat that can't receive files (the WebUI
+  with no chat, a service token), when the command prints nothing, and for
+  `file` in a chat that can't receive files (the WebUI
   chat, devices and SecMsg) or when the file is larger than
   `agents.defaults.max_media_size`.
 - `show` needs text output. Anything else is refused as a message; use
   `file`.
+- A command that fails delivers nothing: the call fails and the agent gets
+  the error, with the command's output (see
+  [What the agent sees](#what-the-agent-sees)).
 - The agent needs no extra tool grant: it can only send the command's own
   output to the chat it is already answering.
 
@@ -306,6 +316,25 @@ That discards the old sign-in and gives you a new command.
   any the definition marks as destructive) are listed but refuse to run
   unless `fusion/env` contains `MCP_FUSION_ALLOW_DESTRUCTIVE=true`. The
   agent can tell you the capability exists.
+- Each call is checked against the definition before anything is sent or
+  run: a parameter marked `"required": true` must be given, and a value
+  must fit the parameter's `validation` rules (`enum`, `pattern`,
+  `minLength`, `maxLength`, `minimum`, `maximum` and `format`, such as
+  `date` or `email`). A call that breaks one fails with a message naming the
+  parameter, for example `validation failed for parameter $top: must be at
+  most 1000 (value: 2000)`.
+- One tool per command of a command group, named `<group>_<id>`. A command
+  that exits with a code other than 0, is killed, or cannot be started fails
+  the call. The agent still gets what happened (such as `command exited with
+  code 3`), the exit code, and the command's standard output and standard
+  error. A command whose non-zero exit code is a normal answer (such as
+  `grep`'s 1 for "no match") can list it as a success in a static control
+  parameter `success_exit_codes`, for example
+  `{"name": "success_exit_codes", "type": "array", "location": "control",
+  "static": true, "default": [1]}`. A command that runs past its `timeout`
+  is stopped, with anything it started, and fails the call the same way.
+- Output from a service or a command reaches the agent marked as untrusted
+  content, also when the call fails.
 - A clone or [sub-agent](agents/subagents.md) of Alice uses Alice's sign-ins.
 - Agents on a CLI provider reach the same tools through Agency's MCP host
   (see [Agency as an MCP server](mcp.md)).

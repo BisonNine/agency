@@ -449,6 +449,15 @@
     },
     {
       "type": "function",
+      "name": "fusiontest_fail",
+      "description": "Print a line on standard output and one on standard error, then exit with code 3. Takes no parameters.",
+      "parameters": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "type": "function",
       "name": "kb_get",
       "description": "Read one concept of a knowledge base by its exact ID: its frontmatter, its body, and the concepts it includes.",
       "parameters": {

@@ -153,14 +153,13 @@
             },
             {
               "name": "size",
-              "description": "Maximum number of hits to return",
+              "description": "Maximum number of hits to return. from + size may not exceed the index setting index.max_result_window (10000 by default)",
               "type": "number",
               "required": false,
               "location": "query",
               "default": 10,
               "validation": {
-                "minimum": 0,
-                "maximum": 10000
+                "minimum": 0
               }
             }
           ],

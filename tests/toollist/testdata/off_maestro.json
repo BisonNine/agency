@@ -449,6 +449,15 @@
     },
     {
       "type": "function",
+      "name": "fusiontest_fail",
+      "description": "Print a line on standard output and one on standard error, then exit with code 3. Takes no parameters.",
+      "parameters": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "type": "function",
       "name": "maestro_file_append",
       "description": "Append content to a file in a project or playbook. If the file exists, content is added to the end; otherwise it is created. Reference is read-only.",
       "parameters": {

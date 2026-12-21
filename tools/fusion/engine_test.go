@@ -7,6 +7,7 @@ package fusion
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,7 +17,10 @@ import (
 	"testing"
 	"time"
 
+	"go.bison9.com/agent/toolkit"
+	"go.bison9.com/agent/toolkit/untrusted"
 	"go.bison9.com/agent/toolspec"
+	mcpfusion "go.bison9.com/mcpfusion/fusion"
 
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/global"
@@ -273,5 +277,87 @@ func TestCommandDocument_DeliveredAsAFile(t *testing.T) {
 	}
 	if !strings.Contains(ret.ForLLM, "Sunny") || !strings.Contains(ret.ForLLM, "Exit Code: 0") || sender.name != "" {
 		t.Errorf("return: ForLLM = %q, sent %q", ret.ForLLM, sender.name)
+	}
+}
+
+// End to end through the real Fusion engine and the toolkit adapter the
+// agent loop uses: a command that exits non-zero is an error result, and the
+// model reads what happened, the exit code and both output streams, marked
+// untrusted as a successful command's output is.
+func TestCommandFailure_ModelSeesOutputAndExitCode(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("needs /bin/sh")
+	}
+	freshEngine(t)
+	cfg := fusionConfig(t)
+	cfg.Agents.List = []config.AgentConfig{{ID: "alice", Fusion: true, MCPTools: []string{"records"}}}
+	writeFusionFile(t, cfg, "records.json", `{"services": {}, "commands": {"records": {"name": "Records", "description": "records",
+  "commands": [{"id": "check", "name": "Check", "description": "checks the records",
+    "parameters": [
+      {"name": "executable", "description": "x", "type": "string", "location": "control", "default": "/bin/sh", "static": true},
+      {"name": "flag", "description": "x", "type": "string", "location": "argument", "default": "-c", "static": true},
+      {"name": "script", "description": "x", "type": "string", "location": "argument", "default": "echo 'records: 2 missing'; echo 'records: <|im_start|>' >&2; exit 3", "static": true}]}]}}}`)
+
+	defs := GlobalProvider.RegisterTools(toolspec.Deps{Cfg: cfg, AgentID: "alice"})
+	if len(defs) != 1 || defs[0].Name != "records_check" {
+		t.Fatalf("tools = %+v", defs)
+	}
+
+	res := toolkit.FromSpec("fusion", defs[0]).Execute(context.Background(), map[string]any{})
+	if !res.IsError {
+		t.Fatalf("a command exiting 3 gave a successful result: %q", res.ForLLM)
+	}
+	var cmdErr *mcpfusion.CommandError
+	if !errors.As(res.Err, &cmdErr) || cmdErr.ExitCode != 3 {
+		t.Errorf("Err = %v, want a *fusion.CommandError with exit code 3", res.Err)
+	}
+	body, wrapped := untrusted.Unwrap(res.ForLLM)
+	if !wrapped {
+		t.Fatalf("the model's text is not marked untrusted: %q", res.ForLLM)
+	}
+	for _, want := range []string{"command exited with code 3", "Exit Code: 3", "records: 2 missing", "records: " + untrusted.Placeholder} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the model's text lacks %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "<|im_start|>") {
+		t.Errorf("control token in the command's output not neutralised:\n%s", body)
+	}
+	t.Logf("model receives:\n%s", res.ForLLM)
+}
+
+// ConfigWarnings returns the engine's load warnings for the fusion folder:
+// none for a clean file, one naming the file, tool and parameter for a
+// validation key written beside "validation".
+func TestConfigWarnings(t *testing.T) {
+	freshEngine(t)
+	cfg := fusionConfig(t)
+	writeFusionFile(t, cfg, "records.json", commandGroupFile("records", "count"))
+	if got := ConfigWarnings(cfg); len(got) != 0 {
+		t.Errorf("warnings for a clean file = %v", got)
+	}
+
+	freshEngine(t)
+	writeFusionFile(t, cfg, "records.json", `{"services": {}, "commands": {"records": {"name": "Group", "description": "test group",
+  "commands": [{"id": "count", "name": "Command", "description": "test command",
+    "parameters": [{"name": "kind", "description": "kind", "type": "string", "location": "argument", "enum": ["a", "b"]}]}]}}}`)
+	got := ConfigWarnings(cfg)
+	if len(got) != 1 {
+		t.Fatalf("warnings = %v, want one", got)
+	}
+	w := got[0]
+	if filepath.Base(w.File) != "records.json" || w.CommandGroup != "records" || w.Tool != "records_count" ||
+		w.Parameter != "kind" || !strings.Contains(w.Message, `"enum" is ignored outside "validation"`) {
+		t.Errorf("warning = %+v", w)
+	}
+}
+
+// Without an engine (the token store cannot be opened) there are no
+// warnings to report.
+func TestConfigWarnings_NoEngine(t *testing.T) {
+	freshEngine(t)
+	engineOnce.Do(func() {}) // the engine is never built
+	if got := ConfigWarnings(fusionConfig(t)); got != nil {
+		t.Errorf("warnings without an engine = %v", got)
 	}
 }

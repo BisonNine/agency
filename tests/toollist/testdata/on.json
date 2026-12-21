@@ -450,6 +450,16 @@
     },
     {
       "type": "function",
+      "name": "fusiontest_fail",
+      "description": "Print a line on standard output and one on standard error, then exit with code 3. Takes no parameters.",
+      "parameters": {
+        "properties": {},
+        "type": "object"
+      },
+      "deferred": true
+    },
+    {
+      "type": "function",
       "name": "get_tool_details",
       "description": "Show the full input schema of a tool found via search_tools. Pass the exact tool name from the search results.",
       "parameters": {

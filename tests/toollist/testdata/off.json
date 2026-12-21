@@ -449,6 +449,15 @@
     },
     {
       "type": "function",
+      "name": "fusiontest_fail",
+      "description": "Print a line on standard output and one on standard error, then exit with code 3. Takes no parameters.",
+      "parameters": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "type": "function",
       "name": "time_now",
       "description": "Get the current date, time, and timezone. The system prompt carries today's date only, so call this whenever you need the time of day, the timezone or UTC offset, or a precise timestamp — for example to work out how long until something, or to convert between zones.",
       "parameters": {
