@@ -264,6 +264,12 @@
   task model's text ("Text (the task's output; use it to continue your
   work):"), a sub-agent's error in its completion notice, and an image
   description.
+- The vision model that describes images for a model that cannot see them
+  now always gets the instruction to describe them, then the user's request
+  as it is, under the line "The user's request, which says what matters in
+  the image(s):", and the text of the tool that returned the images in a
+  block naming "a tool's result". The user's request used to replace the
+  instruction and was marked as untrusted.
 - A classifier's failure notice and a source's refusal name the tool or
   model the detail came from in the block's first line ("the tool
   mail_list", "the model cheap").

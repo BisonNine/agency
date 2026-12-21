@@ -29,6 +29,7 @@ import (
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/constants"
 	"go.bison9.com/agency/global"
+	"go.bison9.com/agency/internal/untrustedtext"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/providers"
 	"go.bison9.com/agency/tools"
@@ -883,11 +884,17 @@ func (al *AgentLoop) describeToolImages(ctx context.Context, agent *AgentInstanc
 	if len(agent.VisionClients) == 0 {
 		return "", false
 	}
-	focusParts := slices.Clone(images.Focus)
+	// The user's request is the focus, in plain text under Agency's label
+	// (a quoted or forwarded message in it keeps the block its channel gave
+	// it); the tools' texts can be anyone's and go in one block.
+	var focusParts []string
 	if lu := strings.TrimSpace(opts.UserMessage); lu != "" {
-		focusParts = append(focusParts, "User's request, for context:\n"+untrusted.Wrap(global.SourceUserRequest, lu))
+		focusParts = append(focusParts, visionUserRequestLabel+"\n"+lu)
 	}
-	desc, ok := al.describeImages(ctx, agent, images.Images, strings.Join(focusParts, "\n"))
+	if len(images.Focus) > 0 {
+		focusParts = append(focusParts, visionToolTextLabel+"\n"+untrustedtext.Rewrap(global.SourceToolResult, strings.Join(images.Focus, "\n")))
+	}
+	desc, ok := al.describeImages(ctx, agent, images.Images, strings.Join(focusParts, "\n\n"))
 	content := "An image was returned by a tool, but this model cannot view images and no description could be produced."
 	if ok {
 		content = "Image(s) described for you (this model cannot view images); use the description as what the images show:\n" + untrusted.Wrap(global.SourceImageDescription, desc)

@@ -38,9 +38,6 @@ const (
 	SourceExternalMessage = "an external message"
 	// SourceImageDescription is a vision model's description of an image.
 	SourceImageDescription = "an image description"
-	// SourceUserRequest is the user's message handed to the vision side
-	// model as context for describing an image.
-	SourceUserRequest = "the user's request"
 	// SourceForwardedMessage is a message the sender forwarded from someone
 	// else.
 	SourceForwardedMessage = "a forwarded message"
@@ -51,6 +48,9 @@ const (
 	// SourceClassifiedItem is item or fetched text a classifier passes to
 	// an action tool that a model reads (agent_message, agent_spawn, ...).
 	SourceClassifiedItem = "a classified item"
+	// SourceToolResult is the text of a tool's result given to the vision
+	// side-model with the images it returned; the tool is not named there.
+	SourceToolResult = "a tool's result"
 	// SourceSubAgent is a sub-agent's output or error.
 	SourceSubAgent = "a sub-agent"
 	// SourceTaskModel is a task model's output, or a provider's error text.

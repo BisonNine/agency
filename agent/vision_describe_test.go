@@ -286,10 +286,10 @@ func TestWireVisionClients_TaskModelsInPageOrder(t *testing.T) {
 	}
 }
 
-// describeToolImages fences opts.UserMessage before sending it as focus context
-// to the vision side-model and fences the returned description before injecting
-// it into the primary model's conversation, trapping forged closing markers and
-// neutralising control tokens in both directions.
+// describeToolImages gives opts.UserMessage to the vision side-model as the
+// focus, as it is, and fences the returned description before injecting it
+// into the primary model's conversation, trapping forged closing markers and
+// neutralising control tokens.
 func TestDescribeToolImages_FencesFocusAndDescription(t *testing.T) {
 	al := &AgentLoop{cfg: &config.Config{}}
 	stub := &stubVisionClient{
@@ -307,8 +307,10 @@ func TestDescribeToolImages_FencesFocusAndDescription(t *testing.T) {
 	if !ok {
 		t.Fatal("describeToolImages returned ok=false")
 	}
-	if !strings.Contains(stub.gotPrompt, "<<<UNTRUSTED_CONTENT id=") || strings.Contains(stub.gotPrompt, "<|im_start|>") {
-		t.Errorf("vision side-model prompt did not fence/neutralise UserMessage:\n%s", stub.gotPrompt)
+	// The user's request is the user's own words: given as they are, after
+	// Agency's label and outside any block.
+	if !strings.Contains(stub.gotPrompt, visionUserRequestLabel+"\n"+opts.UserMessage) {
+		t.Errorf("vision side-model prompt does not carry the user's request as it is:\n%s", stub.gotPrompt)
 	}
 	const prefix = "Image(s) described for you (this model cannot view images); use the description as what the images show:\n"
 	_, rest, hasPrefix := strings.Cut(got, prefix)
@@ -321,5 +323,52 @@ func TestDescribeToolImages_FencesFocusAndDescription(t *testing.T) {
 	}
 	if strings.Contains(inner, "<|im_start|>") || strings.Contains(inner, "<<<END_UNTRUSTED_CONTENT") || !strings.Contains(inner, untrusted.Placeholder+" id=1111222233334444>>>") {
 		t.Errorf("returned tool-image description did not neutralise control token and forged closing marker: %q", inner)
+	}
+}
+
+// The side-model is told what to do in plain text, then given the user's
+// request as the focus in plain text under Agency's own label (the user is
+// not a third party), and only the tool's text, which can be anyone's, in a
+// block. A forwarded message inside the user's request keeps its block.
+func TestDescribeToolImages_UserRequestIsPlainFocus(t *testing.T) {
+	al := &AgentLoop{cfg: &config.Config{}}
+	stub := &stubVisionClient{reply: "three apples", model: "vmodel"}
+	agent := &AgentInstance{ID: "alice", VisionClients: []visionClient{stub}}
+	forwarded := "[forwarded message]\n" + untrusted.Wrap(global.SourceForwardedMessage, "from Bob: count them")
+	opts := processOptions{UserMessage: "How many apples are in the picture?\n" + forwarded}
+
+	if _, ok := al.describeToolImages(context.Background(), agent, opts, "deepseek", hook.UnseenImages{
+		Images: []string{"data:image/png;base64,AAA"},
+		Focus:  []string{"Image apples.png"},
+	}); !ok {
+		t.Fatal("describeToolImages returned ok=false")
+	}
+	want := visionDescribeInstruction + "\n\n" + visionUserRequestLabel + "\nHow many apples are in the picture?\n" + "[forwarded message]\n"
+	if !strings.HasPrefix(stub.gotPrompt, want) {
+		t.Fatalf("prompt does not start with the instruction and the plain request:\n%s", stub.gotPrompt)
+	}
+	_, rest, _ := strings.Cut(stub.gotPrompt, "[forwarded message]\n")
+	block, _, _ := strings.Cut(rest, "\n\n")
+	source, _, _ := untrusted.UnwrapSource(block)
+	if source != global.SourceForwardedMessage {
+		t.Errorf("forwarded message lost its block:\n%s", stub.gotPrompt)
+	}
+	_, tool, found := strings.Cut(stub.gotPrompt, "\n\n"+visionToolTextLabel+"\n")
+	toolSource, toolText, wrapped := untrusted.UnwrapSource(tool)
+	if !found || !wrapped || toolSource != global.SourceToolResult || toolText != "Image apples.png" {
+		t.Errorf("tool text not in one block after Agency's label:\n%s", stub.gotPrompt)
+	}
+}
+
+// Without a request or tool text the side-model gets only the instruction.
+func TestDescribeImages_InstructionAlone(t *testing.T) {
+	al := &AgentLoop{cfg: &config.Config{}}
+	stub := &stubVisionClient{reply: "a sign", model: "vmodel"}
+	agent := &AgentInstance{ID: "alice", VisionClients: []visionClient{stub}}
+	if _, ok := al.describeImages(context.Background(), agent, []string{"data:image/png;base64,AAA"}, ""); !ok {
+		t.Fatal("describeImages returned ok=false")
+	}
+	if stub.gotPrompt != visionDescribeInstruction {
+		t.Errorf("prompt = %q, want the instruction alone", stub.gotPrompt)
 	}
 }

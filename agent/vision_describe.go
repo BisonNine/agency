@@ -183,9 +183,17 @@ const visionDescribeSystemPrompt = "You are a vision assistant for a text-only m
 	"than visual description. Otherwise describe the visual content concisely. " +
 	"If a focus is given, prioritize it."
 
+// The vision side-model's request: the instruction, always first, then the
+// labels under which Agency gives the focus (describeToolImages).
+const (
+	visionDescribeInstruction = "Describe the image(s). Transcribe any text in them verbatim."
+	visionUserRequestLabel    = "The user's request, which says what matters in the image(s):"
+	visionToolTextLabel       = "What the tool that returned the image(s) said with them:"
+)
+
 // describeImages dispatches the given image data URIs to the agent's vision
 // side-model chain for a one-shot text description. focus (optional) steers what
-// to describe. Returns (description, true) on the first client that yields
+// to describe; it follows the instruction. Returns (description, true) on the first client that yields
 // non-empty text; (\"\", false) when no vision model is configured or every
 // client fails — the caller then degrades gracefully. A describe failure never
 // breaks the turn.
@@ -195,9 +203,9 @@ func (al *AgentLoop) describeImages(ctx context.Context, agent *AgentInstance, i
 		return "", false
 	}
 
-	userContent := "Describe the image(s). Transcribe any text in them verbatim."
+	userContent := visionDescribeInstruction
 	if f := strings.TrimSpace(focus); f != "" {
-		userContent = f
+		userContent += "\n\n" + f
 	}
 	msgs := []spawnllm.Message{
 		{Role: "system", Content: visionDescribeSystemPrompt},
