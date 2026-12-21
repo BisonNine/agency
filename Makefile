@@ -1,5 +1,11 @@
 .PHONY: all build agency-auth install uninstall uninstall-all clean help require-golangci-lint govulncheck test test-race test-coverage test-cover-html test-regression test-maestro-host test-deb generate vet fmt fmt-check lint fix deps update-deps fusion-templates check run frontend frontend-deps manual manual-deps manual-check frontend-typecheck frontend-lint frontend-test release-checksums release-sign sbom
 
+# Git must not rewrite its index during a build. `go build` asks git for the
+# state of the tree to stamp the binary, and git then refreshes .git/index;
+# under `sudo make install` that left the index owned by root, and the next
+# git command as yourself failed. With this set, git only reads.
+export GIT_OPTIONAL_LOCKS=0
+
 # Binary names
 BINARY_NAME=agency
 BUILD_DIR=build
