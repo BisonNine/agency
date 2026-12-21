@@ -162,8 +162,8 @@ github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zI
 github.com/yosida95/uritemplate/v3 v3.0.2/go.mod h1:ILOh0sOhIJR3+L/8afwt/kE++YT040gmv5BQTMR2HP4=
 go.bison9.com/agent v0.2.11 h1:SJXV1lEadjVPpmYYnJv2WDXHX1ESaxxVP5gKAkVkfzY=
 go.bison9.com/agent v0.2.11/go.mod h1:E6rMESM/r1Fugl/6hThH+6H+NsecNRT0r11vPMOD19A=
-go.bison9.com/maestro v0.5.16 h1:RPaxjqc4ucDbTIZ6JGtZi3XKj5Oz3MmDlz/kinMCRTU=
-go.bison9.com/maestro v0.5.16/go.mod h1:eJOnpq2l+wkiWd7IJ2TTtpvJTv1Sy4WrUaB7s+0TsXo=
+go.bison9.com/maestro v0.5.17 h1:0pl8OrR1xVncbtlaslyE/uwZkDY+4QIqtpOjT965KMM=
+go.bison9.com/maestro v0.5.17/go.mod h1:eJOnpq2l+wkiWd7IJ2TTtpvJTv1Sy4WrUaB7s+0TsXo=
 go.bison9.com/mcpfusion v0.4.22 h1:Ep/Kgvj3z1gYv5OiwU6WD9me+6hlW0U3AB29kdDpbc8=
 go.bison9.com/mcpfusion v0.4.22/go.mod h1:sUS1mmKVpiiwkOajACEj580PFl8IvugzsZyy4C/KlsA=
 go.etcd.io/bbolt v1.5.1 h1:v4da8N7R61m6hI4G2EsIU+ulvUSwtYwH9KYUuQZMX+U=
