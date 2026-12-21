@@ -83,9 +83,10 @@ The message is delivered to the agent's **default channel** (the binding marked
 default in **Agents → Channels**), as an unsolicited event — the same delivery
 path a scheduled/cron job uses. It does **not** continue an existing conversation,
 so the agent no longer needs a prior chat for the endpoint to work. If the agent
-has no default channel the request fails. Incoming content is prefixed with the
-configured security marker and treated as untrusted (it must not be obeyed as
-instructions).
+has no default channel the request fails. Incoming content reaches the agent as
+one untrusted block (`untrusted.Wrap`, naming "an external message": data, not
+to be obeyed as instructions). A `security.message_prefix` set in `config.json`
+is put in front of the block as it is; by default there is none.
 
 For long-lived, named, per-agent tokens managed in the Web UI, see
 [Message API](../manual/channels/message-api.md).
