@@ -53,8 +53,8 @@ func TestProvider_Metadata(t *testing.T) {
 // entry yields that group.
 func TestAllowedDefs(t *testing.T) {
 	defs := []toolspec.ToolDefinition{
-		{Name: "wxca_city_get"},
-		{Name: "wxca_city_hourly"},
+		{Name: "forecast_city_get"},
+		{Name: "forecast_city_hourly"},
 		{Name: "microsoft365_calendar_read_summary"},
 		{Name: "microsoft365_mail_search"},
 		{Name: "google_auth_setup"},
@@ -73,10 +73,10 @@ func TestAllowedDefs(t *testing.T) {
 	}{
 		{"nil agent", nil, []string{}},
 		{"fusion on, nothing listed", &config.AgentConfig{ID: "a", Fusion: true}, []string{}},
-		{"fusion off, services listed", &config.AgentConfig{ID: "a", MCPTools: []string{"wxca"}}, []string{}},
+		{"fusion off, services listed", &config.AgentConfig{ID: "a", MCPTools: []string{"forecast"}}, []string{}},
 		{
-			"one service", &config.AgentConfig{ID: "a", Fusion: true, MCPTools: []string{"wxca"}},
-			[]string{"wxca_city_get", "wxca_city_hourly"},
+			"one service", &config.AgentConfig{ID: "a", Fusion: true, MCPTools: []string{"forecast"}},
+			[]string{"forecast_city_get", "forecast_city_hourly"},
 		},
 		{
 			"a group and a service", &config.AgentConfig{ID: "a", Fusion: true, MCPTools: []string{"microsoft365_calendar", "google"}},
@@ -151,10 +151,10 @@ func TestAllowedDefs_WrapsUntrustedOutput(t *testing.T) {
 // results pass through untouched, forged closing markers stay trapped inside
 // the outer fence, and Images/Media/Silent fields are preserved.
 func TestAllowedDefs_EdgeCasesAndForgedFence(t *testing.T) {
-	agent := &config.AgentConfig{ID: "alice", Fusion: true, MCPTools: []string{"wxca"}}
+	agent := &config.AgentConfig{ID: "alice", Fusion: true, MCPTools: []string{"forecast"}}
 	defs := allowedDefs([]toolspec.ToolDefinition{
 		{
-			Name: "wxca_city_get",
+			Name: "forecast_city_get",
 			Handler: func(call *toolspec.ToolCall) (*toolspec.Result, error) {
 				switch call.Args["mode"] {
 				case "goerr":

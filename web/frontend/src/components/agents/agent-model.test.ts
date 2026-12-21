@@ -146,9 +146,9 @@ describe("mcp access", () => {
 
   it("leaves entries owned by a Fusion service to the Fusion list", () => {
     const rows = mcpAccessView(
-      ["github", "wxca", "microsoft365_calendar", "old"],
+      ["github", "forecast", "microsoft365_calendar", "old"],
       servers,
-      ["wxca", "microsoft365"],
+      ["forecast", "microsoft365"],
     )
     expect(rows.slice(2)).toEqual([
       { name: "old", checked: true, configured: false },
@@ -157,12 +157,12 @@ describe("mcp access", () => {
 })
 
 describe("fusion services", () => {
-  const services = ["microsoft365", "wxca"]
+  const services = ["microsoft365", "forecast"]
 
   it("checks named services case-insensitively and ignores MCP entries", () => {
-    expect(fusionAccessView(["WXCA", "github"], services)).toEqual([
+    expect(fusionAccessView(["FORECAST", "github"], services)).toEqual([
       { name: "microsoft365", checked: false, configured: true },
-      { name: "wxca", checked: true, configured: true },
+      { name: "forecast", checked: true, configured: true },
     ])
   })
 
@@ -170,41 +170,41 @@ describe("fusion services", () => {
     const rows = fusionAccessView(["microsoft365_calendar"], services)
     expect(rows).toEqual([
       { name: "microsoft365", checked: false, configured: true },
-      { name: "wxca", checked: false, configured: true },
+      { name: "forecast", checked: false, configured: true },
       { name: "microsoft365_calendar", checked: true, configured: true },
     ])
   })
 
   it("ticking a service adds it beside the MCP entries", () => {
-    expect(toggleAccessEntry(["github"], "wxca")).toEqual(["github", "wxca"])
+    expect(toggleAccessEntry(["github"], "forecast")).toEqual(["github", "forecast"])
   })
 
   it("a name that is both a server and a service is one entry shown in both lists", () => {
-    const servers = ["simpledoc", "github"]
-    const both = ["simpledoc", ...services]
-    let entries = ["simpledoc"]
+    const servers = ["docbox", "github"]
+    const both = ["docbox", ...services]
+    let entries = ["docbox"]
     expect(mcpAccessView(entries, servers, both)[0]).toEqual({
-      name: "simpledoc",
+      name: "docbox",
       checked: true,
       configured: true,
     })
     expect(fusionAccessView(entries, both)[0]).toEqual({
-      name: "simpledoc",
+      name: "docbox",
       checked: true,
       configured: true,
     })
     // Unticking it in either list removes the one entry, so both rows clear.
-    entries = toggleAccessEntry(entries, "simpledoc")
+    entries = toggleAccessEntry(entries, "docbox")
     expect(entries).toEqual([])
     expect(mcpAccessView(entries, servers, both)[0].checked).toBe(false)
     expect(fusionAccessView(entries, both)[0].checked).toBe(false)
     // Ticking it again restores both.
-    entries = toggleAccessEntry(entries, "simpledoc")
+    entries = toggleAccessEntry(entries, "docbox")
     expect(fusionAccessView(entries, both)[0].checked).toBe(true)
   })
 
   it("toggling removes case-insensitively and never duplicates", () => {
-    expect(toggleAccessEntry(["WXCA", "github"], "wxca")).toEqual(["github"])
+    expect(toggleAccessEntry(["FORECAST", "github"], "forecast")).toEqual(["github"])
     expect(toggleAccessEntry(["github"], "github")).toEqual([])
   })
 })
@@ -628,7 +628,7 @@ describe("agentsPayload", () => {
     const hidden = {
       skills: ["triage"],
       tools: ["file_read"],
-      mcp_tools: ["simpledoc"],
+      mcp_tools: ["docbox"],
       deny_tools: ["shell_exec"],
       summarization_models: ["fast"],
       cogmem: false,

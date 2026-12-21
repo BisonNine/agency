@@ -141,7 +141,7 @@ func TestAgentConfig_IsToolAllowed(t *testing.T) {
 // IsToolAllowed must route mcp_* names through mcp_tools (never the generic
 // Tools list), so the registration gate and the execution-time check agree.
 func TestIsToolAllowed_RoutesMCPThroughMCPTools(t *testing.T) {
-	mcpName := "mcp_fusion_wxca_city_get"
+	mcpName := "mcp_fusion_forecast_city_get"
 
 	// mcp_tools grants it even when Tools is empty.
 	a := &AgentConfig{Tools: []string{}, MCPTools: []string{"fusion"}}
@@ -182,19 +182,19 @@ func TestMatchVisibility(t *testing.T) {
 	}{
 		{"empty exposes nothing", nil, "file_read_lines", false},
 		{"star exposes all local", []string{"*"}, "file_read_lines", true},
-		{"star exposes all upstream", []string{"*"}, "mcp_fusion_wxca_city_get", true},
+		{"star exposes all upstream", []string{"*"}, "mcp_fusion_forecast_city_get", true},
 
 		{"local exact", []string{"session_info"}, "session_info", true},
 		{"local prefix", []string{"file"}, "file_read_lines", true},
 		{"local prefix underscore", []string{"file_"}, "file_write", true},
 		{"local non-match", []string{"file"}, "session_info", false},
 
-		{"upstream server prefix, no mcp_", []string{"fusion"}, "mcp_fusion_wxca_city_get", true},
-		{"upstream group prefix", []string{"fusion_wxca"}, "mcp_fusion_wxca_city_get", true},
-		{"upstream group excludes other group", []string{"fusion_wxca"}, "mcp_fusion_trello_search", false},
+		{"upstream server prefix, no mcp_", []string{"fusion"}, "mcp_fusion_forecast_city_get", true},
+		{"upstream group prefix", []string{"fusion_forecast"}, "mcp_fusion_forecast_city_get", true},
+		{"upstream group excludes other group", []string{"fusion_forecast"}, "mcp_fusion_trello_search", false},
 		{"upstream collapses doubled underscore", []string{"fusion_tool"}, "mcp_fusion__tool", true},
 
-		{"trailing glob tolerated", []string{"fusion_*"}, "mcp_fusion_wxca_city_get", true},
+		{"trailing glob tolerated", []string{"fusion_*"}, "mcp_fusion_forecast_city_get", true},
 		{"local trailing glob tolerated", []string{"read_*"}, "read_file", true},
 
 		{"case-insensitive", []string{"FUSION"}, "mcp_Fusion_Trello_Search", true},
@@ -217,20 +217,20 @@ func TestAgentConfig_MCPToolAllowed(t *testing.T) {
 		wantAllow bool
 	}{
 		// Empty / nil admits nothing.
-		{"nil list admits nothing", nil, "mcp_fusion_wxca_city_get", false},
-		{"empty list admits nothing", []string{}, "mcp_fusion_wxca_city_get", false},
+		{"nil list admits nothing", nil, "mcp_fusion_forecast_city_get", false},
+		{"empty list admits nothing", []string{}, "mcp_fusion_forecast_city_get", false},
 
 		// Server prefix admits the whole server.
-		{"server name admits all its tools", []string{"fusion"}, "mcp_fusion_wxca_city_get", true},
+		{"server name admits all its tools", []string{"fusion"}, "mcp_fusion_forecast_city_get", true},
 		{"server name admits another tool", []string{"fusion"}, "mcp_fusion_trello_search", true},
 		{"server_ guard still admits", []string{"fusion_"}, "mcp_fusion_trello_search", true},
 
 		// Tool-group prefix scopes within a server.
-		{"group prefix admits its tools", []string{"fusion_wxca"}, "mcp_fusion_wxca_city_get", true},
-		{"group prefix excludes other groups", []string{"fusion_wxca"}, "mcp_fusion_trello_search", false},
+		{"group prefix admits its tools", []string{"fusion_forecast"}, "mcp_fusion_forecast_city_get", true},
+		{"group prefix excludes other groups", []string{"fusion_forecast"}, "mcp_fusion_trello_search", false},
 
 		// Exact full name.
-		{"exact full name", []string{"fusion_wxca_city_get"}, "mcp_fusion_wxca_city_get", true},
+		{"exact full name", []string{"fusion_forecast_city_get"}, "mcp_fusion_forecast_city_get", true},
 
 		// Case-insensitive both ways.
 		{"entry uppercase matches", []string{"FUSION"}, "mcp_fusion_trello_search", true},
@@ -253,7 +253,7 @@ func TestAgentConfig_MCPToolAllowed(t *testing.T) {
 		{"server prefix matches doubled name", []string{"fusion"}, "mcp_fusion__tool", true},
 		{"doubled mcp prefix collapses", []string{"fusion"}, "mcp__fusion_tool", true},
 		{"doubled entry matches clean name", []string{"fusion__tool"}, "mcp_fusion_tool", true},
-		{"triple underscores collapse", []string{"fusion_wxca"}, "mcp_fusion___wxca_city_get", true},
+		{"triple underscores collapse", []string{"fusion_forecast"}, "mcp_fusion___forecast_city_get", true},
 	}
 
 	for _, tc := range tests {
@@ -281,16 +281,16 @@ func TestAgentConfig_FusionToolAllowed(t *testing.T) {
 		toolName  string
 		wantAllow bool
 	}{
-		{"fusion off denies even a listed service", false, []string{"wxca"}, "wxca_city_get", false},
-		{"fusion on with no entries admits nothing", true, nil, "wxca_city_get", false},
-		{"fusion on with an empty list admits nothing", true, []string{}, "wxca_city_get", false},
-		{"service name admits its tools", true, []string{"wxca"}, "wxca_city_get", true},
-		{"service name excludes other services", true, []string{"wxca"}, "microsoft365_mail_search", false},
+		{"fusion off denies even a listed service", false, []string{"forecast"}, "forecast_city_get", false},
+		{"fusion on with no entries admits nothing", true, nil, "forecast_city_get", false},
+		{"fusion on with an empty list admits nothing", true, []string{}, "forecast_city_get", false},
+		{"service name admits its tools", true, []string{"forecast"}, "forecast_city_get", true},
+		{"service name excludes other services", true, []string{"forecast"}, "microsoft365_mail_search", false},
 		{"group prefix admits its group", true, []string{"microsoft365_calendar"}, "microsoft365_calendar_read_summary", true},
 		{"group prefix excludes the rest of the service", true, []string{"microsoft365_calendar"}, "microsoft365_mail_search", false},
-		{"case-insensitive", true, []string{"WXCA"}, "wxca_City_Get", true},
-		{"an MCP server entry does not admit a Fusion tool", true, []string{"github"}, "wxca_city_get", false},
-		{"blank entry ignored", true, []string{" "}, "wxca_city_get", false},
+		{"case-insensitive", true, []string{"FORECAST"}, "forecast_City_Get", true},
+		{"an MCP server entry does not admit a Fusion tool", true, []string{"github"}, "forecast_city_get", false},
+		{"blank entry ignored", true, []string{" "}, "forecast_city_get", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -301,7 +301,7 @@ func TestAgentConfig_FusionToolAllowed(t *testing.T) {
 		})
 	}
 	var nilAgent *AgentConfig
-	if nilAgent.FusionToolAllowed("wxca_city_get") {
+	if nilAgent.FusionToolAllowed("forecast_city_get") {
 		t.Error("nil agent must admit nothing")
 	}
 }

@@ -334,7 +334,7 @@ export function cliBypassWarnings(
 // toggleAccessEntry adds the name to the entries when absent and removes it
 // (case-insensitively) when present. It works on the entry list, not on the
 // rows, because one entry can back a row in both lists at once: a name that is
-// an MCP server and a Fusion service (simpledoc) is one grant for both, so
+// an MCP server and a Fusion service (docbox) is one grant for both, so
 // either checkbox toggles the same entry and both rows follow.
 export function toggleAccessEntry(entries: string[], name: string): string[] {
   const present = entries.some((e) => norm(e) === norm(name))

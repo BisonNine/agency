@@ -8,8 +8,8 @@ agent alice
   ccv3 tool: (none)
   billing tool: billing
   classifier tools: (none)
-  mcp servers: fusiontest=yes, github=yes, simpledoc=no
-  mcp_tools: github, fusiontest, simpledoc_document
+  mcp servers: docbox=no, fusiontest=yes, github=yes
+  mcp_tools: github, fusiontest, docbox_document
   deny_tools: shell_exec, fusiontest_ping
 agent bob
   suites: cogmem=on maestro=off fusion=on forum=on ccv3=on classifiers=on
@@ -21,8 +21,8 @@ agent bob
   ccv3 tool: ccv3
   billing tool: billing
   classifier tools: classifier_activity, classifier_create, classifier_delete, classifier_get, classifier_list, classifier_readme, classifier_rerun, classifier_status, classifier_test, classifier_update, classifier_validate
-  mcp servers: fusiontest=no, github=no, simpledoc=yes
-  mcp_tools: simpledoc
+  mcp servers: docbox=yes, fusiontest=no, github=no
+  mcp_tools: docbox
   deny_tools: (none)
 agent carol
   suites: cogmem=on maestro=off fusion=off forum=off ccv3=off classifiers=off
@@ -34,7 +34,7 @@ agent carol
   ccv3 tool: (none)
   billing tool: billing
   classifier tools: (none)
-  mcp servers: fusiontest=yes, github=no, simpledoc=no
+  mcp servers: docbox=no, fusiontest=yes, github=no
   mcp_tools: fusiontest
   deny_tools: (none)
 models

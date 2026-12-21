@@ -88,7 +88,7 @@ func TestAgentConfig_MCPToolAllowed_DenyTools(t *testing.T) {
 
 		// Whole-server deny under a broader allow.
 		{"server deny under wide allow", []string{"fusion"}, []string{"fusion_trello"}, "mcp_fusion_trello_search", false},
-		{"server deny leaves other server", []string{"fusion"}, []string{"fusion_trello"}, "mcp_fusion_wxca_city_get", true},
+		{"server deny leaves other server", []string{"fusion"}, []string{"fusion_trello"}, "mcp_fusion_forecast_city_get", true},
 
 		// Case-insensitive both ways.
 		{"deny entry uppercase", []string{"google"}, []string{"GOOGLE_DRIVE_FILE_SHARE"}, "mcp_google_drive_file_share", false},

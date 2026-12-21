@@ -414,17 +414,14 @@ update-deps:
 	@$(MAKE) --no-print-directory fusion-templates
 
 # The Fusion templates vendored from the MCPFusion module's configs/ and
-# configs/examples/ folders, copied flat into FUSION_TEMPLATES_DIR. Each
-# upstream file is a decision: it is in FUSION_TEMPLATES_SHIP or in
-# FUSION_TEMPLATES_SKIP. The copy takes only the shipped list and fails, before
-# changing anything, when an upstream file is in neither list (add it to one),
-# a shipped file is not found exactly once upstream, or an upstream file has
-# the name of one of FUSION_OWN_TEMPLATES (Agency's own). It first removes the
-# old copies, so a file moved to the skip list goes. Tests in
+# configs/examples/ folders, copied flat into FUSION_TEMPLATES_DIR: exactly the
+# files FUSION_TEMPLATES_SHIP names. The copy fails, before changing anything,
+# when a shipped file is not found exactly once upstream, or an upstream file
+# has the name of one of FUSION_OWN_TEMPLATES (Agency's own). It first removes
+# the old copies, so a file taken off the list goes. Tests in
 # internal/fusiontemplates check the same, and that the copies equal the
 # module in go.mod.
 FUSION_TEMPLATES_SHIP := elastic.json google-search.json google-workspace.json httpbin.json metar.json microsoft365.json playwright.json pwndoc.json trello.json unifyem.json
-FUSION_TEMPLATES_SKIP := commands.json kali.json maestro.json mcpthermal.json schema.json simpledoc.json traccar.json wxca.json wxus.json
 FUSION_OWN_TEMPLATES := clock.json
 FUSION_TEMPLATES_DIR := internal/fusiontemplates/files
 FUSION_VENDORED_TEMPLATES = $(filter-out $(addprefix $(FUSION_TEMPLATES_DIR)/,$(FUSION_OWN_TEMPLATES)),$(wildcard $(FUSION_TEMPLATES_DIR)/*.json))
@@ -438,8 +435,6 @@ fusion-templates:
 	    f=$${src##*/}; \
 	    case " $(FUSION_OWN_TEMPLATES) " in *" $$f "*) \
 	      echo "fusion-templates: $$src has the name of Agency's own template $$f" >&2; exit 1 ;; esac; \
-	    case " $(FUSION_TEMPLATES_SHIP) $(FUSION_TEMPLATES_SKIP) " in *" $$f "*) ;; *) \
-	      echo "fusion-templates: $$src is new; add $$f to FUSION_TEMPLATES_SHIP or FUSION_TEMPLATES_SKIP in the Makefile" >&2; exit 1 ;; esac; \
 	  done; \
 	  for f in $(FUSION_TEMPLATES_SHIP); do \
 	    n=0; \

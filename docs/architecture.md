@@ -144,11 +144,11 @@ Agency is an independent Go project; it began as a fork on 2026-03-20 (the READM
   **Fusion templates:** `fusion-templates/` (`config.FusionTemplatesPath()`) holds the
   Fusion service definitions this binary ships, embedded from
   `internal/fusiontemplates/files/` (the files of the MCPFusion module's `configs/` and
-  `configs/examples/` named in the Makefile's `FUSION_TEMPLATES_SHIP`, flat; every upstream
-  file must be in it or in `FUSION_TEMPLATES_SKIP`, so a new one is a decision, not a silent
-  addition. `make update-deps` copies them (`make fusion-templates`, which fails on an
-  upstream file in neither list, a shipped file not found once, or a name clash with
-  `FUSION_OWN_TEMPLATES`, and first removes the old copies so a skipped file goes);
+  `configs/examples/` named in the Makefile's `FUSION_TEMPLATES_SHIP`, flat; an upstream
+  file not on that list is never copied. `make update-deps` copies them (`make
+  fusion-templates`, which fails on a shipped file not found once upstream or a name clash
+  with `FUSION_OWN_TEMPLATES`, and first removes the old copies so a file taken off the
+  list goes);
   `TestVendoredTemplates_MatchModule` checks the same against the module version in
   `go.mod`; `clock.json`, a `/bin/date` command group, is ours). `TestTemplates_LoadAndMatchTheManual`
   loads each in the Fusion engine and checks the table in `manual/mcpfusion.md`.

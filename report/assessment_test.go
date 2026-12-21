@@ -68,7 +68,7 @@ func TestAssessment_FusionNoService(t *testing.T) {
 		}
 	}
 
-	cfg.Agents.List[1].MCPTools = []string{"wxca"}
+	cfg.Agents.List[1].MCPTools = []string{"forecast"}
 	s = collectAssessment(t.Context(), cfg, env)
 	for _, row := range s.Tables[0].Rows {
 		if strings.HasPrefix(row[1], "Fusion on with no service") {

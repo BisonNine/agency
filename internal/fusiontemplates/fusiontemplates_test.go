@@ -70,28 +70,19 @@ func moduleConfigs(t *testing.T) map[string]string {
 	return files
 }
 
-// Every file in the MCPFusion module's configs/ (and configs/examples/) is
-// a decision: in the Makefile's FUSION_TEMPLATES_SHIP or FUSION_TEMPLATES_SKIP,
-// never both. The embedded set is the shipped list plus Agency's own
-// templates, and each vendored copy equals the module's file; `make
-// update-deps` refreshes them after an update.
+// The embedded set is exactly the Makefile's FUSION_TEMPLATES_SHIP plus
+// Agency's own templates, each shipped file is in the MCPFusion module's
+// configs/ (or configs/examples/) and each vendored copy equals the module's
+// file; `make update-deps` refreshes them after an update. No upstream file
+// may have the name of one of Agency's own templates.
 func TestVendoredTemplates_MatchModule(t *testing.T) {
 	ship := makefileList(t, "FUSION_TEMPLATES_SHIP")
-	skip := makefileList(t, "FUSION_TEMPLATES_SKIP")
 	own := makefileList(t, "FUSION_OWN_TEMPLATES")
-	for _, name := range ship {
-		if slices.Contains(skip, name) {
-			t.Errorf("%s is in both FUSION_TEMPLATES_SHIP and FUSION_TEMPLATES_SKIP", name)
-		}
-	}
 
 	module := moduleConfigs(t)
 	for name, src := range module {
-		switch {
-		case slices.Contains(own, name):
+		if slices.Contains(own, name) {
 			t.Errorf("module file %s has the name of Agency's own template", src)
-		case !slices.Contains(ship, name) && !slices.Contains(skip, name):
-			t.Errorf("module file %s is new: add %s to FUSION_TEMPLATES_SHIP or FUSION_TEMPLATES_SKIP in the Makefile", src, name)
 		}
 	}
 	for _, name := range ship {
@@ -118,11 +109,6 @@ func TestVendoredTemplates_MatchModule(t *testing.T) {
 	sort.Strings(want)
 	if got := Names(); !slices.Equal(got, want) {
 		t.Errorf("Names() = %v, want %v; run `make update-deps`", got, want)
-	}
-	for _, name := range skip {
-		if _, err := Read(name); err == nil {
-			t.Errorf("%s is in FUSION_TEMPLATES_SKIP but embedded", name)
-		}
 	}
 }
 
@@ -361,12 +347,12 @@ func TestRefresh_ReplacesRemovesAndKeepsOperatorFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A template an earlier version shipped, recorded in the manifest.
-	retired := filepath.Join(dir, "wxca.json")
+	retired := filepath.Join(dir, "old-template.json")
 	if err := os.WriteFile(retired, []byte(`{}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	manifest := filepath.Join(dir, ManifestName)
-	if err := os.WriteFile(manifest, []byte("clock.json\nmetar.json\nmicrosoft365.json\nwxca.json\n../outside.json\n"), 0o600); err != nil {
+	if err := os.WriteFile(manifest, []byte("clock.json\nmetar.json\nmicrosoft365.json\nold-template.json\n../outside.json\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	outside := filepath.Join(filepath.Dir(dir), "outside.json")
@@ -382,8 +368,8 @@ func TestRefresh_ReplacesRemovesAndKeepsOperatorFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(ch.Written, []string{"metar.json"}) || !slices.Equal(ch.Removed, []string{"wxca.json"}) {
-		t.Errorf("refresh = %+v, want metar.json written and wxca.json removed", ch)
+	if !slices.Equal(ch.Written, []string{"metar.json"}) || !slices.Equal(ch.Removed, []string{"old-template.json"}) {
+		t.Errorf("refresh = %+v, want metar.json written and old-template.json removed", ch)
 	}
 	if readFile(t, edited) != shippedText(t, "metar.json") {
 		t.Error("edited metar.json not put back")
