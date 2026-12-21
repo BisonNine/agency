@@ -333,11 +333,15 @@ func TestSupervise_StoppedRunIsNotAnError(t *testing.T) {
 	h.writeDeadRecord(id, targetFor(t, "alice", ""), 0)
 
 	out := h.callJSON("maestro_task_stop", map[string]any{"project": recProject, "path": recPath})
-	runs, _ := out["runs"].([]any)
-	if len(runs) != 1 {
+	runs, ok := out["runs"].([]any)
+	if !ok || len(runs) != 1 {
 		t.Fatalf("task_stop = %+v, want one run", out)
 	}
-	if st := runs[0].(map[string]any)["state"]; st != mglobal.StopStateStopped {
+	run, ok := runs[0].(map[string]any)
+	if !ok {
+		t.Fatalf("run is %T, want an object", runs[0])
+	}
+	if st := run["state"]; st != mglobal.StopStateStopped {
 		t.Fatalf("state = %v, want %s", st, mglobal.StopStateStopped)
 	}
 
@@ -359,7 +363,7 @@ func TestSupervise_StoppedRunIsNotAnError(t *testing.T) {
 func TestTaskStop_NothingRunning(t *testing.T) {
 	h := newRecoveryHarness(t)
 	out := h.callJSON("maestro_task_stop", map[string]any{"project": recProject})
-	if msg, _ := out["message"].(string); msg != "Nothing is running in project "+recProject+"." {
+	if msg, ok := out["message"].(string); !ok || msg != "Nothing is running in project "+recProject+"." {
 		t.Errorf("task_stop = %+v", out)
 	}
 }
@@ -422,8 +426,8 @@ func TestTaskRun_NoticeConfirmedOnReceipt(t *testing.T) {
 	}
 	var id string
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), mglobal.RunRecordSuffix) {
-			id = strings.TrimSuffix(e.Name(), mglobal.RunRecordSuffix)
+		if name, found := strings.CutSuffix(e.Name(), mglobal.RunRecordSuffix); found {
+			id = name
 		}
 	}
 	if id == "" {
@@ -458,7 +462,10 @@ func TestTaskRun_WithoutLateResultsUsesNotify(t *testing.T) {
 		t.Fatal("no notice")
 	}
 	waitIdle(t, h.runnerOf(t))
-	entries, _ := os.ReadDir(filepath.Join(h.ws, "maestro", mglobal.DefaultProjectsDir, recProject, mglobal.RunsDir))
+	entries, err := os.ReadDir(filepath.Join(h.ws, "maestro", mglobal.DefaultProjectsDir, recProject, mglobal.RunsDir))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, e := range entries {
 		if strings.HasSuffix(e.Name(), mglobal.RunRecordSuffix) {
 			t.Errorf("record %s kept although nothing confirms delivery", e.Name())

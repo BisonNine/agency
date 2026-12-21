@@ -73,10 +73,8 @@ func completionTarget(agentID string, cb resultCallbackFunc) func(*toolspec.Tool
 		}
 		billing, _ := tools.Billing(ctx)
 		t := target{
-			ResultTarget: tools.ResultTarget{
-				Channel: call.Channel, ChatID: call.ChatID, Agent: agentID,
-				Depth: toolsagents.SpawnDepth(ctx), Billing: billing, Origin: tools.Origin(ctx),
-			},
+			Channel: call.Channel, ChatID: call.ChatID, Agent: agentID,
+			Depth: toolsagents.SpawnDepth(ctx), Billing: billing, Origin: tools.Origin(ctx),
 			Parent: hook.TaskID(ctx),
 		}
 		b, err := json.Marshal(t)
