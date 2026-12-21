@@ -105,8 +105,17 @@ the agent that started it is gone, no longer has Maestro or now works in
 another workspace, when it was started by a sub-agent task that was itself
 interrupted (that task starts again from the beginning and starts its own
 run), or when its record was not written by this Agency for that workspace
-and project (a record changed or copied by hand). `maestro_task_status`
-lists such runs under `runs`, with the reason.
+and project (a record changed or copied by hand, or a project renamed while
+Agency was stopped). `maestro_task_status` lists such runs under `runs`,
+with the reason. If Agency's signing key (`internal/maestro-target.key` in
+the data directory) is missing or damaged, interrupted runs and their
+notices are left as they are, and the log says what to do.
+
+**Agents that share a workspace** share its Maestro projects and runs. An
+agent that can write the workspace's `maestro/` folder can make a run work
+as another agent that started a run in the same project, with that agent's
+tools, and report to that agent's chat. Give agents that must not act as
+each other separate workspaces.
 
 **Stopping a run.** The agent can stop a run with `maestro_task_stop`
 (project, optionally the task set's `path`). The run starts nothing new;

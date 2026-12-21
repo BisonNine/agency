@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 
 	"go.bison9.com/agency/fileutil"
@@ -40,21 +41,48 @@ const targetKeyFile = "maestro-target.key"
 // confirmed to Maestro, in the internal folder: whether it was stored.
 const noticeDir = "maestro-notices"
 
-// targetKeys caches the key of each data directory; "" is a key for this
-// process alone (no data directory: tests, tools built outside a gateway).
+// targetKeys caches the key of each data directory once it is read or made;
+// "" is a key for this process alone (no data directory: tests, tools built
+// outside a gateway). A key is read once, so a later I/O error cannot make a
+// good target look forged.
 var targetKeys = struct {
 	mu sync.Mutex
 	m  map[string][]byte
 }{m: map[string][]byte{}}
 
-// targetKey returns the key of dataDir's targets, creating it on first use.
-func targetKey(dataDir string) ([]byte, error) {
+// errKeyMissing: there is no key yet. Signing makes one; checking does not,
+// so a key that was deleted, or a data directory moved without it, is never
+// silently replaced while records signed with it wait.
+var errKeyMissing = errors.New("missing")
+
+// keyError is a key that cannot be read or used: nothing can be checked, and
+// nothing is decided.
+type keyError struct {
+	path string
+	err  error
+}
+
+func (e *keyError) Error() string {
+	if errors.Is(e.err, errKeyMissing) {
+		return fmt.Sprintf("the Maestro signing key %s is missing (deleted, or the data directory was moved without it); "+
+			"restore it from a backup, or interrupted runs started before stay as they are until a new run makes a new key, "+
+			"after which they are not resumed", e.path)
+	}
+	return fmt.Sprintf("the Maestro signing key %s cannot be used: %v; fix or remove it (a removed key is made again "+
+		"by the next run, and runs started before are then not resumed)", e.path, e.err)
+}
+
+func (e *keyError) Unwrap() error { return e.err }
+
+// targetKey returns the key of dataDir's targets. create: make it if there is
+// none (signing). An error is a *keyError.
+func targetKey(dataDir string, create bool) ([]byte, error) {
 	targetKeys.mu.Lock()
 	defer targetKeys.mu.Unlock()
 	if k, ok := targetKeys.m[dataDir]; ok {
 		return k, nil
 	}
-	k, err := loadTargetKey(dataDir)
+	k, err := loadTargetKey(dataDir, create)
 	if err != nil {
 		return nil, err
 	}
@@ -62,46 +90,82 @@ func targetKey(dataDir string) ([]byte, error) {
 	return k, nil
 }
 
-func loadTargetKey(dataDir string) ([]byte, error) {
+// targetKeyLen is the length of a key, in bytes.
+const targetKeyLen = 32
+
+func loadTargetKey(dataDir string, create bool) ([]byte, error) {
 	if dataDir == "" {
-		k := make([]byte, 32)
+		k := make([]byte, targetKeyLen)
 		_, err := rand.Read(k)
 		return k, err
 	}
 	dir := filepath.Join(dataDir, global.InternalDir)
 	path := filepath.Join(dir, targetKeyFile)
-	if raw, err := os.ReadFile(path); err == nil { //nolint:gosec // Agency's own state under the data dir
-		k, decErr := hex.DecodeString(string(raw))
-		if decErr != nil || len(k) != 32 {
-			return nil, fmt.Errorf("%s is not a key", path)
-		}
-		return k, nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, err
+	k, err := readTargetKey(path)
+	if !errors.Is(err, errKeyMissing) || !create {
+		return k, err
 	}
-	k := make([]byte, 32)
+	if err := writeTargetKey(dir, path); err != nil {
+		return nil, &keyError{path: path, err: err}
+	}
+	// Whichever process linked its key first, this reads the one in place.
+	return readTargetKey(path)
+}
+
+// readTargetKey reads the key at path.
+func readTargetKey(path string) ([]byte, error) {
+	raw, err := os.ReadFile(path) //nolint:gosec // Agency's own state under the data dir
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, &keyError{path: path, err: errKeyMissing}
+	}
+	if err != nil {
+		return nil, &keyError{path: path, err: err}
+	}
+	k, err := hex.DecodeString(strings.TrimSpace(string(raw)))
+	if err != nil || len(k) != targetKeyLen {
+		return nil, &keyError{path: path, err: fmt.Errorf("it is not a key (%d bytes)", len(raw))}
+	}
+	return k, nil
+}
+
+// writeTargetKey puts a new key at path, whole or not at all: it is written to
+// a temporary file and linked into place, which fails if another process put
+// one there first (that one is kept).
+func writeTargetKey(dir, path string) error {
+	k := make([]byte, targetKeyLen)
 	if _, err := rand.Read(k); err != nil {
-		return nil, err
+		return err
 	}
 	modes := perms.SecretModes()
 	if err := fileutil.MkdirAllExact(dir, modes.Dir); err != nil {
-		return nil, err
+		return err
 	}
-	// O_EXCL: a key another process wrote meanwhile wins.
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, modes.File) //nolint:gosec // Agency's own state under the data dir
-	if errors.Is(err, os.ErrExist) {
-		return loadTargetKey(dataDir)
+	tmp, err := os.CreateTemp(dir, targetKeyFile+".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if rmErr := os.Remove(tmp.Name()); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			logger.WarnCF("maestro", "Could not remove a temporary key file", map[string]any{"path": tmp.Name(), "error": rmErr.Error()})
+		}
+	}()
+	_, err = tmp.WriteString(hex.EncodeToString(k))
+	if err == nil {
+		err = tmp.Chmod(modes.File)
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if _, err := f.WriteString(hex.EncodeToString(k)); err != nil {
-		return nil, errors.Join(err, f.Close())
+	if err := os.Link(tmp.Name(), path); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
 	}
-	if err := f.Close(); err != nil {
-		return nil, err
-	}
-	return k, nil
+	return nil
 }
 
 // targetTag is the tag of t's fields for a run of project on base.
@@ -121,7 +185,7 @@ func targetTag(key []byte, base, project string, t target) string {
 
 // signTarget sets t's nonce and tag for a run of project on base.
 func signTarget(dataDir, base, project string, t *target) error {
-	key, err := targetKey(dataDir)
+	key, err := targetKey(dataDir, true)
 	if err != nil {
 		return err
 	}
@@ -138,14 +202,22 @@ func signTarget(dataDir, base, project string, t *target) error {
 // and project.
 var errTargetForged = errors.New("its completion target was not made by this Agency for this workspace and project")
 
-// verifyTarget reports whether t was signed for a run of project on base.
+// keyHealthy reports whether dataDir's key can be read (it may be missing
+// only when there is no data directory); the error is a *keyError.
+func keyHealthy(dataDir string) error {
+	_, err := targetKey(dataDir, false)
+	return err
+}
+
+// verifyTarget reports whether t was signed for a run of project on base:
+// nil, errTargetForged, or a *keyError when it cannot tell.
 func verifyTarget(dataDir, base, project string, t target) error {
-	if t.Nonce == "" || t.Tag == "" {
-		return errTargetForged
-	}
-	key, err := targetKey(dataDir)
+	key, err := targetKey(dataDir, false)
 	if err != nil {
 		return err
+	}
+	if t.Nonce == "" || t.Tag == "" {
+		return errTargetForged
 	}
 	want := targetTag(key, base, project, t)
 	if !hmac.Equal([]byte(want), []byte(t.Tag)) {

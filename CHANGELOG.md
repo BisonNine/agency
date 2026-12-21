@@ -255,12 +255,20 @@
   limits. After the third resume an interruption ends it: the agent gets one
   notice that it "was interrupted by a restart and not resumed" (an error),
   saying that `maestro_task_run` continues it. A run resumes as the agent
-  that started it, with the same billing code. It is not resumed, and nobody
-  is told, when that agent is gone, no longer has Maestro or works in another
-  workspace, when it was started in a sub-agent task that was itself
-  interrupted, or when its record was not written by this Agency for that
-  workspace and project (Agency signs what it keeps there, with a key in
-  `internal/maestro-target.key`). A run that finished after a resume says
+  that started it; its model calls are billed to the code stored with the run
+  and its tasks. It is not resumed, and nobody is told, when that agent is
+  gone, no longer has Maestro or works in another workspace, when it was
+  started in a sub-agent task that was itself interrupted, or when its record
+  was not written by this Agency for that workspace and project, for example
+  when the project was renamed while Agency was stopped (Agency signs what it
+  keeps there, with a key in `internal/maestro-target.key`; when that key is
+  missing or damaged, runs and notices are left as they are and the log says
+  how to fix it). Agents that share a workspace can act as each other through
+  its Maestro runs: an agent that can write the workspace's `maestro/` folder
+  can make a run that works, with that agent's tools, as another agent that
+  started a run in the same project, and report to that agent's chat, while
+  Agency runs. Give agents that must not act as each other separate
+  workspaces. A run that finished after a resume says
   "Resumed <n> time(s) after an interruption." `maestro_task_status` lists
   interrupted, resuming and stopped runs under `runs`, with `state` and
   `reason`. A run's completion notice now reaches the agent even when Agency

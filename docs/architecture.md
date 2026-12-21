@@ -1230,13 +1230,33 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   modes). Outside the loop it is nil and the notice goes to the call's
   `Notify`. The record, and so the target, is in the agent's workspace, which
   its own tools write; nothing in it is used unless the tag verifies
-  (`openTarget`). Maestro gives `CompletionTarget` no run id, so the tag cannot
-  bind one: a valid target can be copied to another record of the same base
-  and project, which only sends that run's notices to a chat, and runs it as
-  an agent, that already started a run there (see below).
-  `HostDeps.Deliver` (`noticeHost.deliverNotice`) gets every completion
-  notice. One whose target does not verify, or has no channel, is confirmed
-  (`Runner.Delivered`) without being sent; otherwise it goes through
+  (`openTarget`). The project is signed as its directory is listed
+  (`canonicalProject`: "AUDIT" on a case-insensitive file system is "audit"),
+  which is what Maestro names it at recovery. Maestro gives `CompletionTarget`
+  no run id (nor does `task_run`'s result), and a signed target never expires,
+  so the tag binds no run: a valid target copied into another record of the
+  same base and project verifies (see **Agents sharing a workspace** below).
+  The key is read once per process and cached. Checking never makes a key;
+  signing makes one when there is none (written to a temporary file and linked
+  into place, so it is whole and the first of two racing processes wins). A key
+  that cannot be read, is damaged or is missing is a `keyError`, never a
+  forgery: nothing is decided, `attach` keeps the run as it is (`hold`: no sink
+  for a run that owes notices or was stopped, else a retried reason), a notice
+  stays owed, and the log (ERROR, once) names the file, the likely cause and
+  the fix. A key that is replaced makes every target signed before it fail
+  verification once a key exists again: those runs are not resumed.
+  `HostDeps.Deliver` (`noticeHost.deliverNotice`) gets the completion notices
+  of runs of this process, which Maestro makes in memory, so their project,
+  run id and task set are the run's own. A recovered run's sink is
+  `deliverRecovered`, bound to the record: a payload from its outbox (which the
+  agents' tools can write) is acted on only when it names the record's own
+  project and run (`RunInfo.Project`, `RunInfo.ID`: Maestro takes them from the
+  record's directory and file name); any other is dropped (WARN once) and only
+  the record's own `(project, run, task set)` is confirmed. `Runner.Delivered`
+  is never called with a project or run id read from a payload, because
+  Maestro does not check that a project name stays in its projects folder. A
+  notice whose target does not verify, or has no channel, is confirmed without
+  being sent; otherwise it goes through
   `ToolDeps.ResultCallback` (`AgentLoop.deliverLateResult`, which
   `lateResultCallback` and `taskPointerCallback` wrap; sender
   `async:maestro_task_run`; the agent's main conversation, not capped) with a
@@ -1248,7 +1268,9 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   twice, and forgets it once confirmed; a notice with no run id (Maestro could
   not read its payload) is delivered without de-duplication or confirmation.
   A marker per notice in `<data dir>/internal/maestro-notices/` records
-  `handed`, then `stored` (written in the receipt before `Runner.Delivered`),
+  `handed` once the agent has it (not before, so a notice that never reached
+  the agent keeps its chat summary), then `stored` (written in the receipt
+  before `Runner.Delivered`),
   and is removed once Maestro is told. After a restart a `stored` notice is
   only confirmed, and a `handed` one goes to the agent again with `Silent` set,
   so the chat gets its summary once (the sub-agent path's `redeliverResults`
@@ -1256,8 +1278,9 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   pass: one `Runner.Recover` per base directory of the cached runners (every
   Maestro-enabled agent has one from boot), `Resume`, `MaxResumes`
   `global.TaskMaxRestarts`, `ResumeDelay` `global.TaskRetryDelay`.
-  `noticeHost.attach` abandons a run whose target does not verify ("it was
-  not started by this Agency for this workspace and project"), whose agent is
+  `noticeHost.attach` abandons a run whose target does not verify ("its record
+  was not written by this Agency for this workspace and project (changed,
+  copied, or its project renamed while it was stopped)"), whose agent is
   gone or has no Maestro, whose agent's runner works on another base
   directory ("the agent that started it does not work in this workspace";
   `agentRunner`, `config.SameAgentID`), or whose task was interrupted too
@@ -1269,15 +1292,29 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   workspace share its runs) and its sink (`maestro.CompletionSink` into
   `deliverNotice`). Events `stopped` (`task_stop`, not an error) and
   `interrupted` (given up, an error) are delivered like any completion.
+  The abandon line is logged once per base, run and reason per process.
   **Agents sharing a workspace** share its Maestro projects and runs, as they
-  share its files. Each can read, change, stop (`task_stop`) or delete the
-  others' runs and records, and can copy the signed target of a run another
-  agent started there into a record of the same project. Such a record runs
-  as that agent and reports to that agent's chat. None can forge a target, or
-  change one (another agent, chat, depth, billing code or origin), or use one
-  signed for another workspace or project: those records are abandoned and
-  their notices dropped. An agent in another workspace cannot make a run act
-  as an agent of this one. Maestro's tool results that hold others' text
+  share its files. Any agent that can write the workspace's `maestro/` folder
+  (file tools, or a shell) can read, change, stop (`task_stop`) or delete the
+  others' runs, records and tasks, and can copy the signed target of any run
+  another agent started in that project into a new record with task sets of
+  its own. This works while Agency runs, not only after a restart: the
+  supervisor acts every minute on any record whose lock nobody holds. Such a
+  record runs as the agent that started the original run (its tools, models,
+  shell and depth: a sub-agent can reuse a target made at depth 0), and its
+  notices, whose text the record holds, go to that agent's conversation and
+  chat as a Maestro summary. A file-tools-only agent can so act as a
+  shell-enabled one. The billing code Maestro charges a run's model calls to is
+  the one stored with the run and its tasks in the workspace (Maestro's
+  `resolveBilling` reads the record's `billing` and `host_billing` and the
+  task's), which these agents can change; the signed code in the target is the
+  one the completion notice's turn is billed to. Closing this needs Maestro to
+  give `CompletionTarget` the run's id, so the tag can bind it. No agent can
+  forge a target, or change one (another agent, chat, depth, billing code or
+  origin), or use one signed for another workspace or project: those records
+  are abandoned and their notices dropped. An agent in another workspace
+  cannot make a run act as an agent of this one, nor confirm or read its
+  notices. Put agents that must not act as each other in separate workspaces. Maestro's tool results that hold others' text
   are one untrusted block made by Maestro; Agency does not wrap them again
   (the bridge passes them through; schedule probes and classifiers unwrap
   before wrapping once).
