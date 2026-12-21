@@ -248,7 +248,9 @@ type Host struct {
 	// classifier_test, classifier_rerun) and a source's error in a refusal.
 	// source names where the text came from ("the tool mail_list", "an
 	// item to classify"); it is always a phrase written in this package.
-	// Agency's is untrusted.Wrap. nil: the text is passed as it is (tests).
+	// Agency's is untrustedtext.Rewrap (any block already in the text is
+	// stripped to its content first, so it is marked once). nil: the text
+	// is passed as it is (tests).
 	WrapUntrusted func(source, s string) string
 	// Neutralise strips model control tokens from untrusted item field names,
 	// values and retry quotes before they are placed in a classification

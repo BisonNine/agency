@@ -100,9 +100,11 @@ func allowedDefs(defs []toolspec.ToolDefinition, a *config.AgentConfig) []toolsp
 	return out
 }
 
-// wrapFusionDef wraps d.Handler idempotently so any non-empty Result.ForLLM
-// (normal output or upstream error text) reaches the model inside
-// untrusted.Wrap markers without touching user-facing or media fields. A
+// wrapFusionDef wraps d.Handler so any non-empty Result.ForLLM (normal
+// output or upstream error text) reaches the model inside one
+// untrusted.Wrap block, always: Fusion never returns a wrapped result, so
+// text shaped like a block is the remote service's and is wrapped too. It
+// does so without touching user-facing or media fields. A
 // failed command (*fusion.CommandError) comes back with an empty ForLLM and
 // the command's report, output included, in the error; that text becomes
 // the model's ForLLM, wrapped the same way, and the error is kept. An error
@@ -137,9 +139,6 @@ func wrapFusionDef(d toolspec.ToolDefinition) toolspec.ToolDefinition {
 		}
 		if err != nil || res == nil || res.ForLLM == "" {
 			return res, err
-		}
-		if _, already := untrusted.Unwrap(res.ForLLM); already {
-			return res, nil
 		}
 		cp := *res
 		cp.ForLLM = untrusted.Wrap(source, res.ForLLM)

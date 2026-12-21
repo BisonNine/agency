@@ -22,6 +22,7 @@ import (
 	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/internal/dotpath"
 	"go.bison9.com/agency/internal/secretredact"
+	"go.bison9.com/agency/internal/untrustedtext"
 	"go.bison9.com/agency/logger"
 )
 
@@ -166,7 +167,7 @@ func (t *CronTool) runWatch(ctx context.Context, job *cron.CronJob) watchOutcome
 				Changed: true,
 				Message: fmt.Sprintf(
 					"Watch %q has failed %d times in a row calling %q and cannot tell whether anything changed. Last error:\n%s",
-					job.Name, failures, w.Tool, untrusted.Wrap(global.SourceTool(w.Tool), redacted)),
+					job.Name, failures, w.Tool, untrustedtext.Rewrap(global.SourceTool(w.Tool), redacted)),
 			}
 		}
 		return watchOutcome{}
@@ -240,13 +241,13 @@ func (t *CronTool) probeWithContext(ctx context.Context, agentID string, w *cron
 		return "", fmt.Errorf("tool %q is session-scoped and cannot be used as a watch probe", w.Tool)
 	}
 	if err == nil {
-		// Strip untrusted-content wrappers (MCP, Fusion, web_fetch) so JSON
-		// field extraction and SHA-256 change digests inspect the payload itself
-		// rather than the per-call random fence ID; runWatch and runListener
-		// re-wrap before delivering any text to an agent.
-		if content, ok := untrusted.Unwrap(out); ok {
-			out = content
-		}
+		// Strip every untrusted block's frame (MCP, Fusion, web_fetch give
+		// one; shell_exec over its limit gives several with lines between)
+		// so JSON field extraction and SHA-256 change digests inspect the
+		// payload itself rather than the per-call random block ids;
+		// runWatch and runListener wrap again before delivering any text
+		// to an agent.
+		out = untrustedtext.Strip(out)
 	}
 	return out, err
 }

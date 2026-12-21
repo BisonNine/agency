@@ -475,7 +475,55 @@ func TestListen_FailureNoticeRedactsSecretsAndFencesError(t *testing.T) {
 	const errHdr = "Last error:\n"
 	_, errBlock, hasHdr := strings.Cut(notice.Content, errHdr)
 	inner, wrapped := untrusted.Unwrap(errBlock)
-	if !hasHdr || !wrapped || strings.Contains(inner, "<<<END_UNTRUSTED_CONTENT") || !strings.Contains(inner, untrusted.Placeholder+" id=0123456789abcdef>>>") {
+	if !hasHdr || !wrapped || strings.Contains(inner, "UNTRUSTED_CONTENT") || !strings.Contains(inner, "auth failed:") {
 		t.Fatalf("listener failure notice error block not fenced/neutralised:\n%s", notice.Content)
+	}
+}
+
+// A listener's failure whose text already holds a block reaches the agent
+// as one block, with no debris of the inner one.
+func TestListen_FailureNoticeWithBlockInError(t *testing.T) {
+	errMsg := "MCP tool execution failed: call:\n" + untrusted.Wrap("the MCP tool documents_event_wait", "remote said no")
+	replies := make([]scriptedReply, 0, watchFailureNotifyThreshold+1)
+	for range watchFailureNotifyThreshold + 1 {
+		replies = append(replies, scriptedReply{text: errMsg, err: true})
+	}
+	ct, msgBus := newListenEnv(t, &scriptedTool{replies: replies})
+	addListenJob(t, ct, nil)
+
+	ct.StartListeners(context.Background())
+	defer ct.StopListeners()
+
+	notice, ok := nextInbound(t, msgBus, 5*time.Second)
+	if !ok {
+		t.Fatal("listener failure notice not delivered")
+	}
+	_, errBlock, _ := strings.Cut(notice.Content, "Last error:\n")
+	inner, wrapped := untrusted.Unwrap(errBlock)
+	if !wrapped || strings.Count(notice.Content, "<<<UNTRUSTED_CONTENT id=") != 1 || strings.Contains(inner, untrusted.Placeholder) ||
+		!strings.Contains(inner, "remote said no") {
+		t.Errorf("listener failure notice nests blocks: %q", notice.Content)
+	}
+}
+
+// Events in several blocks are compared by their text: the same event with
+// new block ids is a repeat.
+func TestListen_MultiBlockEventRepeatSuppressed(t *testing.T) {
+	event := func() string {
+		return untrusted.Wrap("the tool documents_event_wait", `{"event":{"id":"e1",`) + "\n" +
+			untrusted.Wrap("the tool documents_event_wait", `"note":"hi"}}`)
+	}
+	tool := &scriptedTool{replies: []scriptedReply{{text: event()}, {text: event()}}}
+	ct, msgBus := newListenEnv(t, tool)
+	addListenJob(t, ct, map[string]any{"suppress_repeats": true})
+
+	ct.StartListeners(context.Background())
+	defer ct.StopListeners()
+
+	if _, ok := nextInbound(t, msgBus, 3*time.Second); !ok {
+		t.Fatal("multi-block listen event not delivered")
+	}
+	if extra, ok := nextInbound(t, msgBus, 300*time.Millisecond); ok {
+		t.Fatalf("repeat with new block ids delivered:\n%s", extra.Content)
 	}
 }
