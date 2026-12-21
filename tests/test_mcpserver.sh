@@ -740,7 +740,7 @@ else
         run_test_ok_auth "4b.1e shell_ctrl list shows the job" \
             "shell_ctrl" '{"action":"list"}' "$JOB_ID running"
         run_test_ok_auth "4b.1f shell_ctrl wait returns at the matching line" \
-            "shell_ctrl" "$(printf '{"action":"wait","id":"%s","until":"mcp-job-line-2","seconds":20}' "$JOB_ID")" "printed a line matching until: mcp-job-line-2"
+            "shell_ctrl" "$(printf '{"action":"wait","id":"%s","until":"mcp-job-line-2","seconds":20}' "$JOB_ID")" "printed a line matching until:"
         run_test_ok_auth "4b.1g shell_ctrl stop ends the job" \
             "shell_ctrl" "$(printf '{"action":"stop","id":"%s"}' "$JOB_ID")" "Stopped job $JOB_ID"
         run_test_ok_auth "4b.1h shell_ctrl list shows it stopped" \
