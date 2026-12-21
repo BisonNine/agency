@@ -115,7 +115,8 @@ notices are left as they are, and the log says what to do.
 agent that can write the workspace's `maestro/` folder can read, change,
 stop or delete the others' projects and runs. It can edit the tasks another
 agent's run works on, and that run then does them as that agent, with that
-agent's tools; it can also edit the text of a notice owed to another agent.
+agent's tools; it can also edit the text of a notice owed to another agent,
+and bring back a run of another agent after it has ended.
 Give agents that must not act as each other separate workspaces.
 
 **Stopping a run.** The agent can stop a run with `maestro_task_stop`

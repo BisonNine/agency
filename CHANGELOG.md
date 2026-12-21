@@ -286,7 +286,8 @@
   its Maestro projects and runs: one that can write the workspace's
   `maestro/` folder can read, change, stop or delete the others' projects and
   records, edit the tasks another agent's run works on (which that run then
-  does as that agent), and edit the text of a notice owed to another agent.
+  does as that agent), edit the text of a notice owed to another agent, and
+  bring back a run of another agent after it has ended.
   Give agents that must not act as each other separate workspaces. A run that finished after a resume says
   "Resumed <n> time(s) after an interruption." `maestro_task_status` lists
   interrupted, resuming and stopped runs under `runs`, with `state` and

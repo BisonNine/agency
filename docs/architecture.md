@@ -1305,9 +1305,12 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   signature does not cover is what the run does and says: such an agent can
   edit the prompts of the tasks of another agent's run, or the task sets its
   record lists, and that run then works on them as the agent that started it
-  (its tools, models and shell), live or when it resumes; and it can edit the
+  (its tools, models and shell), live or when it resumes; it can edit the
   text of a notice owed in that run's record, which then reaches that agent
-  and its chat. The billing code Maestro charges a run's model calls to is the
+  and its chat; and, having read a run's record, it can put that record back
+  under the same id after the run has ended, and the run then works again as
+  the agent that started it, any number of times (Agency is not told when a
+  run ends, so it cannot refuse an ended run's id). The billing code Maestro charges a run's model calls to is the
   one stored with the run and its tasks in the workspace (Maestro's
   `resolveBilling` reads the record's `billing` and `host_billing` and the
   task's), which these agents can change; the signed code in the target is the
