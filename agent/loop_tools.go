@@ -144,7 +144,7 @@ func (al *AgentLoop) registerAgentTools(
 		Origin: func(ctx context.Context) string {
 			return originFor(ctx, currentAgent)
 		},
-		ResultCallback: al.lateResultCallback,
+		ResultCallback: al.deliverLateResult,
 	}
 
 	// Progressive discovery is a single global switch (default off). When on,
@@ -572,10 +572,22 @@ func (al *AgentLoop) runTaskSupervision() {
 	// Maestro runs interrupted by a restart resume, under the same limits;
 	// one started in a task that was interrupted too is left alone, as a
 	// sub-agent task is.
-	toolsmaestro.Supervise(al.GetConfig(), al.lateResultCallback, func(agentID, taskID string, since time.Time) bool {
-		a, ok := registry.Get(agentID)
-		return ok && a.spawnMgr != nil && a.spawnMgr.TaskInterrupted(taskID, since)
-	})
+	toolsmaestro.Supervise(al.GetConfig(), al.deliverLateResult, tasksInterrupted(managers))
+}
+
+// tasksInterrupted reports that a task was interrupted, for work it started
+// at since, wherever its record is: a task spawned with agent_id is in the
+// spawner's folder, not the worker's. Task ids are UUIDs, so at most one
+// folder has it.
+func tasksInterrupted(managers []*toolsagents.SubagentManager) func(taskID string, since time.Time) bool {
+	return func(taskID string, since time.Time) bool {
+		for _, m := range managers {
+			if m.TaskInterrupted(taskID, since) {
+				return true
+			}
+		}
+		return false
+	}
 }
 
 // taskPointerCallback builds the completion callback for a task the
@@ -597,11 +609,24 @@ func (al *AgentLoop) taskPointerCallback(channel, chatID, ownerAgentID string, s
 // lateResultCallback is tools.ToolDeps.ResultCallback: the callback that
 // delivers a late result to t, as taskPointerCallback describes, from sender.
 func (al *AgentLoop) lateResultCallback(sender string, t tools.ResultTarget) toolkit.AsyncCallback {
+	return func(cbCtx context.Context, result *toolkit.Result) {
+		if err := al.deliverLateResult(cbCtx, sender, t, result); err != nil {
+			return // logged; a pointer has no one else to tell
+		}
+	}
+}
+
+// deliverLateResult delivers a late tool result from sender to t: its
+// ForUser to the chat (unless Silent), its ForLLM to the agent's main
+// conversation. The receipt on cbCtx (tools.WithResultReceipt) fires once the
+// agent's message is stored. It returns the error of handing the message to
+// the agent, already logged; a failed chat summary is only logged.
+func (al *AgentLoop) deliverLateResult(cbCtx context.Context, sender string, t tools.ResultTarget, result *toolkit.Result) error {
 	channel, chatID, ownerAgentID := t.Channel, t.ChatID, t.Agent
 	spawnDepth, replyBilling, replyOrigin := t.Depth, t.Billing, t.Origin
-	return func(cbCtx context.Context, result *toolkit.Result) {
+	{
 		if result == nil {
-			return
+			return nil
 		}
 		// A task started by an asked turn has no chat for user-facing output.
 		if !result.Silent && result.ForUser != "" && channel != constants.AgentMessageChannel {
@@ -623,7 +648,7 @@ func (al *AgentLoop) lateResultCallback(sender string, t tools.ResultTarget) too
 			content = result.Err.Error()
 		}
 		if content == "" {
-			return
+			return nil
 		}
 		pubCtx, pubCancel := context.WithTimeout(context.WithoutCancel(cbCtx), publishTimeout)
 		msg := bus.InboundMessage{
@@ -642,13 +667,15 @@ func (al *AgentLoop) lateResultCallback(sender string, t tools.ResultTarget) too
 		msg.Metadata = bus.SetSpawnDepth(msg.Metadata, spawnDepth)
 		msg.Metadata = bus.SetBilling(msg.Metadata, replyBilling)
 		msg.Metadata = bus.SetOrigin(msg.Metadata, replyOrigin)
-		if err := al.bus.PublishInbound(pubCtx, msg); err != nil {
+		err := al.bus.PublishInbound(pubCtx, msg)
+		pubCancel()
+		if err != nil {
 			logger.WarnCF("agent", "Failed to publish async task result to agent", map[string]any{
 				"channel": channel,
 				"error":   err.Error(),
 			})
 		}
-		pubCancel()
+		return err
 	}
 }
 

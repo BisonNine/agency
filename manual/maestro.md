@@ -91,7 +91,9 @@ A run (`maestro_task_run`) goes on in the background. When it ends, the
 agent gets a notice in its main conversation, one per task set, and the chat
 the run was started from gets a short summary. The notice reaches the agent
 even if Agency restarts between the run's end and the moment the agent's
-conversation stores it, and the agent never gets the same notice twice.
+conversation stores it. The chat gets the summary once. If Agency stops
+while it is handing the notice over, the agent may get it a second time
+after the restart, without a new summary in the chat.
 
 **Restarts and reboots.** A run cut off by a restart, a crash or a reboot
 is resumed automatically, about a minute after Agency starts and at least
@@ -99,9 +101,11 @@ is resumed automatically, about a minute after Agency starts and at least
 not count against the task's limits. A run is resumed at most 3 times; if
 it is interrupted again, the agent is told it was interrupted and not
 resumed, and that `maestro_task_run` continues it. A run is not resumed when
-the agent that started it is gone or no longer has Maestro, or when it was
-started by a sub-agent task that was itself interrupted (that task starts
-again from the beginning and starts its own run). `maestro_task_status`
+the agent that started it is gone, no longer has Maestro or now works in
+another workspace, when it was started by a sub-agent task that was itself
+interrupted (that task starts again from the beginning and starts its own
+run), or when its record was not written by this Agency for that workspace
+and project (a record changed or copied by hand). `maestro_task_status`
 lists such runs under `runs`, with the reason.
 
 **Stopping a run.** The agent can stop a run with `maestro_task_stop`

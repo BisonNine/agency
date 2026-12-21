@@ -127,17 +127,17 @@ type ToolDeps struct {
 	// origin agent): the one it inherited, else this agent's own. Nil
 	// outside the agent loop; use OriginOf.
 	Origin func(ctx context.Context) string
-	// ResultCallback builds the callback that delivers a late result to t
-	// without the call that started the work (Maestro's completion notices,
-	// also after a restart), as a message from sender. Once the message is
-	// stored, it calls the receipt on the callback's context
-	// (ResultReceipt). Nil outside the agent loop.
-	ResultCallback func(sender string, t ResultTarget) toolkit.AsyncCallback
+	// ResultCallback delivers a late result to t without the call that
+	// started the work (Maestro's completion notices, also after a restart),
+	// as a message from sender. Once the message is stored, it calls the
+	// receipt on ctx (ResultReceipt). It returns the error of handing the
+	// message to the agent. Nil outside the agent loop.
+	ResultCallback func(ctx context.Context, sender string, t ResultTarget, r *toolkit.Result) error
 }
 
 // ResultTarget is where a late result goes: the agent's main conversation,
-// answering ChatID on Channel, in a turn at Depth with Billing and Origin as
-// its inherited billing code and origin ("" for none). It is kept on disk
+// answering ChatID on Channel (no Channel: nowhere), in a turn at Depth with
+// Billing and Origin as its inherited billing code and origin ("" for none). It is kept on disk
 // with the work, so its JSON names are fixed.
 type ResultTarget struct {
 	Channel string `json:"channel"`

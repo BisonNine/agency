@@ -1215,39 +1215,69 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   (`AgentInstance.Label`); audit rows keep the source id in the agent column
   and add `"clone"` to details. CLI clones reach their tools through the MCP
   host's `WithAgentLookup` fallback.
-- **Maestro runs across restarts** (`tools/maestro/supervise.go`; Maestro
-  0.5.16's host API, its `docs/human/technical.md` "Run Records" to "Host API
-  for recovery"). Maestro keeps a record of each `task_run` and `task_dispatch`
-  in `<workspace>/maestro/projects/<p>/runs/` with an opaque target.
-  `HostDeps.CompletionTarget` (`completionTarget`) stores a `target`: a
-  `tools.ResultTarget` (channel, chat, home agent, depth, inherited billing
-  and origin) plus the call's task (`hook.TaskID`). It is nil, and the notice
-  goes to the call's `Notify` as before, when the call has no Notify, no chat
-  (an MCP call with no turn) or the registration has no
-  `ToolDeps.ResultCallback` (outside the agent loop). With a target,
-  `HostDeps.Deliver` (`deliverNotice`) gets every completion notice: it goes
-  through `ToolDeps.ResultCallback` (`AgentLoop.lateResultCallback`, the
-  callback `taskPointerCallback` also uses; sender `async:maestro_task_run`;
-  the home agent's main conversation, not capped) with a receipt on the
-  callback's context (`tools.WithResultReceipt`), which calls
-  `Runner.Delivered(project, run, path)` on the registration's runner (any
-  runner of the base directory confirms through Maestro's process-wide record
-  map or the record on disk). Delivery is at least once: `handedNotices`
-  (base, project, run, task set) keeps a notice this process has handed on
-  from being delivered again; a repeat of one already stored is confirmed
-  again, as Maestro asks. `runTaskSupervision` calls `Supervise` after the
-  sub-agent pass: one `Runner.Recover` per base directory of the cached runners
-  (every Maestro-enabled agent has one from boot), `Resume`, `MaxResumes`
-  `global.TaskMaxRestarts`, `ResumeDelay` `global.TaskRetryDelay`. `attach`
-  rebuilds the run's context (depth, billing, origin, and the dispatcher of the
-  agent that started it, `withDispatcher`, since agents sharing a workspace
-  share its runs) and its sink (`maestro.CompletionSink` into `deliverNotice`),
-  or abandons it: agent gone, agent without Maestro, or its task interrupted
-  too (`SubagentManager.TaskInterrupted`, the sub-agent rule
-  `parentInterrupted`, looked up in the home agent's tasks folder). A record
-  with no target resumes and tells nobody, as it would have. Events `stopped`
-  (`task_stop`, not an error) and `interrupted` (given up, an error) are
-  delivered like any completion. Maestro's tool results that hold others' text
+- **Maestro runs across restarts** (`tools/maestro/supervise.go`,
+  `runstate.go`; Maestro 0.5.16's host API, its `docs/human/technical.md` "Run
+  Records" to "Host API for recovery"). Maestro keeps a record of each
+  `task_run` and `task_dispatch` in `<workspace>/maestro/projects/<p>/runs/`
+  with an opaque target. Inside the agent loop (`ToolDeps.ResultCallback` set)
+  `HostDeps.CompletionTarget` (`completionTarget`) always stores a `target`: a
+  `tools.ResultTarget` (agent, depth, inherited billing and origin; channel and
+  chat only when the call has a chat to answer, else no channel: nobody is
+  told) plus the call's task (`hook.TaskID`), signed: `Nonce` and `Tag`, an
+  HMAC-SHA256 over the runner's base directory, the project (the call's
+  `project` argument), the nonce and every field, under a key in
+  `<data dir>/internal/maestro-target.key` (created on first use, secret
+  modes). Outside the loop it is nil and the notice goes to the call's
+  `Notify`. The record, and so the target, is in the agent's workspace, which
+  its own tools write; nothing in it is used unless the tag verifies
+  (`openTarget`). Maestro gives `CompletionTarget` no run id, so the tag cannot
+  bind one: a valid target can be copied to another record of the same base
+  and project, which only sends that run's notices to a chat, and runs it as
+  an agent, that already started a run there (see below).
+  `HostDeps.Deliver` (`noticeHost.deliverNotice`) gets every completion
+  notice. One whose target does not verify, or has no channel, is confirmed
+  (`Runner.Delivered`) without being sent; otherwise it goes through
+  `ToolDeps.ResultCallback` (`AgentLoop.deliverLateResult`, which
+  `lateResultCallback` and `taskPointerCallback` wrap; sender
+  `async:maestro_task_run`; the agent's main conversation, not capped) with a
+  receipt on its context (`tools.WithResultReceipt`) that confirms it. A
+  failed hand-over is logged (WARN, project and run) and stays owed: Maestro
+  hands it over again after a restart (the sub-agent path has no in-process
+  retry either). Delivery is at least once. `handedNotices` (base, project,
+  run, task set) keeps a notice this process is handing on from going out
+  twice, and forgets it once confirmed; a notice with no run id (Maestro could
+  not read its payload) is delivered without de-duplication or confirmation.
+  A marker per notice in `<data dir>/internal/maestro-notices/` records
+  `handed`, then `stored` (written in the receipt before `Runner.Delivered`),
+  and is removed once Maestro is told. After a restart a `stored` notice is
+  only confirmed, and a `handed` one goes to the agent again with `Silent` set,
+  so the chat gets its summary once (the sub-agent path's `redeliverResults`
+  does the same). `runTaskSupervision` calls `Supervise` after the sub-agent
+  pass: one `Runner.Recover` per base directory of the cached runners (every
+  Maestro-enabled agent has one from boot), `Resume`, `MaxResumes`
+  `global.TaskMaxRestarts`, `ResumeDelay` `global.TaskRetryDelay`.
+  `noticeHost.attach` abandons a run whose target does not verify ("it was
+  not started by this Agency for this workspace and project"), whose agent is
+  gone or has no Maestro, whose agent's runner works on another base
+  directory ("the agent that started it does not work in this workspace";
+  `agentRunner`, `config.SameAgentID`), or whose task was interrupted too
+  (`SubagentManager.TaskInterrupted`, the sub-agent rule `parentInterrupted`,
+  asked of every agent's tasks folder by `tasksInterrupted`: a task spawned
+  with `agent_id` is in the spawner's folder; ids are UUIDs). Otherwise it
+  rebuilds the run's context (depth, billing, origin, and the dispatcher of
+  the agent that started it, `withDispatcher`, since agents sharing a
+  workspace share its runs) and its sink (`maestro.CompletionSink` into
+  `deliverNotice`). Events `stopped` (`task_stop`, not an error) and
+  `interrupted` (given up, an error) are delivered like any completion.
+  **Agents sharing a workspace** share its Maestro projects and runs, as they
+  share its files. Each can read, change, stop (`task_stop`) or delete the
+  others' runs and records, and can copy the signed target of a run another
+  agent started there into a record of the same project. Such a record runs
+  as that agent and reports to that agent's chat. None can forge a target, or
+  change one (another agent, chat, depth, billing code or origin), or use one
+  signed for another workspace or project: those records are abandoned and
+  their notices dropped. An agent in another workspace cannot make a run act
+  as an agent of this one. Maestro's tool results that hold others' text
   are one untrusted block made by Maestro; Agency does not wrap them again
   (the bridge passes them through; schedule probes and classifiers unwrap
   before wrapping once).

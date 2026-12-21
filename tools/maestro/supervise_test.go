@@ -43,14 +43,17 @@ type notice struct {
 type noticeRecorder struct {
 	mu      sync.Mutex
 	notices []notice
+	fail    error // returned by deliver: the message could not be handed on
 }
 
-func (r *noticeRecorder) callback(sender string, t tools.ResultTarget) toolkit.AsyncCallback {
-	return func(ctx context.Context, res *toolkit.Result) {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		r.notices = append(r.notices, notice{sender: sender, target: t, result: res, receipt: tools.ResultReceipt(ctx)})
+func (r *noticeRecorder) deliver(ctx context.Context, sender string, t tools.ResultTarget, res *toolkit.Result) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.fail != nil {
+		return r.fail
 	}
+	r.notices = append(r.notices, notice{sender: sender, target: t, result: res, receipt: tools.ResultReceipt(ctx)})
+	return nil
 }
 
 func (r *noticeRecorder) list() []notice {
@@ -88,7 +91,7 @@ const (
 func newRecoveryHarness(t *testing.T) *recoveryHarness {
 	t.Helper()
 	rec := &noticeRecorder{}
-	h := buildMaestroHarness(t, &config.MaestroConfig{Enabled: true}, rec.callback)
+	h := buildMaestroHarness(t, &config.MaestroConfig{Enabled: true}, rec.deliver)
 	h.call("maestro_project_create", map[string]any{"name": recProject, "title": "Audit", "disclaimer_template": "none"}, false)
 	h.createTaskSet(recProject, recPath)
 	h.callJSON("maestro_task_create", map[string]any{"project": recProject, "path": recPath, "title": "Worker", "type": "test", "prompt": "Do the work."})
@@ -103,17 +106,37 @@ func (h *recoveryHarness) recordPath(id string) string {
 	return filepath.Join(h.runsDir(), id+mglobal.RunRecordSuffix)
 }
 
-// targetFor is the target completionTarget records for a call by agentID from
-// chat c1 on telegram at depth 1, in task parent ("" for none).
-func targetFor(t *testing.T, agentID, parent string) json.RawMessage {
+// baseOf is the base directory of agentID's runner.
+func baseOf(t *testing.T, agentID string) string {
+	t.Helper()
+	_, base := agentRunner(agentID)
+	if base == "" {
+		t.Fatalf("%s has no runner", agentID)
+	}
+	return base
+}
+
+// targetFor is the target completionTarget signs for a call by agentID from
+// chat c1 on telegram at depth 1, in task parent ("" for none), for a run of
+// project "audit" on base (no data directory: this process's key).
+func targetFor(t *testing.T, base, agentID, parent string) json.RawMessage {
+	t.Helper()
+	return signedTarget(t, "", base, agentID, parent, true)
+}
+
+// signedTarget is targetFor with a data directory and, without chat, for a
+// call with no chat to answer.
+func signedTarget(t *testing.T, dataDir, base, agentID, parent string, chat bool) json.RawMessage {
 	t.Helper()
 	ctx := toolsagents.WithSpawnDepth(context.Background(), 1)
 	if parent != "" {
 		ctx = hook.WithScope(ctx, hook.Scope{AgentID: agentID, Task: parent})
 	}
-	raw := completionTarget(agentID, (&noticeRecorder{}).callback)(&toolspec.ToolCall{
-		Ctx: ctx, Channel: "telegram", ChatID: "c1", Notify: func(*toolspec.Result) {},
-	})
+	call := &toolspec.ToolCall{Ctx: ctx, Args: map[string]any{"project": recProject}}
+	if chat {
+		call.Channel, call.ChatID, call.Notify = "telegram", "c1", func(*toolspec.Result) {}
+	}
+	raw := completionTarget(dataDir, base, agentID, (&noticeRecorder{}).deliver)(call)
 	if raw == nil {
 		t.Fatal("no completion target")
 	}
@@ -172,8 +195,10 @@ func (h *recoveryHarness) waitRecordGone(id string) {
 	}
 }
 
-func (h *recoveryHarness) supervise(interrupted func(agentID, taskID string, since time.Time) bool) {
-	Supervise(h.cfg, h.rec.callback, interrupted)
+// supervise runs one supervisor pass and waits for what it resumed to end.
+func (h *recoveryHarness) supervise(interrupted func(taskID string, since time.Time) bool) {
+	Supervise(h.cfg, h.rec.deliver, interrupted)
+	waitIdle(h.t, h.runnerOf(h.t))
 }
 
 func (h *recoveryHarness) dispatches() int {
@@ -189,7 +214,7 @@ func (h *recoveryHarness) dispatches() int {
 func TestSupervise_ResumesInterruptedRun(t *testing.T) {
 	h := newRecoveryHarness(t)
 	const id = "11111111-1111-4111-8111-111111111111"
-	h.writeDeadRecord(id, targetFor(t, "alice", ""), 0)
+	h.writeDeadRecord(id, targetFor(t, h.base(), "alice", ""), 0)
 
 	h.supervise(nil)
 	got := h.rec.waitNotices(t, 1)
@@ -228,7 +253,6 @@ func TestSupervise_ResumesInterruptedRun(t *testing.T) {
 
 	// Another pass finds nothing to do.
 	h.supervise(nil)
-	time.Sleep(100 * time.Millisecond)
 	if len(h.rec.list()) != 1 || h.dispatches() != 1 {
 		t.Errorf("after a second pass: %d notice(s), %d dispatch(es), want 1 and 1", len(h.rec.list()), h.dispatches())
 	}
@@ -252,7 +276,7 @@ func (h *maestroHarness) runnerOf(t *testing.T) *runner.Runner {
 func TestSupervise_GivesUpAfterLimit(t *testing.T) {
 	h := newRecoveryHarness(t)
 	const id = "22222222-2222-4222-8222-222222222222"
-	h.writeDeadRecord(id, targetFor(t, "alice", ""), global.TaskMaxRestarts)
+	h.writeDeadRecord(id, targetFor(t, h.base(), "alice", ""), global.TaskMaxRestarts)
 
 	h.supervise(nil)
 	got := h.rec.waitNotices(t, 1)
@@ -265,7 +289,6 @@ func TestSupervise_GivesUpAfterLimit(t *testing.T) {
 	h.supervise(nil)
 	got[0].receipt()
 	h.supervise(nil)
-	time.Sleep(100 * time.Millisecond)
 	if n := len(h.rec.list()); n != 1 {
 		t.Errorf("notices = %d, want 1", n)
 	}
@@ -277,50 +300,176 @@ func TestSupervise_GivesUpAfterLimit(t *testing.T) {
 	}
 }
 
-// TestSupervise_Abandons: a run whose agent is gone, has no Maestro any more,
-// or was started in a task that was itself interrupted is not resumed, and
-// nobody is told.
+// TestSupervise_Abandons: a run is not resumed, and nobody is told, when its
+// target was not signed by this Agency for this workspace and project
+// (missing, forged, changed, or copied from elsewhere), when its agent is
+// gone, has no Maestro any more or works in another workspace, or when it was
+// started in a task that was itself interrupted.
 func TestSupervise_Abandons(t *testing.T) {
+	tamper := func(raw json.RawMessage, edit func(map[string]any)) json.RawMessage {
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		edit(m)
+		out, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
 	cases := []struct {
 		name   string
-		agent  string
-		parent string
+		target func(h *recoveryHarness) json.RawMessage
 		edit   func(*config.Config)
 		reason string
 	}{
-		{name: "agent gone", agent: "bob", reason: reasonAgentGone},
+		{name: "no target", reason: reasonNotOurs, target: func(*recoveryHarness) json.RawMessage { return nil }},
 		{
-			name: "maestro off", agent: "alice", reason: reasonNoMaestro,
-			edit: func(c *config.Config) { c.Agents.List[0].Maestro = &config.MaestroConfig{} },
+			name: "unsigned", reason: reasonNotOurs,
+			target: func(*recoveryHarness) json.RawMessage {
+				return json.RawMessage(`{"channel":"telegram","chat_id":"c1","agent":"alice"}`)
+			},
 		},
-		{name: "parent interrupted", agent: "alice", parent: "task-1", reason: reasonParentStopped},
+		{
+			name: "agent changed", reason: reasonNotOurs,
+			target: func(h *recoveryHarness) json.RawMessage {
+				return tamper(targetFor(t, h.base(), "alice", ""), func(m map[string]any) { m["agent"] = "carol" })
+			},
+		},
+		{
+			name: "chat changed", reason: reasonNotOurs,
+			target: func(h *recoveryHarness) json.RawMessage {
+				return tamper(targetFor(t, h.base(), "alice", ""), func(m map[string]any) { m["chat_id"] = "c2" })
+			},
+		},
+		{
+			name: "signed for another workspace", reason: reasonNotOurs,
+			target: func(*recoveryHarness) json.RawMessage { return targetFor(t, "/elsewhere", "alice", "") },
+		},
+		{
+			name: "signed by another Agency", reason: reasonNotOurs,
+			target: func(h *recoveryHarness) json.RawMessage {
+				return signedTarget(t, t.TempDir(), h.base(), "alice", "", true)
+			},
+		},
+		{name: "agent gone", reason: reasonAgentGone, target: func(h *recoveryHarness) json.RawMessage { return targetFor(t, h.base(), "bob", "") }},
+		{
+			name: "maestro off", reason: reasonNoMaestro,
+			target: func(h *recoveryHarness) json.RawMessage { return targetFor(t, h.base(), "alice", "") },
+			edit:   func(c *config.Config) { c.Agents.List[0].Maestro = &config.MaestroConfig{} },
+		},
+		{
+			name: "parent interrupted", reason: reasonParentStopped,
+			target: func(h *recoveryHarness) json.RawMessage { return targetFor(t, h.base(), "alice", "task-1") },
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newRecoveryHarness(t)
 			const id = "33333333-3333-4333-8333-333333333333"
-			h.writeDeadRecord(id, targetFor(t, tc.agent, tc.parent), 0)
+			h.writeDeadRecord(id, tc.target(h), 0)
 			cfg := *h.cfg
 			cfg.Agents.List = append([]config.AgentConfig(nil), h.cfg.Agents.List...)
 			if tc.edit != nil {
 				tc.edit(&cfg)
 			}
 			var asked []string
-			Supervise(&cfg, h.rec.callback, func(agentID, taskID string, since time.Time) bool {
-				asked = append(asked, agentID+"/"+taskID)
+			Supervise(&cfg, h.rec.deliver, func(taskID string, since time.Time) bool {
+				asked = append(asked, taskID)
 				return true
 			})
-			time.Sleep(100 * time.Millisecond)
+			waitIdle(t, h.runnerOf(t))
 			if n := len(h.rec.list()); n != 0 || h.dispatches() != 0 {
 				t.Errorf("%d notice(s), %d dispatch(es), want none", n, h.dispatches())
 			}
 			if rec := h.readRecord(id); rec == nil || rec.Reason != tc.reason {
 				t.Errorf("record = %+v, want reason %q", rec, tc.reason)
 			}
-			if tc.parent != "" && (len(asked) != 1 || asked[0] != "alice/task-1") {
-				t.Errorf("asked about %v, want the parent task of alice", asked)
+			if tc.reason == reasonParentStopped && (len(asked) != 1 || asked[0] != "task-1") {
+				t.Errorf("asked about %v, want task-1", asked)
 			}
 		})
+	}
+}
+
+// addAgent gives the harness config another Maestro agent working in ws,
+// with its tools (and runner) built; it returns the agent's sub-agent runner.
+func (h *recoveryHarness) addAgent(id, ws string) *scriptedRunner {
+	h.t.Helper()
+	h.cfg.Agents.List = append(h.cfg.Agents.List, config.AgentConfig{ID: id, Maestro: &config.MaestroConfig{Enabled: true}})
+	sr := &scriptedRunner{}
+	built := tools.NamespacedProvider("maestro", GlobalProvider).Build(tools.ToolDeps{
+		Cfg: h.cfg, AgentCfg: &h.cfg.Agents.List[len(h.cfg.Agents.List)-1], AgentID: id, Workspace: ws,
+		Spawn: sr, ResultCallback: h.rec.deliver,
+	})
+	if len(built) == 0 {
+		h.t.Fatalf("%s has no Maestro tools", id)
+	}
+	h.t.Cleanup(func() {
+		runners.mu.Lock()
+		delete(runners.byAgent, id)
+		runners.mu.Unlock()
+	})
+	return sr
+}
+
+func (r *scriptedRunner) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.prompts)
+}
+
+// TestSupervise_ForeignAgentNotRun: a record in alice's workspace naming
+// carol, who works elsewhere, is never run as carol, even with a target
+// signed for alice's workspace: carol does not work there.
+func TestSupervise_ForeignAgentNotRun(t *testing.T) {
+	h := newRecoveryHarness(t)
+	carol := h.addAgent("carol", t.TempDir())
+	const id = "77777777-7777-4777-8777-777777777777"
+	h.writeDeadRecord(id, targetFor(t, h.base(), "carol", ""), 0)
+	h.supervise(nil)
+	if carol.count() != 0 || h.dispatches() != 0 || len(h.rec.list()) != 0 {
+		t.Errorf("carol %d, alice %d dispatch(es), %d notice(s); want none", carol.count(), h.dispatches(), len(h.rec.list()))
+	}
+	if rec := h.readRecord(id); rec == nil || rec.Reason != reasonOtherWorkspace {
+		t.Errorf("record = %+v, want reason %q", rec, reasonOtherWorkspace)
+	}
+}
+
+// TestSupervise_SharedWorkspaceRunsAsStarter: agents sharing a workspace share
+// its runs; a run carol started there resumes as carol, through carol's
+// dispatcher, though alice's runner recovers it.
+func TestSupervise_SharedWorkspaceRunsAsStarter(t *testing.T) {
+	h := newRecoveryHarness(t)
+	carol := h.addAgent("carol", h.ws)
+	const id = "88888888-8888-4888-8888-888888888888"
+	h.writeDeadRecord(id, targetFor(t, h.base(), "carol", ""), 0)
+	h.supervise(nil)
+	got := h.rec.waitNotices(t, 1)
+	if carol.count() != 1 || h.dispatches() != 0 {
+		t.Errorf("carol %d, alice %d dispatch(es); want 1 and none", carol.count(), h.dispatches())
+	}
+	if got[0].target.Agent != "carol" {
+		t.Errorf("notice to %q, want carol", got[0].target.Agent)
+	}
+	got[0].receipt()
+	h.waitRecordGone(id)
+}
+
+// TestSupervise_NoChatResumesAsStarter: a run started with no chat to answer
+// still resumes as the agent that started it, and its notice goes to nobody
+// and is confirmed.
+func TestSupervise_NoChatResumesAsStarter(t *testing.T) {
+	h := newRecoveryHarness(t)
+	carol := h.addAgent("carol", h.ws)
+	const id = "99999999-9999-4999-8999-999999999999"
+	h.writeDeadRecord(id, signedTarget(t, "", h.base(), "carol", "", false), 0)
+	h.supervise(nil)
+	h.waitRecordGone(id)
+	if carol.count() != 1 || h.dispatches() != 0 || len(h.rec.list()) != 0 {
+		t.Errorf("carol %d, alice %d dispatch(es), %d notice(s); want 1, none, none",
+			carol.count(), h.dispatches(), len(h.rec.list()))
 	}
 }
 
@@ -330,7 +479,7 @@ func TestSupervise_Abandons(t *testing.T) {
 func TestSupervise_StoppedRunIsNotAnError(t *testing.T) {
 	h := newRecoveryHarness(t)
 	const id = "44444444-4444-4444-8444-444444444444"
-	h.writeDeadRecord(id, targetFor(t, "alice", ""), 0)
+	h.writeDeadRecord(id, targetFor(t, h.base(), "alice", ""), 0)
 
 	out := h.callJSON("maestro_task_stop", map[string]any{"project": recProject, "path": recPath})
 	runs, ok := out["runs"].([]any)
@@ -352,7 +501,6 @@ func TestSupervise_StoppedRunIsNotAnError(t *testing.T) {
 	}
 	got[0].receipt()
 	h.supervise(nil)
-	time.Sleep(100 * time.Millisecond)
 	if n := len(h.rec.list()); n != 1 || h.dispatches() != 0 {
 		t.Errorf("%d notice(s), %d dispatch(es), want 1 and none", n, h.dispatches())
 	}
@@ -368,29 +516,127 @@ func TestTaskStop_NothingRunning(t *testing.T) {
 	}
 }
 
+// host is the notice host of alice's runner, with Agency's data directory
+// dataDir.
+func (h *recoveryHarness) host(dataDir string) noticeHost {
+	return noticeHost{dataDir: dataDir, base: h.base(), run: h.runnerOf(h.t), deliver: h.rec.deliver}
+}
+
+func (h *recoveryHarness) base() string { return baseOf(h.t, "alice") }
+
+// delivery is a notice of run id on alice's base with target.
+func delivery(id string, target json.RawMessage) mmaestro.Delivery {
+	return mmaestro.Delivery{
+		Project: recProject, RunID: id, Path: recPath, Target: target,
+		Result: &toolspec.Result{ForLLM: "[TASK NOTIFICATION] done", ForUser: "Done."},
+	}
+}
+
 // TestDeliverNotice_RepeatNotDeliveredTwice: Maestro hands a notice over at
-// least once; the agent gets it once, and a repeat after it was stored is
-// confirmed again without a second message.
+// least once; while it is being handed on, a repeat is not delivered again.
+// Once stored and confirmed, it is forgotten.
 func TestDeliverNotice_RepeatNotDeliveredTwice(t *testing.T) {
 	h := newRecoveryHarness(t)
-	d := mmaestro.Delivery{
-		Project: recProject, RunID: "55555555-5555-4555-8555-555555555555", Path: recPath,
-		Target: targetFor(t, "alice", ""), Result: &toolspec.Result{ForLLM: "[TASK NOTIFICATION] done"},
-	}
-	run := h.runnerOf(t)
-	deliverNotice("base-repeat", run, h.rec.callback, d)
-	deliverNotice("base-repeat", run, h.rec.callback, d)
+	host := h.host("")
+	d := delivery("55555555-5555-4555-8555-555555555555", targetFor(t, h.base(), "alice", ""))
+	host.deliverNotice(d)
+	host.deliverNotice(d)
 	got := h.rec.list()
 	if len(got) != 1 {
 		t.Fatalf("notices = %d, want 1", len(got))
 	}
 	got[0].receipt()
-	deliverNotice("base-repeat", run, h.rec.callback, d)
-	if n := len(h.rec.list()); n != 1 {
-		t.Errorf("notices after the receipt = %d, want 1", n)
+	handedNotices.mu.Lock()
+	_, kept := handedNotices.m[noticeKey(host.base, d)]
+	handedNotices.mu.Unlock()
+	if kept {
+		t.Error("a confirmed notice is still remembered")
 	}
-	// The same run and task set under another base directory is another notice.
-	deliverNotice("base-other", run, h.rec.callback, d)
+}
+
+// TestDeliverNotice_Unverified: a notice whose target Agency did not sign for
+// this workspace and project is not delivered, and is confirmed so Maestro
+// stops handing it over.
+func TestDeliverNotice_Unverified(t *testing.T) {
+	h := newRecoveryHarness(t)
+	for name, target := range map[string]json.RawMessage{
+		"unsigned":       json.RawMessage(`{"channel":"telegram","chat_id":"c1","agent":"alice"}`),
+		"other base":     targetFor(t, "/elsewhere", "alice", ""),
+		"empty":          nil,
+		"another Agency": signedTarget(t, t.TempDir(), h.base(), "alice", "", true),
+	} {
+		t.Run(name, func(t *testing.T) {
+			var confirmed bool
+			d := delivery("aaaaaaaa-aaaa-4aaa-8aaa-"+strings.Repeat("a", 12), target)
+			host := h.host("")
+			host.send(d, map[string]any{}, func() { confirmed = true }, false)
+			if n := len(h.rec.list()); n != 0 || !confirmed {
+				t.Errorf("%d notice(s), confirmed %v; want none, confirmed", n, confirmed)
+			}
+		})
+	}
+}
+
+// TestDeliverNotice_ResentAfterRestartIsSilent: a notice an earlier process
+// handed on, not known to be stored, goes to the agent again without its chat
+// summary; one recorded as stored is only confirmed.
+func TestDeliverNotice_ResentAfterRestartIsSilent(t *testing.T) {
+	h := newRecoveryHarness(t)
+	dataDir := t.TempDir()
+	host := h.host(dataDir)
+	target := signedTarget(t, dataDir, h.base(), "alice", "", true)
+	restart := func() {
+		handedNotices.mu.Lock()
+		clear(handedNotices.m)
+		handedNotices.mu.Unlock()
+	}
+
+	d := delivery("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", target)
+	host.deliverNotice(d)
+	restart()
+	host.deliverNotice(d)
+	got := h.rec.list()
+	if len(got) != 2 || got[0].result.Silent || !got[1].result.Silent || got[1].result.ForLLM == "" {
+		t.Fatalf("notices = %+v, want the first for the chat, the second silent", got)
+	}
+	got[1].receipt()
+	if _, err := os.Stat(noticeMarker(dataDir, noticeKey(host.base, d))); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("marker kept after confirmation: %v", err)
+	}
+
+	// Stored, then stopped before Maestro was told: only confirmed.
+	d2 := delivery("cccccccc-cccc-4ccc-8ccc-cccccccccccc", target)
+	writeMark(noticeMarker(dataDir, noticeKey(host.base, d2)), markStored)
+	host.deliverNotice(d2)
+	if n := len(h.rec.list()); n != 2 {
+		t.Errorf("notices = %d, want no new one for a stored notice", n)
+	}
+	if _, err := os.Stat(noticeMarker(dataDir, noticeKey(host.base, d2))); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("marker of a stored notice kept: %v", err)
+	}
+}
+
+// TestDeliverNotice_PublishFailureStaysOwed: a notice that cannot be handed
+// to the agent is not confirmed, so Maestro keeps it for the next process.
+func TestDeliverNotice_PublishFailureStaysOwed(t *testing.T) {
+	h := newRecoveryHarness(t)
+	h.rec.fail = errors.New("bus closed")
+	var confirmed bool
+	d := delivery("dddddddd-dddd-4ddd-8ddd-dddddddddddd", targetFor(t, h.base(), "alice", ""))
+	h.host("").send(d, map[string]any{}, func() { confirmed = true }, false)
+	if confirmed {
+		t.Error("a notice that was not handed on was confirmed")
+	}
+}
+
+// TestDeliverNotice_UnidentifiedNotDeduplicated: notices Maestro could not
+// read (no run id) are each delivered, not dropped as repeats of each other.
+func TestDeliverNotice_UnidentifiedNotDeduplicated(t *testing.T) {
+	h := newRecoveryHarness(t)
+	host := h.host("")
+	target := targetFor(t, h.base(), "alice", "")
+	host.deliverNotice(mmaestro.Delivery{Project: recProject, Target: target, Result: &toolspec.Result{ForLLM: "one"}})
+	host.deliverNotice(mmaestro.Delivery{Project: recProject, Target: target, Result: &toolspec.Result{ForLLM: "two"}})
 	if n := len(h.rec.list()); n != 2 {
 		t.Errorf("notices = %d, want 2", n)
 	}
@@ -481,7 +727,7 @@ func TestSupervise_AgentWithoutMaestro(t *testing.T) {
 	rec := &noticeRecorder{}
 	built := tools.NamespacedProvider("maestro", GlobalProvider).Build(tools.ToolDeps{
 		Cfg: cfg, AgentCfg: &cfg.Agents.List[0], AgentID: "bob", Workspace: ws,
-		Spawn: &scriptedRunner{}, ResultCallback: rec.callback,
+		Spawn: &scriptedRunner{}, ResultCallback: rec.deliver,
 	})
 	if len(built) != 0 {
 		t.Fatalf("an agent without Maestro got %d Maestro tools", len(built))
@@ -495,7 +741,7 @@ func TestSupervise_AgentWithoutMaestro(t *testing.T) {
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	Supervise(cfg, rec.callback, nil)
+	Supervise(cfg, rec.deliver, nil)
 	after, err := os.ReadFile(path)
 	if err != nil || string(after) != string(data) {
 		t.Errorf("record changed: %s (%v)", after, err)

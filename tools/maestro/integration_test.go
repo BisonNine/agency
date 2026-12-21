@@ -99,7 +99,7 @@ func newMaestroHarnessWith(t *testing.T, mc *config.MaestroConfig) *maestroHarne
 
 // buildMaestroHarness is newMaestroHarnessWith with the agent loop's late-result
 // delivery (ToolDeps.ResultCallback) when cb is set.
-func buildMaestroHarness(t *testing.T, mc *config.MaestroConfig, cb resultCallbackFunc) *maestroHarness {
+func buildMaestroHarness(t *testing.T, mc *config.MaestroConfig, cb resultDeliverFunc) *maestroHarness {
 	t.Helper()
 	ws := t.TempDir()
 	mount := filepath.Join(t.TempDir(), "standards")

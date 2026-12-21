@@ -8,7 +8,6 @@ package maestro
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -27,13 +26,15 @@ import (
 )
 
 // A Maestro run (task_run, task_dispatch) outlives the call that started it,
-// and may outlive the process: Maestro keeps a record of it on disk with a
-// target, which says where its completion notices go, and resumes it after a
-// restart when the host asks (Supervise). Each notice goes to the agent's
-// conversation through tools.ToolDeps.ResultCallback, and Maestro is told it
-// was delivered (Runner.Delivered) only once the message is stored (the
-// receipt), so a restart in between hands it over again. A notice this
-// process has already handed on is not delivered a second time.
+// and may outlive the process: Maestro keeps a record of it in the agent's
+// workspace with a target, which says as whom it runs and where its
+// completion notices go, and resumes it after a restart when the host asks
+// (Supervise). The target is signed (runstate.go): one Agency did not make for
+// that workspace and project is never acted on. Each notice goes to the
+// agent's conversation through tools.ToolDeps.ResultCallback, and Maestro is
+// told it was delivered (Runner.Delivered) only once the message is stored
+// (the receipt), so a restart in between hands it over again: to the agent,
+// without the chat summary.
 
 // noticeSender is who a Maestro completion notice comes from in the agent's
 // conversation: the tool that started the run, as for any late tool result.
@@ -41,41 +42,66 @@ const noticeSender = "async:maestro_task_run"
 
 // Reasons a run interrupted by a restart is not resumed, shown in task_status.
 const (
+	reasonNotOurs        = "it was not started by this Agency for this workspace and project"
 	reasonAgentGone      = "the agent that started it no longer exists"
 	reasonNoMaestro      = "the agent that started it no longer has Maestro"
+	reasonOtherWorkspace = "the agent that started it does not work in this workspace"
 	reasonParentStopped  = "the task that started it was interrupted too"
-	reasonTargetUnusable = "where its completion goes cannot be read"
 )
 
-// target is a run's completion target as Maestro keeps it: where its notices
-// go, and the task the call that started it ran in (hook.TaskID), if any.
+// target is a run's completion target as Maestro keeps it: as whom the run
+// works (agent, depth, billing code, origin), where its notices go (an empty
+// channel: nowhere), the task the call that started it ran in (hook.TaskID),
+// and Agency's signature over all of it (Nonce, Tag).
 type target struct {
 	tools.ResultTarget
 	Parent string `json:"parent,omitempty"`
+	Nonce  string `json:"nonce"`
+	Tag    string `json:"tag"`
 }
 
-// resultCallbackFunc is tools.ToolDeps.ResultCallback.
-type resultCallbackFunc = func(sender string, t tools.ResultTarget) toolkit.AsyncCallback
+// resultDeliverFunc is tools.ToolDeps.ResultCallback.
+type resultDeliverFunc = func(ctx context.Context, sender string, t tools.ResultTarget, r *toolkit.Result) error
 
-// completionTarget is HostDeps.CompletionTarget for agentID's tools: the
-// target of a run started by call, or nil when its notices go to the call's
-// own Notify as before: the host has no late results (no Notify, no
-// ResultCallback) or the call has no chat to answer (an MCP call with no turn,
-// whose late result is dropped).
-func completionTarget(agentID string, cb resultCallbackFunc) func(*toolspec.ToolCall) json.RawMessage {
+// noticeHost is what delivers the notices of the runs of one base directory.
+type noticeHost struct {
+	dataDir string // Agency's data directory: the signing key and notice markers
+	base    string // the runner's base directory
+	run     *runner.Runner
+	deliver resultDeliverFunc
+}
+
+// completionTarget is HostDeps.CompletionTarget for agentID's tools on base:
+// the signed target of a run started by call, always set inside the agent
+// loop (deliver set), so the run resumes as agentID after a restart. A call
+// with no chat to answer (no Notify, or an MCP call with no turn) gets a
+// target with no channel: its notices go nowhere, as they did. Outside the
+// agent loop it is nil, and the notices go to the call's Notify.
+func completionTarget(dataDir, base, agentID string, deliver resultDeliverFunc) func(*toolspec.ToolCall) json.RawMessage {
 	return func(call *toolspec.ToolCall) json.RawMessage {
-		if cb == nil || call == nil || call.Notify == nil || call.Channel == "" || call.ChatID == "" {
+		if deliver == nil || call == nil {
 			return nil
 		}
 		ctx := call.Ctx
 		if ctx == nil {
 			ctx = context.Background()
 		}
+		project, ok := call.Args["project"].(string)
+		if !ok {
+			return nil // task_run and task_dispatch require it
+		}
 		billing, _ := tools.Billing(ctx)
 		t := target{
-			Channel: call.Channel, ChatID: call.ChatID, Agent: agentID,
-			Depth: toolsagents.SpawnDepth(ctx), Billing: billing, Origin: tools.Origin(ctx),
+			Agent: agentID, Depth: toolsagents.SpawnDepth(ctx), Billing: billing, Origin: tools.Origin(ctx),
 			Parent: hook.TaskID(ctx),
+		}
+		if call.Notify != nil && call.Channel != "" && call.ChatID != "" {
+			t.Channel, t.ChatID = call.Channel, call.ChatID
+		}
+		if err := signTarget(dataDir, base, project, &t); err != nil {
+			logger.WarnCF("maestro", "Maestro run target not signed; the run will not resume after a restart",
+				map[string]any{"agent": agentID, "project": project, "error": err.Error()})
+			return nil
 		}
 		b, err := json.Marshal(t)
 		if err != nil {
@@ -85,86 +111,117 @@ func completionTarget(agentID string, cb resultCallbackFunc) func(*toolspec.Tool
 	}
 }
 
-// decodeTarget reads a run's target.
-func decodeTarget(raw json.RawMessage) (target, error) {
+// openTarget reads a run's target and checks Agency signed it for a run of
+// project on base.
+func openTarget(dataDir, base, project string, raw json.RawMessage) (target, error) {
 	var t target
 	if len(raw) == 0 {
-		return t, errors.New("no target")
+		return t, errTargetForged
 	}
 	if err := json.Unmarshal(raw, &t); err != nil {
+		return t, errTargetForged
+	}
+	if err := verifyTarget(dataDir, base, project, t); err != nil {
 		return t, err
 	}
 	if t.Agent == "" {
-		return t, errors.New("target names no agent")
+		return t, errTargetForged
 	}
 	return t, nil
 }
 
-// noticeState is what this process did with one completion notice.
-type noticeState int
-
-const (
-	noticePending   noticeState = iota + 1 // handed on, not yet stored
-	noticeConfirmed                        // stored (or dropped for good) and confirmed
-)
-
-// handedNotices are the completion notices this process has handed on, by
-// base directory, project, run id and task set: Maestro may hand one over
-// again (at least once), and the agent must not get it twice.
+// handedNotices are the completion notices this process has handed on and
+// not yet seen stored, by base directory, project, run id and task set:
+// Maestro may hand one over again (at least once), and this process does not
+// deliver it twice.
 var handedNotices = struct {
 	mu sync.Mutex
-	m  map[string]noticeState
-}{m: map[string]noticeState{}}
+	m  map[string]bool
+}{m: map[string]bool{}}
 
 func noticeKey(base string, d mmaestro.Delivery) string {
 	return base + "\x00" + d.Project + "\x00" + d.RunID + "\x00" + d.Path
 }
 
-// deliverNotice is HostDeps.Deliver for the runner run on base: it delivers
-// d to its target's conversation through cb and confirms it to Maestro once
-// it is stored. A notice already handed on is not delivered again; one
-// already confirmed is confirmed again, as Maestro asks of a repeat.
-func deliverNotice(base string, run *runner.Runner, cb resultCallbackFunc, d mmaestro.Delivery) {
-	confirm := func() { run.Delivered(d.Project, d.RunID, d.Path) }
-	key := noticeKey(base, d)
-	handedNotices.mu.Lock()
-	state, seen := handedNotices.m[key]
-	if !seen {
-		handedNotices.m[key] = noticePending
+// deliverNotice is HostDeps.Deliver: it delivers d to its target's
+// conversation and confirms it to Maestro once it is stored. A notice this
+// process is still handing on is not delivered again. After a restart, one
+// recorded as stored is only confirmed, and one handed on but not known to be
+// stored goes to the agent again, without its chat summary. A notice whose
+// target does not verify, or that goes nowhere, is confirmed without being
+// sent.
+func (h noticeHost) deliverNotice(d mmaestro.Delivery) {
+	fields := map[string]any{"project": d.Project, "run": d.RunID, "path": d.Path}
+	if d.RunID == "" {
+		// Maestro could not read its own payload: nothing identifies it, so
+		// nothing de-duplicates or confirms it.
+		h.send(d, fields, nil, false)
+		return
 	}
+	key := noticeKey(h.base, d)
+	handedNotices.mu.Lock()
+	if handedNotices.m[key] {
+		handedNotices.mu.Unlock()
+		logger.InfoCF("maestro", "Maestro completion notice handed over again; not delivered twice", fields)
+		return
+	}
+	handedNotices.m[key] = true
 	handedNotices.mu.Unlock()
-	if seen {
-		logger.InfoCF("maestro", "Maestro completion notice handed over again; not delivered twice",
-			map[string]any{"project": d.Project, "run": d.RunID, "path": d.Path, "confirmed": state == noticeConfirmed})
-		if state == noticeConfirmed {
+
+	marker := noticeMarker(h.dataDir, key)
+	confirm := sync.OnceFunc(func() {
+		writeMark(marker, markStored)
+		h.run.Delivered(d.Project, d.RunID, d.Path)
+		clearMark(marker)
+		handedNotices.mu.Lock()
+		delete(handedNotices.m, key)
+		handedNotices.mu.Unlock()
+	})
+	switch readMark(marker) {
+	case markStored:
+		logger.InfoCF("maestro", "Maestro completion notice already stored before a restart; confirmed", fields)
+		confirm()
+	case markHanded:
+		h.send(d, fields, confirm, true)
+	default:
+		writeMark(marker, markHanded)
+		h.send(d, fields, confirm, false)
+	}
+}
+
+// send hands d on; confirm (nil for none) is called once it is stored or
+// dropped for good. resent: an earlier process handed it on, so the chat
+// does not get its summary again.
+func (h noticeHost) send(d mmaestro.Delivery, fields map[string]any, confirm func(), resent bool) {
+	settle := func() {
+		if confirm != nil {
 			confirm()
 		}
+	}
+	t, err := openTarget(h.dataDir, h.base, d.Project, d.Target)
+	switch {
+	case err != nil:
+		fields["reason"] = err.Error()
+		logger.WarnCF("maestro", "Maestro completion notice not delivered", fields)
+		settle()
+		return
+	case t.Channel == "" || d.Result == nil || h.deliver == nil:
+		// Started with no chat to answer: nobody is told, as before.
+		logger.InfoCF("maestro", "Maestro completion notice has no conversation to go to", fields)
+		settle()
 		return
 	}
-
-	stored := sync.OnceFunc(func() {
-		handedNotices.mu.Lock()
-		handedNotices.m[key] = noticeConfirmed
-		handedNotices.mu.Unlock()
-		confirm()
-	})
-	t, err := decodeTarget(d.Target)
-	if err != nil || cb == nil || d.Result == nil {
-		// Nobody can receive it: dropped for good, as a message the agent
-		// loop drops is, so Maestro does not keep it.
-		reason := "no result"
-		if err != nil {
-			reason = err.Error()
-		} else if cb == nil {
-			reason = "no late-result delivery"
-		}
-		logger.WarnCF("maestro", "Maestro completion notice dropped: it cannot be delivered",
-			map[string]any{"project": d.Project, "run": d.RunID, "path": d.Path, "reason": reason})
-		stored()
-		return
+	res := toolkit.ResultFromSpec(d.Result, nil)
+	res.Silent = res.Silent || resent
+	ctx := context.Background()
+	if confirm != nil {
+		ctx = tools.WithResultReceipt(ctx, confirm)
 	}
-	ctx := tools.WithResultReceipt(context.Background(), stored)
-	cb(noticeSender, t.ResultTarget)(ctx, toolkit.ResultFromSpec(d.Result, nil))
+	if err := h.deliver(ctx, noticeSender, t.ResultTarget, res); err != nil {
+		// It stays owed: Maestro hands it over again after a restart.
+		fields["error"] = err.Error()
+		logger.WarnCF("maestro", "Maestro completion notice could not be handed to the agent; it is delivered again after a restart", fields)
+	}
 }
 
 // dispatcherKey carries the dispatcher a resumed run dispatches through.
@@ -182,11 +239,13 @@ func withDispatcher(ctx context.Context, d *swapDispatcher) context.Context {
 // when its tools are registered. It is the task supervisor's Maestro pass, on
 // its schedule and limits: a run is resumed at most global.TaskMaxRestarts
 // times, global.TaskRetryDelay after it last started, then given up, and its
-// caller is told. A run whose agent is gone, or that was started in a task
-// interrupted too (interrupted), is not resumed. Completion notices owed from
-// before the restart are delivered again. cb delivers the notices; cfg is the
-// current configuration.
-func Supervise(cfg *config.Config, cb resultCallbackFunc, interrupted func(agentID, taskID string, since time.Time) bool) {
+// caller is told. A run is resumed only as the agent its signed target names,
+// and not when that agent is gone, works in another workspace, or started it
+// in a task that was interrupted too (interrupted reports that of a task id,
+// wherever its record is). Completion notices owed from before the restart
+// are delivered again. deliver delivers the notices; cfg is the current
+// configuration. It returns once every resumed run has started.
+func Supervise(cfg *config.Config, deliver resultDeliverFunc, interrupted func(taskID string, since time.Time) bool) {
 	type baseRunner struct {
 		base string
 		run  *runner.Runner
@@ -209,65 +268,70 @@ func Supervise(cfg *config.Config, cb resultCallbackFunc, interrupted func(agent
 	}
 	runners.mu.Unlock()
 
+	dataDir := ""
+	if cfg != nil {
+		dataDir = cfg.DataDir()
+	}
 	// Recover calls Attach and the sinks on this goroutine: no lock is held.
 	for _, br := range list {
+		h := noticeHost{dataDir: dataDir, base: br.base, run: br.run, deliver: deliver}
 		br.run.Recover(runner.RecoverOptions{
 			Resume:      true,
 			MaxResumes:  global.TaskMaxRestarts,
 			ResumeDelay: global.TaskRetryDelay,
 			Attach: func(ri runner.RunInfo) runner.Attachment {
-				return attach(cfg, br.base, br.run, cb, interrupted, ri)
+				return h.attach(cfg, interrupted, ri)
 			},
 		})
 	}
 }
 
-// attach is RecoverOptions.Attach for run on base: the context and sink of the
-// interrupted run ri, rebuilt from its target, or why it is not resumed. It
-// reads the configuration and at most one task record.
-func attach(cfg *config.Config, base string, run *runner.Runner, cb resultCallbackFunc,
-	interrupted func(agentID, taskID string, since time.Time) bool, ri runner.RunInfo,
-) runner.Attachment {
-	t, err := decodeTarget(ri.Target)
-	if err != nil {
-		if len(ri.Target) == 0 {
-			// Started with no conversation to report to: it is resumed and
-			// tells nobody, as it would have.
-			return runner.Attachment{}
-		}
-		return runner.Attachment{Abandon: reasonTargetUnusable}
+// attach is RecoverOptions.Attach for the runs on h.base: the context and sink
+// of the interrupted run ri, rebuilt from its signed target, or why it is not
+// resumed. It reads the configuration and at most a few task records.
+func (h noticeHost) attach(cfg *config.Config, interrupted func(taskID string, since time.Time) bool, ri runner.RunInfo) runner.Attachment {
+	abandon := func(reason string) runner.Attachment {
+		logger.WarnCF("maestro", "Maestro run interrupted by a restart is not resumed",
+			map[string]any{"project": ri.Project, "run": ri.ID, "path": ri.Path, "reason": reason})
+		return runner.Attachment{Abandon: reason}
 	}
-	switch {
-	case cfg == nil || cfg.AgentByID(t.Agent) == nil:
-		return runner.Attachment{Abandon: reasonAgentGone}
-	case !cfg.AgentHasMaestro(t.Agent):
-		return runner.Attachment{Abandon: reasonNoMaestro}
-	case t.Parent != "" && interrupted != nil && interrupted(t.Agent, t.Parent, ri.StartedAt):
-		return runner.Attachment{Abandon: reasonParentStopped}
+	t, err := openTarget(h.dataDir, h.base, ri.Project, ri.Target)
+	if err != nil {
+		return abandon(reasonNotOurs)
+	}
+	if cfg == nil || cfg.AgentByID(t.Agent) == nil {
+		return abandon(reasonAgentGone)
+	}
+	if !cfg.AgentHasMaestro(t.Agent) {
+		return abandon(reasonNoMaestro)
+	}
+	disp, base := agentRunner(t.Agent)
+	if disp == nil || base != h.base {
+		return abandon(reasonOtherWorkspace)
+	}
+	if t.Parent != "" && interrupted != nil && interrupted(t.Parent, ri.StartedAt) {
+		return abandon(reasonParentStopped)
 	}
 
 	ctx := toolsagents.WithSpawnDepth(context.Background(), t.Depth)
 	ctx = tools.WithBilling(ctx, t.Billing)
 	ctx = tools.WithOrigin(ctx, t.Origin)
-	if d := agentDispatcher(t.Agent); d != nil {
-		ctx = withDispatcher(ctx, d)
-	}
+	ctx = withDispatcher(ctx, disp)
 	return runner.Attachment{
-		Ctx: ctx,
-		Notify: mmaestro.CompletionSink(ri.Target, func(d mmaestro.Delivery) {
-			deliverNotice(base, run, cb, d)
-		}),
+		Ctx:    ctx,
+		Notify: mmaestro.CompletionSink(ri.Target, h.deliverNotice),
 	}
 }
 
-// agentDispatcher is the dispatcher of agentID's runner, nil when it has none.
-func agentDispatcher(agentID string) *swapDispatcher {
+// agentRunner is the dispatcher and base directory of agentID's runner, nil
+// and "" when it has none.
+func agentRunner(agentID string) (*swapDispatcher, string) {
 	runners.mu.Lock()
 	defer runners.mu.Unlock()
 	for id, e := range runners.byAgent {
 		if config.SameAgentID(id, agentID) {
-			return e.disp
+			return e.disp, e.spec.base
 		}
 	}
-	return nil
+	return nil, ""
 }

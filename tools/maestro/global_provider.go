@@ -155,8 +155,9 @@ func (globalMaestroProvider) RegisterTools(deps toolspec.Deps) []toolspec.ToolDe
 		deliver func(mmaestro.Delivery)
 	)
 	if cd.ResultCallback != nil {
-		target = completionTarget(deps.AgentID, cd.ResultCallback)
-		deliver = func(d mmaestro.Delivery) { deliverNotice(base, run, cd.ResultCallback, d) }
+		h := noticeHost{dataDir: c.DataDir(), base: base, run: run, deliver: cd.ResultCallback}
+		target = completionTarget(h.dataDir, base, deps.AgentID, cd.ResultCallback)
+		deliver = h.deliverNotice
 	}
 	p := &mmaestro.Provider{}
 	defs := p.RegisterTools(toolspec.Deps{

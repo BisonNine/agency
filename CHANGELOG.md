@@ -254,15 +254,19 @@
   3 times. The model call that was cut off does not count against the task's
   limits. After the third resume an interruption ends it: the agent gets one
   notice that it "was interrupted by a restart and not resumed" (an error),
-  saying that `maestro_task_run` continues it. A run is not resumed, and
-  nobody is told, when the agent that started it is gone or no longer has
-  Maestro, or when it was started in a sub-agent task that was itself
-  interrupted. A run that finished after a resume says "Resumed <n> time(s)
-  after an interruption." `maestro_task_status` lists interrupted, resuming
-  and stopped runs under `runs`, with `state` and `reason`. A run's
-  completion notice now reaches the agent even when Agency restarts before
-  the agent's conversation stores it, and the agent never gets the same
-  notice twice.
+  saying that `maestro_task_run` continues it. A run resumes as the agent
+  that started it, with the same billing code. It is not resumed, and nobody
+  is told, when that agent is gone, no longer has Maestro or works in another
+  workspace, when it was started in a sub-agent task that was itself
+  interrupted, or when its record was not written by this Agency for that
+  workspace and project (Agency signs what it keeps there, with a key in
+  `internal/maestro-target.key`). A run that finished after a resume says
+  "Resumed <n> time(s) after an interruption." `maestro_task_status` lists
+  interrupted, resuming and stopped runs under `runs`, with `state` and
+  `reason`. A run's completion notice now reaches the agent even when Agency
+  restarts before the agent's conversation stores it; the chat gets its
+  summary once, and the agent gets the notice again only if Agency stopped
+  while handing it over.
 - **New tool `maestro_task_stop`** (Maestro 0.5.16; `project`, optional
   `path` and `force`). It stops the run or dispatch in progress on a task
   set, or every one in the project: nothing new starts, model calls already
