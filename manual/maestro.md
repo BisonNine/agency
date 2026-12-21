@@ -110,7 +110,7 @@ model calls already out finish and are kept, or, with `force`, are
 cancelled and not counted. The agent then gets a notice that the run was
 stopped. It is not an error: unfinished tasks wait, and `maestro_task_run`
 continues them. `maestro_task_stop` on a project with nothing running says
-"Nothing is running in project <name>." and changes nothing. It comes with
+`Nothing is running in project <name>.` and changes nothing. It comes with
 the Maestro suite, like `maestro_task_run`; **Denied tools** can remove it.
 
 **Results are marked as data.** The text of task results, task records,
