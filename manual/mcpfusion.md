@@ -51,7 +51,6 @@ In **Needs**, names in capitals are values for `fusion/env`; those with
 | `metar.json` | `metar` | aviation weather observations from aviationweather.gov | REST API | nothing |
 | `microsoft365.json` | `microsoft365` | mail, calendar, contacts and files in Microsoft 365, signed in per agent with a code | REST API | `MS365_CLIENT_ID` and `MS365_TENANT_ID` (from your Microsoft Entra app registration) |
 | `playwright.json` | `playwright`, `playwright_visible` | a web browser driven by the Playwright MCP server, without a window or on the desktop | MCP server (program) | Node.js (`npx`) and a web proxy at `127.0.0.1:8088`; optional `PLAYWRIGHT_USER_DATA_DIR`, `PLAYWRIGHT_VISIBLE_USER_DATA_DIR`, `XAUTHORITY` and `XDG_RUNTIME_DIR` |
-| `pwndoc.json` | `pwndoc` | a PwnDoc penetration-test reporting server | REST API | `PWNDOC_URL`, `PWNDOC_USERNAME` and `PWNDOC_PASSWORD` |
 | `trello.json` | `trello` | Trello boards, lists and cards | REST API | a Trello API key and token for each agent, entered with `agency-auth` |
 | `unifyem.json` | `unifyem` | a UnifyEM endpoint management server | REST API | `UNIFYEM_URL`, and a UnifyEM administrator username and password for each agent, entered with `agency-auth` |
 

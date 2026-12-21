@@ -82,7 +82,7 @@
   install): `clock.json` (command group `clock`, tool `clock_date`,
   which runs `/bin/date`), and from the MCPFusion project
   `microsoft365.json`, `google-workspace.json`, `google-search.json`,
-  `trello.json`, `elastic.json`, `pwndoc.json`, `unifyem.json`,
+  `trello.json`, `elastic.json`, `unifyem.json`,
   `playwright.json`, `metar.json` and `httpbin.json` (a minimal example).
   The manual's Fusion page lists each template, what it connects to and
   the `fusion/env` values or programs it needs.

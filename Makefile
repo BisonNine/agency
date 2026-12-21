@@ -421,7 +421,7 @@ update-deps:
 # the old copies, so a file taken off the list goes. Tests in
 # internal/fusiontemplates check the same, and that the copies equal the
 # module in go.mod.
-FUSION_TEMPLATES_SHIP := elastic.json google-search.json google-workspace.json httpbin.json metar.json microsoft365.json playwright.json pwndoc.json trello.json unifyem.json
+FUSION_TEMPLATES_SHIP := elastic.json google-search.json google-workspace.json httpbin.json metar.json microsoft365.json playwright.json trello.json unifyem.json
 FUSION_OWN_TEMPLATES := clock.json
 FUSION_TEMPLATES_DIR := internal/fusiontemplates/files
 FUSION_VENDORED_TEMPLATES = $(filter-out $(addprefix $(FUSION_TEMPLATES_DIR)/,$(FUSION_OWN_TEMPLATES)),$(wildcard $(FUSION_TEMPLATES_DIR)/*.json))
