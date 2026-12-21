@@ -15,11 +15,8 @@ folder of the data directory (`<AGENCY_HOME>/fusion-templates/`, by default
 package and a system install). Nothing in that folder is loaded: a template
 is used only once you copy or link it into `fusion/`.
 
-`clock.json` is Agency's own example. The others are every definition the
-MCPFusion project publishes in its `configs/` folder (and `httpbin.json`
-from `configs/examples/`), except `wxca.json`, which is deprecated, and
-`schema.json`, which is not a service definition and is out of date for
-the current format.
+`clock.json` is Agency's own example; the others come from the MCPFusion
+project, which publishes more definitions in its repository.
 
 In **Needs**, names in capitals are values for `fusion/env`; those with
 "optional" have a default.
@@ -27,42 +24,27 @@ In **Needs**, names in capitals are values for `fusion/env`; those with
 | File | Service or group | Connects to | Type | Needs |
 |---|---|---|---|---|
 | `clock.json` | `clock` | the `/bin/date` program on the Agency machine; a small example command group | Commands | nothing |
-| `commands.json` | `general_commands` | any program on the Agency machine, through `/bin/sh` or run directly | Commands | nothing; see the warning below |
 | `elastic.json` | `elasticsearch` | an Elasticsearch cluster: list indices and search | REST API | `ELASTICSEARCH_URL`, `ELASTICSEARCH_USERNAME` and `ELASTICSEARCH_PASSWORD` |
 | `google-search.json` | `google` | Google Programmable Search (the Custom Search JSON API) | REST API | `GOOGLE_SEARCH_APIKEY` and `GOOGLE_SEARCH_CX` |
 | `google-workspace.json` | `google` | Gmail, Calendar, Drive and Contacts in Google Workspace, signed in per agent with `agency-auth` | REST API | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (from a Google Cloud OAuth client) |
 | `httpbin.json` | `httpbin` | httpbin.org, a public service that echoes requests; a minimal example to start a definition from | REST API | nothing |
-| `kali.json` | `kali` | security testing programs on the Agency machine: nmap, gobuster, dirb, nikto, sqlmap, Metasploit, hydra, John the Ripper, WPScan and enum4linux | Commands | the programs, installed in `/usr/bin` (as on Kali Linux) |
-| `maestro.json` | `maestro` | a stand-alone Maestro program; see the note below | MCP server (program) | `/usr/local/bin/maestro` |
-| `mcpthermal.json` | `thermal1` | an MCP Thermal server at `http://127.0.0.1:9990/mcp` | MCP server (HTTP) | that server running |
 | `metar.json` | `metar` | aviation weather observations from aviationweather.gov | REST API | nothing |
 | `microsoft365.json` | `microsoft365` | mail, calendar, contacts and files in Microsoft 365, signed in per agent with a code | REST API | `MS365_CLIENT_ID` and `MS365_TENANT_ID` (from your Microsoft Entra app registration) |
 | `playwright.json` | `playwright`, `playwright_visible` | a web browser driven by the Playwright MCP server, without a window or on the desktop | MCP server (program) | Node.js (`npx`) and a web proxy at `127.0.0.1:8088`; optional `PLAYWRIGHT_USER_DATA_DIR`, `PLAYWRIGHT_VISIBLE_USER_DATA_DIR`, `XAUTHORITY` and `XDG_RUNTIME_DIR` |
 | `pwndoc.json` | `pwndoc` | a PwnDoc penetration-test reporting server | REST API | `PWNDOC_URL`, `PWNDOC_USERNAME` and `PWNDOC_PASSWORD` |
-| `simpledoc.json` | `simpledoc` | a SimpleDoc server at `http://127.0.0.1:9990/mcp` | MCP server (HTTP) | that server running |
-| `traccar.json` | `traccar` | a Traccar GPS tracking server: devices, positions and events | REST API | `TRACCAR_BASE` and `TRACCAR_TOKEN` |
 | `trello.json` | `trello` | Trello boards, lists and cards | REST API | a Trello API key and token for each agent, entered with `agency-auth` |
 | `unifyem.json` | `unifyem` | a UnifyEM endpoint management server | REST API | `UNIFYEM_URL`, and a UnifyEM administrator username and password for each agent, entered with `agency-auth` |
-| `wxus.json` | `wxus` | forecasts, current conditions and alerts from the US National Weather Service | REST API | nothing |
 
 Before you use one, read it, and change your copy where it does not fit:
 
-- **`maestro.json`**: Agency has Maestro built in. This template connects
-  a separate Maestro program, with its own projects and data, through
-  Fusion. Do not use it beside the built-in Maestro, or agents see two
-  sets of Maestro tools that do not share anything.
-- **`commands.json`** lets the agent run any command as the account
-  Agency runs under, with a shell. Grant it only to an agent you would
-  give that account's shell.
-- **`kali.json`** runs attack tools against any address the agent names.
-  Use it only against systems you are authorised to test.
 - **`google-search.json` and `google-workspace.json`** both define the
   service `google`; use one of them, or rename the service in your copy.
-- **`mcpthermal.json` and `simpledoc.json`** point at the same address;
-  set the address of your server in your copy.
 - **`playwright.json`** sends the browser's traffic through a proxy at
   `127.0.0.1:8088`; remove `--proxy-server` from your copy if you have
-  none.
+  none. Its default browser profile folders are named for another
+  project: set `PLAYWRIGHT_USER_DATA_DIR` and
+  `PLAYWRIGHT_VISIBLE_USER_DATA_DIR` in `fusion/env` to folders of your
+  own.
 
 Agency writes the folder again at every start, so it always matches the
 version that is running: after an install, an `apt` upgrade, `agency

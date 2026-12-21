@@ -20,13 +20,6 @@ import (
 	mcpfusion "go.bison9.com/mcpfusion/fusion"
 )
 
-// The files excluded from the MCPFusion module's configs/, and Agency's own
-// templates, as the Makefile names them; a change to either is deliberate.
-var (
-	wantExcluded = []string{"schema.json", "wxca.json"}
-	wantOwn      = []string{"clock.json"}
-)
-
 // makefileList returns the names the Makefile assigns to variable, sorted.
 func makefileList(t *testing.T, variable string) []string {
 	t.Helper()
@@ -77,33 +70,39 @@ func moduleConfigs(t *testing.T) map[string]string {
 	return files
 }
 
-// The embedded set is the MCPFusion module's configs/ (and configs/examples/)
-// minus the exclusions, plus Agency's own templates, and each vendored copy
-// equals the module's file; `make update-deps` refreshes them after an update.
+// Every file in the MCPFusion module's configs/ (and configs/examples/) is
+// a decision: in the Makefile's FUSION_TEMPLATES_SHIP or FUSION_TEMPLATES_SKIP,
+// never both. The embedded set is the shipped list plus Agency's own
+// templates, and each vendored copy equals the module's file; `make
+// update-deps` refreshes them after an update.
 func TestVendoredTemplates_MatchModule(t *testing.T) {
-	excluded := makefileList(t, "FUSION_TEMPLATES_EXCLUDE")
-	if !slices.Equal(excluded, wantExcluded) {
-		t.Errorf("FUSION_TEMPLATES_EXCLUDE = %v, want %v", excluded, wantExcluded)
-	}
+	ship := makefileList(t, "FUSION_TEMPLATES_SHIP")
+	skip := makefileList(t, "FUSION_TEMPLATES_SKIP")
 	own := makefileList(t, "FUSION_OWN_TEMPLATES")
-	if !slices.Equal(own, wantOwn) {
-		t.Errorf("FUSION_OWN_TEMPLATES = %v, want %v", own, wantOwn)
+	for _, name := range ship {
+		if slices.Contains(skip, name) {
+			t.Errorf("%s is in both FUSION_TEMPLATES_SHIP and FUSION_TEMPLATES_SKIP", name)
+		}
 	}
 
 	module := moduleConfigs(t)
-	want := slices.Clone(own)
 	for name, src := range module {
-		if slices.Contains(own, name) {
+		switch {
+		case slices.Contains(own, name):
 			t.Errorf("module file %s has the name of Agency's own template", src)
+		case !slices.Contains(ship, name) && !slices.Contains(skip, name):
+			t.Errorf("module file %s is new: add %s to FUSION_TEMPLATES_SHIP or FUSION_TEMPLATES_SKIP in the Makefile", src, name)
+		}
+	}
+	for _, name := range ship {
+		src, ok := module[name]
+		if !ok {
+			t.Errorf("shipped %s is not in the MCPFusion module; remove it from FUSION_TEMPLATES_SHIP", name)
 			continue
 		}
-		if slices.Contains(excluded, name) {
-			continue
-		}
-		want = append(want, name)
 		got, err := Read(name)
 		if err != nil {
-			t.Errorf("%s is in the module but not shipped; run `make update-deps`", name)
+			t.Errorf("%s is in FUSION_TEMPLATES_SHIP but not embedded; run `make update-deps`", name)
 			continue
 		}
 		data, err := os.ReadFile(src)
@@ -114,13 +113,15 @@ func TestVendoredTemplates_MatchModule(t *testing.T) {
 			t.Errorf("files/%s differs from %s; run `make update-deps`", name, src)
 		}
 	}
+
+	want := append(slices.Clone(ship), own...)
 	sort.Strings(want)
 	if got := Names(); !slices.Equal(got, want) {
 		t.Errorf("Names() = %v, want %v; run `make update-deps`", got, want)
 	}
-	for _, name := range excluded {
+	for _, name := range skip {
 		if _, err := Read(name); err == nil {
-			t.Errorf("excluded %s is shipped", name)
+			t.Errorf("%s is in FUSION_TEMPLATES_SKIP but embedded", name)
 		}
 	}
 }

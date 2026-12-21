@@ -143,12 +143,14 @@ Agency is an independent Go project; it began as a fork on 2026-03-20 (the READM
   creates these directories at every start; it does not migrate an older layout.
   **Fusion templates:** `fusion-templates/` (`config.FusionTemplatesPath()`) holds the
   Fusion service definitions this binary ships, embedded from
-  `internal/fusiontemplates/files/` (every `*.json` of the MCPFusion module's `configs/` and
-  `configs/examples/`, flat, less `FUSION_TEMPLATES_EXCLUDE` in the Makefile, copied by
-  `make update-deps` (`make fusion-templates`, which first removes the old copies so a file
-  dropped upstream goes, and fails on a name clash with `FUSION_OWN_TEMPLATES`) and checked
-  against the module version in `go.mod` by `TestVendoredTemplates_MatchModule`;
-  `clock.json`, a `/bin/date` command group, is ours). `TestTemplates_LoadAndMatchTheManual`
+  `internal/fusiontemplates/files/` (the files of the MCPFusion module's `configs/` and
+  `configs/examples/` named in the Makefile's `FUSION_TEMPLATES_SHIP`, flat; every upstream
+  file must be in it or in `FUSION_TEMPLATES_SKIP`, so a new one is a decision, not a silent
+  addition. `make update-deps` copies them (`make fusion-templates`, which fails on an
+  upstream file in neither list, a shipped file not found once, or a name clash with
+  `FUSION_OWN_TEMPLATES`, and first removes the old copies so a skipped file goes);
+  `TestVendoredTemplates_MatchModule` checks the same against the module version in
+  `go.mod`; `clock.json`, a `/bin/date` command group, is ours). `TestTemplates_LoadAndMatchTheManual`
   loads each in the Fusion engine and checks the table in `manual/mcpfusion.md`.
   Nothing loads from it: Fusion reads only `fusion/`, where the operator copies or links a
   template (a link is skipped by `perms.Enforce`, which sets the template itself to the
