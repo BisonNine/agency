@@ -784,10 +784,10 @@ func TestTaskModelHost_ResultShapeEveryKind(t *testing.T) {
 		req  global.SpawnRequest
 		want []string
 	}{
-		{global.SpawnRequest{Kind: "text", Task: "hi"}, []string{"kind text): ok.", "Model: chat-a", "/text-", "Text:\n" + untrusted.Notice(global.SourceTaskModel) + "\n<<<UNTRUSTED_CONTENT id=", "\nthe answer\n<<<END_UNTRUSTED_CONTENT id="}},
+		{global.SpawnRequest{Kind: "text", Task: "hi"}, []string{"kind text): ok.", "Model: chat-a", "/text-", "Text (the task's output; use it to continue your work):\n" + untrusted.Notice(global.SourceTaskModel) + "\n<<<UNTRUSTED_CONTENT id=", "\nthe answer\n<<<END_UNTRUSTED_CONTENT id="}},
 		{global.SpawnRequest{Kind: "image", Task: "draw it"}, []string{"kind image): ok.", "Model: chat-a", ".png", "msg_send_file"}},
 		{global.SpawnRequest{Kind: "tts", Task: "Hello Bob"}, []string{"kind tts): ok.", "Model: tts-1", "/speech-", ".mp3", "msg_send_file"}},
-		{global.SpawnRequest{Kind: "stt", Files: []string{"files/clip.ogg"}}, []string{"kind stt): ok.", "Model: whisper", "/transcript-", "Text:\n" + untrusted.Notice(global.SourceSpeechToText) + "\n<<<UNTRUSTED_CONTENT id=", "hello from the audio"}},
+		{global.SpawnRequest{Kind: "stt", Files: []string{"files/clip.ogg"}}, []string{"kind stt): ok.", "Model: whisper", "/transcript-", "Text (the task's output; use it to continue your work):\n" + untrusted.Notice(global.SourceSpeechToText) + "\n<<<UNTRUSTED_CONTENT id=", "hello from the audio"}},
 	} {
 		wait := tc.req
 		wait.Mode, wait.Label = global.SpawnAndWait, "w-"+tc.req.Kind

@@ -175,7 +175,7 @@ func (c *forumController) writePreviousDecisions(b *strings.Builder, layerID str
 	if len(prev) == 0 {
 		return
 	}
-	fmt.Fprintf(b, "\n%s\n", headingDecisions)
+	fmt.Fprintf(b, "\n%s\n%s\n", headingDecisions, previousDecisionsTask)
 	for _, d := range prev {
 		data, err := json.Marshal(d.Decision)
 		if err != nil {

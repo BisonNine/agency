@@ -121,11 +121,11 @@ func TestCtlDeltaMessages(t *testing.T) {
 
 	first := f.ctlOne("alice", "first", 1, false).Message
 	ctlContains(t, "first message", first, headingBrief, "BRIEF-PURPOSE", "BRIEF-CONSTRAINT", headingInstructions, "PRIV-ALICE",
-		headingLayer, "LAYER-first", headingInputs, "### Source \"notes\"", ctlWrap(sourceDocument, "SOURCE-NOTES"), headingReply)
+		headingLayer, "LAYER-first", headingInputs+"\n"+inputsTask+"\n\n### Source \"notes\"", ctlWrap(sourceDocument, "SOURCE-NOTES"), headingReply)
 	ctlLacks(t, "first message", first, "PRIV-BOB")
 
 	later := f.ctlOne("alice", "first", 2, false).Message
-	ctlContains(t, "later message", later, headingNew, ctlWrap(sourceParticipant, ctlMark("bob", "first", 1)))
+	ctlContains(t, "later message", later, headingNew+"\n"+eventsTask+"\n", ctlWrap(sourceParticipant, ctlMark("bob", "first", 1)))
 	ctlLacks(t, "later message", later, "BRIEF-PURPOSE", "PRIV-ALICE", "LAYER-first", "SOURCE-NOTES", ctlMark("alice", "first", 1))
 
 	next := f.ctlOne("alice", "second", 1, false).Message
@@ -152,7 +152,7 @@ func TestCtlSingleShotFullContext(t *testing.T) {
 				ctlWrap(sourceOwnReply, ctlMark("bob", "talk", r)), "You (Bob), round")
 		}
 		if round > 1 {
-			ctlContains(t, "single_shot message", msg, headingSoFar)
+			ctlContains(t, "single_shot message", msg, headingSoFar+"\n"+eventsTask+"\n")
 			alice := f.ctlOne("alice", "talk", round, false).Message
 			ctlLacks(t, "memory participant", alice, "BRIEF-PURPOSE", "SOURCE-NOTES", ctlMark("bob", "talk", round-2))
 		}
@@ -216,7 +216,7 @@ func TestCtlRepairSingleShot(t *testing.T) {
 	_, st := f.run()
 	ctlWant(t, "status", st, StatusCompleted)
 	repair := f.msg.all()[1].Message
-	ctlContains(t, "single_shot repair", repair, "BRIEF-PURPOSE", "LAYER-review", "SOURCE-NOTES", headingPreviousReply, ctlWrap(sourceOwnReply, "not json BAD-REPLY"), headingRejected)
+	ctlContains(t, "single_shot repair", repair, "BRIEF-PURPOSE", "LAYER-review", "SOURCE-NOTES", headingPreviousReply+"\n"+previousReplyTask+"\n"+ctlWrap(sourceOwnReply, "not json BAD-REPLY"), headingRejected)
 }
 
 // Exhausting max_attempts_per_turn fails the run; nothing is published.

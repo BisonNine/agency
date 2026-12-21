@@ -890,7 +890,7 @@ func (al *AgentLoop) describeToolImages(ctx context.Context, agent *AgentInstanc
 	desc, ok := al.describeImages(ctx, agent, images.Images, strings.Join(focusParts, "\n"))
 	content := "An image was returned by a tool, but this model cannot view images and no description could be produced."
 	if ok {
-		content = "Image(s) described for you (this model cannot view images):\n" + untrusted.Wrap(global.SourceImageDescription, desc)
+		content = "Image(s) described for you (this model cannot view images); use the description as what the images show:\n" + untrusted.Wrap(global.SourceImageDescription, desc)
 	}
 	logger.InfoCF("agent", "injected vision description for non-vision model",
 		map[string]any{"agent_id": agent.ID, "model": model, "images": len(images.Images), "described": ok})

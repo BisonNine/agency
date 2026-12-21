@@ -310,7 +310,7 @@ func TestDescribeToolImages_FencesFocusAndDescription(t *testing.T) {
 	if !strings.Contains(stub.gotPrompt, "<<<UNTRUSTED_CONTENT id=") || strings.Contains(stub.gotPrompt, "<|im_start|>") {
 		t.Errorf("vision side-model prompt did not fence/neutralise UserMessage:\n%s", stub.gotPrompt)
 	}
-	const prefix = "Image(s) described for you (this model cannot view images):\n"
+	const prefix = "Image(s) described for you (this model cannot view images); use the description as what the images show:\n"
 	_, rest, hasPrefix := strings.Cut(got, prefix)
 	gotSource, inner, wrapped := untrusted.UnwrapSource(rest)
 	if wrapped && gotSource != global.SourceImageDescription {

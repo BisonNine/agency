@@ -345,7 +345,7 @@ func taskResultText(rec *TaskRecord, res *TaskModelResult, runErr error) string 
 		if rec.Kind == TaskKindSTT {
 			source = global.SourceSpeechToText
 		}
-		b.WriteString("Text:\n")
+		b.WriteString("Text (the task's output; use it to continue your work):\n")
 		b.WriteString(untrusted.Wrap(source, res.Text))
 	}
 	return strings.TrimRight(b.String(), "\n")

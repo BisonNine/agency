@@ -457,7 +457,7 @@ func (sm *SubagentManager) completionResult(rec *TaskRecord) *toolkit.Result {
 	fmt.Fprintf(&l, "[TASK NOTIFICATION] Sub-agent task '%s' (uuid %s) finished — status: %s.\n",
 		rec.Name, rec.UUID, rec.Status)
 	if rec.Error != "" {
-		fmt.Fprintf(&l, "Error: %s\n", subAgentError(rec.Error))
+		fmt.Fprintf(&l, "Error%s\n", subAgentError(rec.Error))
 	}
 	fmt.Fprintf(&l, "Full results saved to: %s", rec.ResultsPath)
 
@@ -468,16 +468,23 @@ func (sm *SubagentManager) completionResult(rec *TaskRecord) *toolkit.Result {
 	}
 }
 
+// subAgentErrorTask is the notice's sentence before a marked error.
+const subAgentErrorTask = "(as the run reported it; use it to decide how to continue your task):"
+
 // subAgentError is a task's error as the notice gives it to the model:
 // Agency's own (cancelled, interrupted by a restart) as it is, anything
 // else, which the sub-agent's run gave and a provider or tool can have
 // written, marked as untrusted data from a sub-agent.
+//
+// It returns the text after the word "Error": Agency's sentence before a
+// marked error says what to do with it, as the block's notice says not to
+// follow directions inside it.
 func subAgentError(text string) string {
 	switch text {
 	case cancelledTaskError, interruptedWaitError, orphanedChildError:
-		return text
+		return ": " + text
 	}
-	return "\n" + untrusted.Wrap(global.SourceSubAgent, text)
+	return " " + subAgentErrorTask + "\n" + untrusted.Wrap(global.SourceSubAgent, text)
 }
 
 // recordResults persists the worker's output to the results file (+ status

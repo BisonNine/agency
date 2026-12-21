@@ -254,7 +254,7 @@ func TestBuildPrompt(t *testing.T) {
 	}
 	// The whole item is one block naming the item as its source; the field
 	// headers are plain structure inside it.
-	want := fakeWrap(sourceItem, "[T0K] fields not present: \"from\"\n[T0K] field \"body\" (shortened)\nHello\n[T0K] field \"cc\" (empty)\n[T0K] field \"subject\"\nHi") + "\n"
+	want := itemTask + "\n" + fakeWrap(sourceItem, "[T0K] fields not present: \"from\"\n[T0K] field \"body\" (shortened)\nHello\n[T0K] field \"cc\" (empty)\n[T0K] field \"subject\"\nHi") + "\n"
 	if user != want {
 		t.Errorf("user =\n%q\nwant\n%q", user, want)
 	}
@@ -265,7 +265,7 @@ func TestBuildPrompt(t *testing.T) {
 func TestBuildPromptRetryNoteOutsideTheItem(t *testing.T) {
 	def := decodeMap(t, definition())
 	_, user := buildPrompt(def, instructions{}, itemData{fields: []Field{{Name: "body", Value: "Hello"}}}, "maybe", "T0K", fakeWrap)
-	block := fakeWrap(sourceItem, "[T0K] field \"body\"\nHello") + "\n"
+	block := itemTask + "\n" + fakeWrap(sourceItem, "[T0K] field \"body\"\nHello") + "\n"
 	if !strings.HasPrefix(user, block) || !strings.Contains(user[len(block):], `Your previous reply "maybe" is not one of the categories.`) {
 		t.Errorf("user =\n%s", user)
 	}
@@ -284,7 +284,11 @@ func TestBuildPromptContentCannotForgeBoundary(t *testing.T) {
 		t.Fatalf("delimiters %q and %q are not fresh 128-bit tokens", d1, d2)
 	}
 	_, user := buildPrompt(def, instructions{}, data, "", d1, untrusted.Wrap)
-	source, content, ok := untrusted.UnwrapSource(strings.TrimSuffix(user, "\n"))
+	task, item, _ := strings.Cut(user, "\n")
+	if task != itemTask {
+		t.Errorf("the request's task sentence is not the plain first line:\n%s", user)
+	}
+	source, content, ok := untrusted.UnwrapSource(strings.TrimSuffix(item, "\n"))
 	if !ok || source != sourceItem {
 		t.Fatalf("the item is not exactly one block naming %q:\n%s", sourceItem, user)
 	}

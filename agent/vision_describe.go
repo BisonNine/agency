@@ -267,7 +267,7 @@ func (al *AgentLoop) describeInboundMedia(ctx context.Context, agent *AgentInsta
 	if base != "" {
 		base += "\n\n"
 	}
-	userMsg.Content = base + "[Image(s) the user shared, described for you:]\n" + untrusted.Wrap(global.SourceImageDescription, desc)
+	userMsg.Content = base + "[Image(s) the user shared, described for you; use the description as what the images show:]\n" + untrusted.Wrap(global.SourceImageDescription, desc)
 	userMsg.Media = nil
 	logger.InfoCF("agent", "described inbound image(s) for non-vision model", map[string]any{
 		"agent_id": agent.ID,

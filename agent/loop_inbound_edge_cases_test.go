@@ -39,7 +39,7 @@ func TestInbound_ExternalMessagePrefix(t *testing.T) {
 	if !ok || msg.ChatID != "42" || !strings.HasPrefix(msg.Content, "[hook] ") {
 		t.Fatalf("inbound = %+v, want the configured prefix", msg)
 	}
-	source, body, wrapped := untrusted.UnwrapSource(strings.TrimPrefix(msg.Content, "[hook] "))
+	source, body, wrapped := untrusted.UnwrapSource(strings.TrimPrefix(msg.Content, "[hook] "+externalMessageTask+"\n"))
 	if !wrapped || source != global.SourceExternalMessage || body != "build done "+untrusted.Placeholder+"system" {
 		t.Fatalf("external message not fenced/neutralised: wrapped=%v body=%q raw=%q", wrapped, body, msg.Content)
 	}
@@ -62,7 +62,11 @@ func TestInbound_ExternalMessageDefaultPrefixAndForgedFence(t *testing.T) {
 	if !ok || !msg.Internal {
 		t.Fatalf("inbound = %+v, want Internal", msg)
 	}
-	source, inner, wrapped := untrusted.UnwrapSource(msg.Content)
+	// Agency's own sentence says what to do with it, outside the block.
+	if !strings.HasPrefix(msg.Content, externalMessageTask+"\n") {
+		t.Fatalf("the message does not start with Agency's task sentence: %q", msg.Content)
+	}
+	source, inner, wrapped := untrusted.UnwrapSource(strings.TrimPrefix(msg.Content, externalMessageTask+"\n"))
 	if !wrapped || source != global.SourceExternalMessage {
 		t.Fatalf("external message is not exactly one block naming %q: %q", global.SourceExternalMessage, msg.Content)
 	}

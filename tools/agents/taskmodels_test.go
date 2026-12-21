@@ -84,7 +84,7 @@ func TestSpawnTask_WaitResult(t *testing.T) {
 	for _, want := range []string{
 		"[TASK RESULT] Task 'sum'", "kind text): ok.", "Model: fast", "- files/generated/2026-11-09/text-1.md",
 		"msg_send_file", "Usage: 3 input and 5 output tokens", "Cost: $0.002", "Model slow failed: in cooldown for 1m0s",
-		"Text:\n" + untrusted.Notice(global.SourceTaskModel) + "\n<<<UNTRUSTED_CONTENT id=",
+		"Text (the task's output; use it to continue your work):\n" + untrusted.Notice(global.SourceTaskModel) + "\n<<<UNTRUSTED_CONTENT id=",
 	} {
 		if !strings.Contains(res.ForLLM, want) {
 			t.Errorf("result lacks %q:\n%s", want, res.ForLLM)
