@@ -596,7 +596,8 @@ PY
         "id": "alice",
         "name": "alice",
         "tools": ["*", "cogmem_*"],
-        "fusion": true
+        "fusion": true,
+        "maestro": { "enabled": true }
       },
       {
         "id": "bob",
@@ -733,6 +734,8 @@ PY
       "classifier_test",
       "classifier_rerun",
       "classifier_activity",
+      "maestro_project_create",
+      "maestro_task_stop",
       "fusiontest"
     ]
   }

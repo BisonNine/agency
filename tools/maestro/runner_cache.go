@@ -48,7 +48,17 @@ func newSwapDispatcher(d *dispatcher) *swapDispatcher {
 
 func (s *swapDispatcher) set(d *dispatcher) { s.cur.Store(d) }
 
+// Dispatch dispatches through the latest registration's dispatcher, or, for a
+// run resumed after a restart, through that of the agent that started it
+// (withDispatcher).
 func (s *swapDispatcher) Dispatch(ctx context.Context, req *mllm.DispatchRequest) (*mllm.DispatchResult, error) {
+	if o, ok := ctx.Value(dispatcherKey{}).(*swapDispatcher); ok && o != nil {
+		// The worker's own runs choose their dispatcher afresh.
+		ctx = context.WithValue(ctx, dispatcherKey{}, (*swapDispatcher)(nil))
+		if o != s {
+			return o.Dispatch(ctx, req)
+		}
+	}
 	return s.cur.Load().Dispatch(ctx, req)
 }
 

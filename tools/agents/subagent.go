@@ -606,6 +606,17 @@ func (sm *SubagentManager) parentInterrupted(dir string, rec *TaskRecord) bool {
 	return false
 }
 
+// TaskInterrupted reports that task id, in this manager's tasks folder, was
+// interrupted as parentInterrupted judges it for work it started at since:
+// that work's result has no one to go to, as for a sub-agent task started in
+// it. Used for Maestro runs interrupted by a restart.
+func (sm *SubagentManager) TaskInterrupted(id string, since time.Time) bool {
+	if sm == nil || id == "" {
+		return false
+	}
+	return sm.parentInterrupted(sm.tasksDir(), &TaskRecord{Parent: id, CreatedAt: since.UTC().Format(time.RFC3339)})
+}
+
 // startedAfter reports that RFC 3339 time started is later than created;
 // false when either does not parse.
 func startedAfter(started, created string) bool {

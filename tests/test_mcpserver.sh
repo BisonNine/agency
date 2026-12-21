@@ -1728,6 +1728,30 @@ if [ -n "$FUSION_SERVICE" ]; then
 fi
 
 ################################################################################
+# The agent behind UNGRANTED_SERVICE_TOKEN (alice) has Maestro on. task_stop
+# comes with the suite: on a project with nothing running it says so and
+# changes nothing.
+
+if [ -n "$UNGRANTED_SERVICE_TOKEN" ]; then
+    print_section "9. Maestro task_stop (service token of an agent with Maestro)"
+    MAESTRO_PROJECT="probe-stop-$$"
+    mp=$("$PROBE_PATH" -url "$FULL_URL" -transport http \
+        -call maestro_project_create -params "$(printf '{"name":"%s","title":"Probe","disclaimer_template":"none","session_token":"%s"}' "$MAESTRO_PROJECT" "$UNGRANTED_SERVICE_TOKEN")" 2>&1)
+    echo "  9.1 task_stop with nothing running says so"
+    ms=$("$PROBE_PATH" -url "$FULL_URL" -transport http \
+        -call maestro_task_stop -params "$(printf '{"project":"%s","session_token":"%s"}' "$MAESTRO_PROJECT" "$UNGRANTED_SERVICE_TOKEN")" 2>&1)
+    if grep -qF "Nothing is running in project $MAESTRO_PROJECT." <<<"$ms" && ! grep -qi "Tool call failed" <<<"$ms"; then
+        echo "    ${GREEN}PASS${NC}: nothing is running"
+        PASS_COUNT=$((PASS_COUNT + 1))
+    else
+        echo "    ${RED}FAIL${NC}: task_stop did not report an idle project"
+        echo "$mp" | head -5 | sed 's/^/      /'
+        echo "$ms" | head -10 | sed 's/^/      /'
+        FAIL_COUNT=$((FAIL_COUNT + 1))
+    fi
+fi
+
+################################################################################
 # Summary
 ################################################################################
 

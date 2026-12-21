@@ -61,7 +61,10 @@ parameters it passed (optional ones absent or at their default when left out),
 a call without `name` is refused, `fusiontest_fail` comes back as an error
 result with its exit code and output, and the agent with Fusion on and nothing
 listed is refused. The capabilities test (below) and `tests/toollist` load the same
-`test.json`. `probe` must be on `PATH`
+`test.json`. The gate's agent alice has Maestro on (`maestro_project_create`
+and `maestro_task_stop` are on `/internal`): section 9 creates a project and
+checks that `task_stop` with nothing running answers "Nothing is running in
+project <name>.". `probe` must be on `PATH`
 (or set `PROBE_PATH`); if it is not found this section counts as a failure,
 because the full suite did not run. Every test gateway runs with the
 variables in `tests/lib/gateway_env.sh` exported empty, so it never takes the

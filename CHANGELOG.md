@@ -94,6 +94,19 @@
   untrusted folder"; matches in the agent's own files and the result's
   header stay plain. They used to be shown unmarked.
 
+- **Maestro marks other models' and files' text as data** (Maestro
+  0.5.16). A worker's answer in the QA prompt, QA's answer in the revision
+  prompt, and knowledge-base records in a task's prompt now reach the model
+  in an untrusted block naming "a Maestro worker", "a Maestro QA reviewer"
+  or "a knowledge base", each after a line of Maestro's saying what to do
+  with it. Before, a worker's output or a file could carry instructions the
+  next model took as its own.
+- **BREAKING: Maestro's `project_log_append` and `project_log_get` refuse a
+  `task` containing `/` or `\`** (`invalid task "<task>": must not contain
+  / or \`; Maestro 0.5.16). Such a value could read or write a `.log` file
+  outside the project's results folder. Migration: name the task without a
+  path separator, for example by its UUID.
+
 ### Added
 
 - **Every model has an id, and `agent_spawn` accepts it.** Each entry in
@@ -233,6 +246,39 @@
   relaunched", or "superseded by task <uuid>" once the new call has taken its
   file over.
   `output` with another kind, or without `kind`, is refused.
+
+- **Maestro runs resume after a restart** (Maestro 0.5.16). A
+  `maestro_task_run` or `maestro_task_dispatch` cut off by a restart, a crash
+  or a reboot is resumed automatically by the task supervisor, under the
+  sub-agent tasks' limits: at least 5 minutes after it last started, at most
+  3 times. The model call that was cut off does not count against the task's
+  limits. After the third resume an interruption ends it: the agent gets one
+  notice that it "was interrupted by a restart and not resumed" (an error),
+  saying that `maestro_task_run` continues it. A run is not resumed, and
+  nobody is told, when the agent that started it is gone or no longer has
+  Maestro, or when it was started in a sub-agent task that was itself
+  interrupted. A run that finished after a resume says "Resumed <n> time(s)
+  after an interruption." `maestro_task_status` lists interrupted, resuming
+  and stopped runs under `runs`, with `state` and `reason`. A run's
+  completion notice now reaches the agent even when Agency restarts before
+  the agent's conversation stores it, and the agent never gets the same
+  notice twice.
+- **New tool `maestro_task_stop`** (Maestro 0.5.16; `project`, optional
+  `path` and `force`). It stops the run or dispatch in progress on a task
+  set, or every one in the project: nothing new starts, model calls already
+  out finish and are kept (with `force=true` they are cancelled and not
+  counted), and the agent gets one notice per task set that the run "was
+  stopped by task_stop". That notice is not an error and raises no alert;
+  unfinished tasks wait and `maestro_task_run` continues them. An
+  interrupted run it stops is never resumed. With nothing to stop it answers
+  "Nothing is running in project <name>.". It is part of the Maestro suite,
+  like `maestro_task_run`, with no switch of its own; **Denied tools** can
+  remove it.
+- Maestro's tool schemas now declare arguments the tools already took:
+  `max_worker` and `max_qa` on `maestro_taskset_create` and
+  `maestro_taskset_update`, `items` on `maestro_list_create`, `tags` on the
+  list item tools, `task` on `maestro_project_log_append` and
+  `maestro_project_log_get`, and `qa_verdict` on `maestro_task_report`.
 
 ### Changed
 
@@ -444,6 +490,47 @@
   marked and no longer counts among the rows needing action. In the full
   report, each agent's **Untrusted input exposure** setting is now **Shell
   access with outside input** and is no longer highlighted.
+
+- **BREAKING: Maestro tool results that hold others' text are one
+  untrusted block** (Maestro 0.5.16). The results of `maestro_task_result_get`,
+  `maestro_task_results`, `maestro_task_get`, `maestro_task_list`,
+  `maestro_taskset_get`, `maestro_taskset_list`, `maestro_task_report`,
+  `maestro_report_get` (reading a report), `maestro_file_get`,
+  `maestro_file_list` and `maestro_file_search` on project files, the list
+  tools that read items, and `maestro_project_log_get` are now the
+  untrusted-block notice line, then the JSON (or the report text) between the
+  `<<<UNTRUSTED_CONTENT id=…>>>` and `<<<END_UNTRUSTED_CONTENT id=…>>>`
+  marker lines. Agency does not wrap them again. In a completion notice each
+  task's error is a block of its own after the task's line. Migration: an MCP
+  client or script that parses these results takes the text between the two
+  marker lines first (in Go, `untrusted.Unwrap` from
+  `go.bison9.com/agent/toolkit/untrusted`). Model control tokens inside are
+  replaced by `[removed-token]`, so a file read with `maestro_file_get` and
+  written back whole with `maestro_file_put` can differ: change files with
+  `maestro_file_edit`.
+- **BREAKING: Maestro refuses changes under a run** (Maestro 0.5.16).
+  `maestro_taskset_reset`, `maestro_taskset_delete` and `maestro_task_delete`
+  refuse while a run or dispatch is in progress on the task set ("…: a run or
+  dispatch is in progress on task set: <path>; wait for it to finish"), and
+  `maestro_project_rename` and `maestro_project_delete` while one is in
+  progress or awaits delivery in the project. Migration: wait for the run's
+  notice, or stop it with `maestro_task_stop`, then try again.
+- **BREAKING: Maestro checks argument types and values** (Maestro 0.5.16).
+  Every Maestro tool refuses an argument of the wrong type (`<name> must be a
+  string`, `must be a number`, `must be true or false`) instead of using the
+  default; `parallel`, `skip_validation` and `complete` are now booleans;
+  `maestro_task_report` refuses an unknown `format` or `qa_verdict`;
+  `maestro_list_create`, the list item tools and `maestro_taskset_create`
+  and `maestro_taskset_update` refuse malformed `items`, `tags`, negative
+  limits and a `qa_response_template` that does not exist. The ignored
+  arguments `qa_severity` (`maestro_task_report`) and `qa_max_iterations`
+  (`maestro_task_create`) are removed. Migration: send each argument as its
+  schema declares; filter reports with `qa_verdict` or `qa_passed`.
+- A Maestro run started over the MCP host now reports to the agent's main
+  conversation, as a run started in a turn always has, instead of to the
+  session of the token that started it. A call with no chat to answer (no
+  turn) still gets no notice.
+- Updated Maestro to 0.5.16.
 
 ### Fixed
 

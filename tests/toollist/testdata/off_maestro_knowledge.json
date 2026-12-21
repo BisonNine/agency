@@ -771,7 +771,7 @@
     {
       "type": "function",
       "name": "maestro_file_get",
-      "description": "Read a file from a project, playbook, or reference domain. The reference domain (source=\"reference\") holds Maestro's built-in guidance - new to Maestro? Call start_here (or read 'start.md'), then explore 'phases/'. Note: to copy a file, use file_copy instead of get+put - it's more efficient and doesn't load content into the conversation.",
+      "description": "Read a file from a project, playbook, or reference domain. The reference domain (source=\"reference\") holds Maestro's built-in guidance - new to Maestro? Call start_here (or read 'start.md'), then explore 'phases/'. Note: to copy a file, use file_copy instead of get+put - it's more efficient and doesn't load content into the conversation. A project file comes back inside an untrusted-content block, with model control tokens such as [INST] replaced by [removed-token]: to change the file, use file_edit rather than writing back what you read.",
       "parameters": {
         "properties": {
           "byte_offset": {
@@ -857,7 +857,7 @@
     {
       "type": "function",
       "name": "maestro_file_put",
-      "description": "Create or update a file in a project or playbook. Reference is read-only. Note: to copy a file, use file_copy instead of get+put - it's more efficient and doesn't load content into the conversation.",
+      "description": "Create or update a file in a project or playbook. Reference is read-only. Note: to copy a file, use file_copy instead of get+put - it's more efficient and doesn't load content into the conversation. Do not change a project file by writing back content read with file_get: control tokens in it may have been replaced; use file_edit.",
       "parameters": {
         "properties": {
           "content": {
@@ -1016,6 +1016,13 @@
           "description": {
             "description": "List description (optional)",
             "type": "string"
+          },
+          "items": {
+            "description": "Initial items (optional). Each item is an object with title and content (strings, required), an optional id (string; an item without one gets an id as list_item_add assigns it, item-001, item-002, and so on, and two items with the same id are refused), and optional source_doc and section (strings), tags (array of strings), and complete (boolean). A value that is not an array of such objects is refused and no list is created.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
           },
           "list": {
             "description": "List name",
@@ -1203,8 +1210,8 @@
       "parameters": {
         "properties": {
           "complete": {
-            "description": "Filter by complete status (projects only): 'true', 'false', or '' (no filter)",
-            "type": "string"
+            "description": "Filter by complete status (projects only): true for complete items only, false for incomplete items only; omit for no filter",
+            "type": "boolean"
           },
           "limit": {
             "description": "Maximum number of items",
@@ -1267,6 +1274,13 @@
           "source_doc": {
             "description": "Source document reference (optional)",
             "type": "string"
+          },
+          "tags": {
+            "description": "Tags stored on the item, for list_item_search to filter on (optional)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "title": {
             "description": "Short item title (displayed in summaries)",
@@ -1377,8 +1391,8 @@
       "parameters": {
         "properties": {
           "complete": {
-            "description": "Filter by complete status (projects only): 'true', 'false', or '' (no filter)",
-            "type": "string"
+            "description": "Filter by complete status (projects only): true for complete items only, false for incomplete items only; omit for no filter",
+            "type": "boolean"
           },
           "limit": {
             "description": "Maximum number of results",
@@ -1415,6 +1429,13 @@
           "source_doc": {
             "description": "Filter by source document (exact match)",
             "type": "string"
+          },
+          "tags": {
+            "description": "Filter by tags: only items that have every one of these tags (exact, case-sensitive match) (optional)",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -1465,6 +1486,13 @@
           "source_doc": {
             "description": "New source document reference (optional)",
             "type": "string"
+          },
+          "tags": {
+            "description": "Replace the item's tags with these (optional; omit to keep them, an empty array removes them). Ignored when clear_tags is true.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "title": {
             "description": "New item title (optional)",
@@ -1686,6 +1714,10 @@
           "project": {
             "description": "Project name",
             "type": "string"
+          },
+          "task": {
+            "description": "Task identifier, such as a task UUID (optional). When given, the message goes to that task's own log, stored with the project's results, instead of the project log. Must not contain / or \\.",
+            "type": "string"
           }
         },
         "type": "object"
@@ -1707,6 +1739,10 @@
           },
           "project": {
             "description": "Project name",
+            "type": "string"
+          },
+          "task": {
+            "description": "Task identifier given to project_log_append (optional). When given, returns that task's own log instead of the project log. Must not contain / or \\.",
             "type": "string"
           }
         },
@@ -1941,10 +1977,6 @@
             "description": "Optional model hint for QA, passed to the host: one of the host agent's configured model aliases. Leave empty to use the host's default model. Unknown aliases fail the task without retry.",
             "type": "string"
           },
-          "qa_max_iterations": {
-            "description": "Maximum QA retry iterations",
-            "type": "number"
-          },
           "qa_prompt": {
             "description": "QA direct prompt text",
             "type": "string"
@@ -1964,7 +1996,7 @@
     {
       "type": "function",
       "name": "maestro_task_delete",
-      "description": "Delete a task by UUID.",
+      "description": "Delete a task by UUID. Refused while a run or dispatch is in progress on its task set.",
       "parameters": {
         "properties": {
           "project": {
@@ -2097,7 +2129,12 @@
       "parameters": {
         "properties": {
           "format": {
-            "description": "Output format: markdown (default) or json",
+            "description": "Output format: markdown (default; md is the same) or json. Any other value is refused.",
+            "enum": [
+              "markdown",
+              "md",
+              "json"
+            ],
             "type": "string"
           },
           "output": {
@@ -2113,11 +2150,16 @@
             "type": "string"
           },
           "qa_passed": {
-            "description": "Filter by QA passed status (optional)",
+            "description": "Shorthand for qa_verdict: true is pass, false is fail (optional). Tasks without QA enabled are always included. Refused if qa_verdict is also given and disagrees.",
             "type": "boolean"
           },
-          "qa_severity": {
-            "description": "Filter by QA severity (optional)",
+          "qa_verdict": {
+            "description": "Filter by QA verdict: pass, fail, or escalate (optional). Tasks without QA enabled are always included; tasks with QA enabled but no verdict yet are left out.",
+            "enum": [
+              "pass",
+              "fail",
+              "escalate"
+            ],
             "type": "string"
           },
           "status": {
@@ -2207,8 +2249,8 @@
             "type": "string"
           },
           "parallel": {
-            "description": "Override taskset parallel setting: 'true' or 'false' (optional, defaults to taskset setting)",
-            "type": "string"
+            "description": "Override the task set's parallel setting: true or false (optional; omit to use the task set's setting)",
+            "type": "boolean"
           },
           "path": {
             "description": "Task set path prefix to filter (optional)",
@@ -2229,7 +2271,7 @@
     {
       "type": "function",
       "name": "maestro_task_status",
-      "description": "Get current status of tasks in a project, including counts by status and whether a run is in progress.",
+      "description": "Get current status of tasks in a project, including counts by status, whether a run is in progress, and any interrupted runs (under runs) with the reason and what to do.",
       "parameters": {
         "properties": {
           "path": {
@@ -2245,6 +2287,31 @@
             "type": "string"
           }
         },
+        "type": "object"
+      }
+    },
+    {
+      "type": "function",
+      "name": "maestro_task_stop",
+      "description": "Stop a task_run or task_dispatch that is in progress, when its work is no longer wanted or is taking too long. No new task, QA review, or revision starts. Without force, the model calls already out finish and their results are kept; with force=true they are aborted and not counted. Tasks not finished stay waiting and finished tasks keep their results: call task_run later to continue (with the dispatch's path for a dispatch). Returns at once with each run or dispatch it found and what it did; the run then ends on its own, and its caller gets one completion notification with event \"stopped\". An interrupted run (its process stopped) is marked stopped and is not resumed. Without path, stops every run and dispatch in the project.",
+      "parameters": {
+        "properties": {
+          "force": {
+            "description": "Also abort the model calls already out, instead of letting them return (optional; default false). Aborted calls are not counted against max_worker or max_qa.",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "Task set path: stop only the run or dispatch working on this task set (optional; omit to stop every run and dispatch in the project)",
+            "type": "string"
+          },
+          "project": {
+            "description": "Project name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project"
+        ],
         "type": "object"
       }
     },
@@ -2333,6 +2400,14 @@
             "description": "Task set description",
             "type": "string"
           },
+          "max_qa": {
+            "description": "Maximum QA LLM calls per task, 1 to 5. Used only by tasks with QA enabled: when QA fails the work, the worker revises it and QA runs again until this many QA calls have been made. Default: 2; 0 or omitted uses the default.",
+            "type": "number"
+          },
+          "max_worker": {
+            "description": "Maximum worker LLM calls per task, 1 to 5. Every worker call counts: the first, each retry after a failed call or a response that fails schema validation, and each revision after QA fails. Default: 2; 0 or omitted uses the default.",
+            "type": "number"
+          },
           "parallel": {
             "description": "Enable parallel task execution. Set to true if tasks are independent and can run concurrently for efficiency. Default: false (sequential).",
             "type": "boolean"
@@ -2376,7 +2451,7 @@
     {
       "type": "function",
       "name": "maestro_taskset_delete",
-      "description": "Delete a task set and all its tasks.",
+      "description": "Delete a task set and all its tasks. Refused while a run or dispatch is in progress on the task set.",
       "parameters": {
         "properties": {
           "path": {
@@ -2430,7 +2505,7 @@
     {
       "type": "function",
       "name": "maestro_taskset_reset",
-      "description": "Reset tasks in a task set to waiting status. Requires 'mode' parameter to specify which tasks to reset.",
+      "description": "Reset tasks in a task set to waiting status. Requires 'mode' parameter to specify which tasks to reset. Refused while a run or dispatch is in progress on the task set.",
       "parameters": {
         "properties": {
           "delete_results": {
@@ -2467,9 +2542,17 @@
             "description": "New description (optional)",
             "type": "string"
           },
+          "max_qa": {
+            "description": "Maximum QA LLM calls per task, 1 to 5. Used only by tasks with QA enabled: when QA fails the work, the worker revises it and QA runs again until this many QA calls have been made. Omit to keep the current value; 0 resets it to the default, 2 (optional).",
+            "type": "number"
+          },
+          "max_worker": {
+            "description": "Maximum worker LLM calls per task, 1 to 5. Every worker call counts: the first, each retry after a failed call or a response that fails schema validation, and each revision after QA fails. Omit to keep the current value; 0 resets it to the default, 2 (optional).",
+            "type": "number"
+          },
           "parallel": {
-            "description": "Set parallel execution: 'true' or 'false'. Use true if tasks are independent (optional).",
-            "type": "string"
+            "description": "Set parallel execution: true or false. Use true if tasks are independent (optional; omit to keep the current setting).",
+            "type": "boolean"
           },
           "path": {
             "description": "Task set path",
@@ -2488,8 +2571,8 @@
             "type": "string"
           },
           "skip_validation": {
-            "description": "Set skip_validation: 'true' or 'false' (optional)",
-            "type": "string"
+            "description": "Set skip_validation: true or false (optional; omit to keep the current setting)",
+            "type": "boolean"
           },
           "title": {
             "description": "New title (optional)",
