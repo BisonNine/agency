@@ -115,7 +115,7 @@ func replyAudioRow(cfg *config.Config) assessRow {
 	dev := cfg.Channels.Device
 	value := dev.ReplyAudioModel()
 	if value == "" {
-		return assessRow{false, itemReplyAudio, "Off: channels.device.reply_audio.model is not set."}
+		return assessRow{false, itemReplyAudio, "Off: no speech model is set for device voice replies."}
 	}
 	name := cfg.ReplyAudioModelName(value)
 	if problem := cfg.ReplyAudioProblem(); problem != "" {

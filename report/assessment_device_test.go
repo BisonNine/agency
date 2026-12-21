@@ -124,8 +124,8 @@ func TestAssessment_ReplyAudioRow(t *testing.T) {
 		wantMark   string
 		wantStatus string
 	}{
-		{"absent", nil, nil, "", "Off: channels.device.reply_audio.model is not set."},
-		{"no model", &config.DeviceReplyAudioConfig{Voice: "alloy"}, nil, "", "Off: channels.device.reply_audio.model is not set."},
+		{"absent", nil, nil, "", "Off: no speech model is set for device voice replies."},
+		{"no model", &config.DeviceReplyAudioConfig{Voice: "alloy"}, nil, "", "Off: no speech model is set for device voice replies."},
 		{
 			"on", &config.DeviceReplyAudioConfig{Model: "GPT"},
 			[]config.TTSTaskModel{{Model: "GPT"}},
