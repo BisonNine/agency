@@ -22,6 +22,9 @@ const (
 	SourceSearchProvider = "a web search provider"
 	// SourceSkillsSearch is a skills registry search result.
 	SourceSkillsSearch = "a skills registry search"
+	// SourceSkillsRegistry is text a skills registry sent back in an error
+	// (its response body).
+	SourceSkillsRegistry = "a skills registry"
 	// SourceUntrustedFile is a file read or searched in a folder whose
 	// contents Agency does not trust: inbound attachments (tmp/), sub-agent
 	// output (tasks/), forum files (forums/), saved tool documents

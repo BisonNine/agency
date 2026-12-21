@@ -43,8 +43,9 @@
   naming "a web search provider"; when a call to an external MCP server
   fails in the client (a JSON-RPC error message, an HTTP response body), the
   server's text follows "MCP tool execution failed: failed to call tool:" in
-  a block naming the tool. Both used to be part of the error text as they
-  were.
+  a block naming the tool; when `skill_find` fails, a skills registry's
+  response body follows "skill search failed: …" in a block naming "a
+  skills registry". They used to be part of the error text as they were.
 - **A task model's output and a sub-agent's error reach the calling model
   marked as untrusted.** The text a task model returns (`agent_spawn` with
   `kind`) is now a block naming "a task model" ("a speech-to-text model" for
