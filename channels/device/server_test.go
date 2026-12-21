@@ -36,6 +36,8 @@ type emulator struct {
 	priv ed25519.PrivateKey
 	// caps are the connect caps it declares (none by default).
 	caps []string
+	// dialer, when set, dials instead of websocket.DefaultDialer.
+	dialer *websocket.Dialer
 }
 
 func newEmulator(t *testing.T) *emulator {
@@ -65,7 +67,11 @@ func (e *emulator) open(t *testing.T, wsURL, sharedToken string) (*websocket.Con
 // openWith is open with extra HTTP headers on the upgrade request.
 func (e *emulator) openWith(t *testing.T, wsURL, sharedToken string, header http.Header) (*websocket.Conn, connectResp) {
 	t.Helper()
-	conn, httpResp, err := websocket.DefaultDialer.Dial(wsURL, header)
+	dialer := websocket.DefaultDialer
+	if e.dialer != nil {
+		dialer = e.dialer
+	}
+	conn, httpResp, err := dialer.Dial(wsURL, header)
 	if httpResp != nil && httpResp.Body != nil {
 		if closeErr := httpResp.Body.Close(); closeErr != nil {
 			t.Errorf("close dial response body: %v", closeErr)

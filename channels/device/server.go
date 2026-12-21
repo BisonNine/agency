@@ -146,13 +146,15 @@ type liveConn struct {
 	ended []string
 
 	// replyAudio: the client declared CapReplyAudio and hello-ok told it
-	// voice replies are available. audio holds its voice replies still
-	// going out, each counted in audioWG; audioClosed, set when the
-	// connection ends, lets no new one start (guarded by mu).
-	replyAudio  bool
-	audio       map[*audioStream]struct{}
-	audioClosed bool
-	audioWG     sync.WaitGroup
+	// voice replies are available. audio holds its voice replies not yet
+	// done, in the order they go out, each counted in audioWG; audioClosed,
+	// set when the connection ends, lets no new one start; audioPlayhead is
+	// when the audio sent so far ends playing (pacing). Guarded by mu.
+	replyAudio    bool
+	audio         []*audioStream
+	audioClosed   bool
+	audioWG       sync.WaitGroup
+	audioPlayhead time.Time
 }
 
 // maxOpenRuns bounds the runs a connection keeps open: a run whose turn
@@ -174,6 +176,9 @@ type deviceRun struct {
 	// this run.
 	cancel   bool
 	aborting bool
+	// unspoken: the client asked to stop this run (chat.abort or /cancel),
+	// so its reply is never spoken, whenever it arrives.
+	unspoken bool
 	// Partial-text streaming state. streamed: deltas were emitted for the
 	// run; text accumulates the assistant text sent so far. emitChatReply
 	// consults streamed to avoid re-sending the assistant text.
@@ -1212,7 +1217,8 @@ func (s *Server) handleChatSend(ctx context.Context, lc *liveConn, req gatewaypr
 	lc.mu.Unlock()
 	if cmd == "cancel" {
 		// A /cancel stops the session's voice replies at once, before the
-		// agent has even seen it.
+		// agent has even seen it, and those of the runs it stops.
+		lc.muteRuns(scopeKey, "")
 		lc.silenceAudio(scopeKey, "")
 	}
 	lc.startRun(runID, scopeKey, cmd == "cancel")
@@ -1293,6 +1299,7 @@ func (s *Server) handleChatAbort(ctx context.Context, lc *liveConn, req gatewayp
 		s.refuseSessionKey(lc, req.ID, err)
 		return
 	}
+	lc.muteRuns(scopeKey, p.RunID)
 	runIDs := lc.abortableRuns(scopeKey, p.RunID)
 	// Voice replies stop before the response is queued, so no chunk of
 	// theirs follows it. A run whose only activity was its audio is
@@ -1339,6 +1346,18 @@ func (lc *liveConn) abortableRuns(scope, runID string) []string {
 		ids = append(ids, r.id)
 	}
 	return ids
+}
+
+// muteRuns marks the open runs the client asked to stop, runID's in scope
+// or with no runID every one in scope, so their replies are never spoken.
+func (lc *liveConn) muteRuns(scope, runID string) {
+	lc.mu.Lock()
+	defer lc.mu.Unlock()
+	for _, r := range lc.runs {
+		if r.scope == scope && (runID == "" || r.id == runID) {
+			r.unspoken = true
+		}
+	}
 }
 
 // maxDeviceAttachmentBytes caps a single decoded inbound attachment to keep a
@@ -2016,7 +2035,28 @@ func (s *Server) emitReplyFor(lc *liveConn, runID, sessionKey, content string, m
 	// clients speak the reply twice. Skip only the agent assistant full-text event
 	// for such runs — the lifecycle end and the authoritative "chat" final still
 	// fire.
+	// A client that asked for voice replies gets the final reply of an
+	// agent's run spoken, after the chat final, which says so (audio: true).
+	// Only then: a /cancel's reply, a device command's, a failed turn's, a
+	// reply with nothing to say and that of a run the client asked to stop
+	// are not spoken, and no other client's frames change. The stream is
+	// registered here, under mu, so a chat.abort either marks the run
+	// unspoken first or finds its stream.
+	var spoken, agentID string
+	if lc.replyAudio && s.speaker != nil && outcome == bus.OutcomeOK && !run.cancel {
+		// The scope is the agent's resolved main session; its agent may be
+		// one whose id is "main", which AgentIDFromSessionKey reads as none.
+		if parsed := routing.ParseAgentSessionKey(run.scope); parsed != nil {
+			agentID = parsed.AgentID
+			spoken = speakableText(content)
+		}
+	}
+	var voice *audioStream
+	var replaced []gatewayproto.AudioPayload
 	lc.mu.Lock()
+	if spoken != "" && !run.unspoken {
+		voice, replaced = lc.openAudioLocked(run.id, run.scope)
+	}
 	streamed := run.streamed
 	var agentTextFrameSeq, agentTextPayloadSeq uint64
 	if !streamed {
@@ -2034,6 +2074,10 @@ func (s *Server) emitReplyFor(lc *liveConn, runID, sessionKey, content string, m
 	run.chatSeq++
 	chatPayloadSeq := run.chatSeq
 	lc.mu.Unlock()
+	// Under audioReplace, the streams this reply's audio stopped end first.
+	for _, end := range replaced {
+		lc.cw.send(gatewayproto.NewEvent(gatewayproto.EventAudio, end, nil))
+	}
 
 	if s.opts.LogMessages {
 		logger.InfoCF("device", "chat reply out", map[string]any{
@@ -2075,25 +2119,6 @@ func (s *Server) emitReplyFor(lc *liveConn, runID, sessionKey, content string, m
 		"data":   map[string]any{"phase": "end"},
 	}, agentEndFrameSeq)
 
-	// A client that asked for voice replies gets the final reply of an
-	// agent's run spoken, after this event, which says so (audio: true).
-	// Only then: a /cancel's reply, a device command's, a failed turn's and
-	// a reply with nothing to say are not spoken, and no other client's
-	// frames change.
-	var voice *audioStream
-	var spoken string
-	// The scope is the agent's resolved main session; its agent may be
-	// one whose id is "main", which AgentIDFromSessionKey reads as none.
-	agentID := ""
-	if parsed := routing.ParseAgentSessionKey(run.scope); parsed != nil {
-		agentID = parsed.AgentID
-	}
-	if lc.replyAudio && s.speaker != nil && outcome == bus.OutcomeOK && !run.cancel && agentID != "" {
-		if spoken = speakableText(content); spoken != "" {
-			voice = lc.openAudio(runID, run.scope)
-		}
-	}
-
 	// "chat" final — transcript message for node/UI clients. usage/stopReason are
 	// payload-level per ChatFinalEventSchema; message carries role+content+flat text.
 	final := map[string]any{
@@ -2114,9 +2139,14 @@ func (s *Server) emitReplyFor(lc *liveConn, runID, sessionKey, content string, m
 		final["audio"] = true
 	}
 	sent := sendEvent("chat", final, chatFrameSeq)
-	if voice != nil {
+	switch {
+	case voice == nil:
+	case sent:
 		// Started once the chat final is queued: no chunk can go before it.
 		go s.speakReply(lc, voice, agentID, spoken)
+	default:
+		// Nobody to hear it: not synthesized.
+		lc.abandonAudio(voice)
 	}
 	return sent
 }

@@ -102,6 +102,29 @@ func (s *Server) replyAudioAnswer() *gatewayproto.HelloReplyAudio {
 	}
 }
 
+// What a new voice reply does while an earlier one of the same connection
+// is still going out: a device has one speaker, so only one stream plays
+// at a time. replyAudioPolicy picks the rule.
+const (
+	// audioQueue: the new reply's audio waits until the earlier stream has
+	// ended (its final event written), its synthesis running meanwhile. A
+	// connection holds at most maxAudioStreams streams; a reply beyond them
+	// is not spoken at all.
+	audioQueue = iota
+	// audioReplace: the new reply's audio stops the earlier stream, which
+	// ends with an interrupted final event.
+	audioReplace
+)
+
+// replyAudioPolicy is the rule in force (docs/device-protocol.md, "Voice
+// replies").
+const replyAudioPolicy = audioQueue
+
+// maxAudioStreams bounds, under audioQueue, the voice replies a connection
+// holds: the one going out and one waiting, so a burst of replies costs at
+// most two syntheses and holds at most two replies' audio.
+const maxAudioStreams = 2
+
 // audioStream is one run's voice reply on a connection, from its chat final
 // event until its last audio event is written or it is stopped.
 type audioStream struct {
@@ -109,13 +132,25 @@ type audioStream struct {
 	scope string
 	ctx   context.Context
 	stop  context.CancelFunc
+	// prev is the stream that goes out before this one (nil: none); this
+	// one sends nothing until prev is done.
+	prev *audioStream
+	// done is closed when the stream halts.
+	done chan struct{}
 
 	mu sync.Mutex
 	// halted: nothing more of the stream is written, because its final
 	// event was claimed by the writer, or it was stopped. written is the
-	// seq of the last audio event the writer claimed.
+	// seq of the last audio event the writer claimed. sending: a chunk has
+	// been handed to the writer.
 	halted  bool
 	written uint64
+	sending bool
+}
+
+func newAudioStream(runID, scope string, prev *audioStream) *audioStream {
+	ctx, stop := context.WithCancel(context.Background())
+	return &audioStream{runID: runID, scope: scope, ctx: ctx, stop: stop, prev: prev, done: make(chan struct{})}
 }
 
 // claim is the writer's check before it writes chunk seq: false when the
@@ -128,7 +163,10 @@ func (st *audioStream) claim(seq uint64, final bool) bool {
 		return false
 	}
 	st.written = seq
-	st.halted = final
+	if final {
+		st.halted = true
+		close(st.done)
+	}
 	return true
 }
 
@@ -136,22 +174,38 @@ func (st *audioStream) claim(seq uint64, final bool) bool {
 // false when it had already halted (its final event claimed by the writer,
 // or stopped before). With a code, a stream it stops gets end: the event
 // that ends it (final, no data, that error), numbered after the last one
-// written.
-func (st *audioStream) halt(code string) (stopped bool, end *gatewayproto.AudioPayload) {
+// written. wasSending reports whether any of its audio was handed over.
+func (st *audioStream) halt(code string) (stopped, wasSending bool, end *gatewayproto.AudioPayload) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	defer st.stop()
 	if st.halted {
-		return false, nil
+		return false, false, nil
 	}
 	st.halted = true
+	close(st.done)
 	if code == "" {
-		return true, nil
+		return true, st.sending, nil
 	}
-	return true, &gatewayproto.AudioPayload{
+	return true, st.sending, &gatewayproto.AudioPayload{
 		RunID: st.runID, Seq: st.written + 1, Format: gatewayproto.AudioFormatPCMS16LE,
 		SampleRate: replyAudioRate, Final: true, Error: code,
 	}
+}
+
+// isHalted reports whether the stream has halted.
+func (st *audioStream) isHalted() bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.halted
+}
+
+// handingOver records that a chunk of the stream is being handed to the
+// writer.
+func (st *audioStream) handingOver() {
+	st.mu.Lock()
+	st.sending = true
+	st.mu.Unlock()
 }
 
 // audioFrame is one audio chunk waiting for the writer.
@@ -160,37 +214,66 @@ type audioFrame struct {
 	payload gatewayproto.AudioPayload
 }
 
-// openAudio registers the voice reply of run runID in scope and counts its
-// goroutine; nil once the connection has closed.
-func (lc *liveConn) openAudio(runID, scope string) *audioStream {
-	lc.mu.Lock()
-	defer lc.mu.Unlock()
+// openAudioLocked registers the voice reply of run runID in scope, after
+// the connection's earlier ones, and counts its goroutine. It returns nil
+// when the connection has closed or, under audioQueue, already holds
+// maxAudioStreams streams; under audioReplace, ended holds the events that
+// end the streams it stopped, to be queued before anything of this run.
+// Called with lc.mu held.
+func (lc *liveConn) openAudioLocked(runID, scope string) (st *audioStream, ended []gatewayproto.AudioPayload) {
 	if lc.audioClosed {
-		return nil
+		return nil, nil
 	}
-	ctx, stop := context.WithCancel(context.Background())
-	st := &audioStream{runID: runID, scope: scope, ctx: ctx, stop: stop}
-	if lc.audio == nil {
-		lc.audio = map[*audioStream]struct{}{}
+	var live []*audioStream
+	for _, o := range lc.audio {
+		if !o.isHalted() {
+			live = append(live, o)
+		}
 	}
-	lc.audio[st] = struct{}{}
+	var prev *audioStream
+	switch replyAudioPolicy {
+	case audioReplace:
+		for _, o := range live {
+			if _, _, end := o.halt(audioErrInterrupted); end != nil {
+				ended = append(ended, *end)
+			}
+		}
+	default:
+		if len(live) >= maxAudioStreams {
+			return nil, nil
+		}
+		if len(live) > 0 {
+			prev = live[len(live)-1]
+		}
+	}
+	st = newAudioStream(runID, scope, prev)
+	lc.audio = append(lc.audio, st)
 	lc.audioWG.Add(1)
-	return st
+	return st, ended
 }
 
-// dropAudio forgets a stream whose goroutine has finished.
+// abandonAudio undoes openAudioLocked for a stream whose goroutine never
+// started.
+func (lc *liveConn) abandonAudio(st *audioStream) {
+	st.halt("")
+	lc.dropAudio(st)
+	lc.audioWG.Done()
+}
+
+// dropAudio forgets a stream that has ended.
 func (lc *liveConn) dropAudio(st *audioStream) {
 	lc.mu.Lock()
-	delete(lc.audio, st)
+	lc.audio = slices.DeleteFunc(lc.audio, func(o *audioStream) bool { return o == st })
 	lc.mu.Unlock()
 }
 
-// streams returns the connection's voice replies that match keep.
+// streams returns the connection's voice replies that match keep, in the
+// order they go out.
 func (lc *liveConn) streams(keep func(*audioStream) bool) []*audioStream {
 	lc.mu.Lock()
 	defer lc.mu.Unlock()
 	var out []*audioStream
-	for st := range lc.audio {
+	for _, st := range lc.audio {
 		if keep(st) {
 			out = append(out, st)
 		}
@@ -201,27 +284,36 @@ func (lc *liveConn) streams(keep func(*audioStream) bool) []*audioStream {
 // silenceAudio stops, without another event, the voice replies the client
 // asked to stop: of run runID in scope, or with no runID every one in scope.
 // It returns the runs whose audio it stopped. The writer sends nothing of
-// them from now on, so audio already waiting is dropped too.
+// them from now on, so audio already waiting is dropped too. The device
+// stops playing what it had of them, so the next stream's pacing starts
+// afresh.
 func (lc *liveConn) silenceAudio(scope, runID string) []string {
 	var ids []string
+	restart := false
 	for _, st := range lc.streams(func(st *audioStream) bool {
 		return st.scope == scope && (runID == "" || st.runID == runID)
 	}) {
-		if stopped, _ := st.halt(""); stopped {
+		if stopped, sending, _ := st.halt(""); stopped {
 			ids = append(ids, st.runID)
+			restart = restart || sending
 		}
+	}
+	if restart {
+		lc.mu.Lock()
+		lc.audioPlayhead = time.Time{}
+		lc.mu.Unlock()
 	}
 	slices.Sort(ids)
 	return ids
 }
 
-// interruptAudio ends every voice reply still going out with the
+// interruptAudio ends every voice reply not yet ended, in order, with the
 // interrupted event, queued behind what is already queued, and reports
 // whether there was any.
 func (lc *liveConn) interruptAudio() bool {
 	sent := false
 	for _, st := range lc.streams(func(*audioStream) bool { return true }) {
-		if _, t := st.halt(audioErrInterrupted); t != nil {
+		if _, _, t := st.halt(audioErrInterrupted); t != nil {
 			lc.cw.send(gatewayproto.NewEvent(gatewayproto.EventAudio, *t, nil))
 			sent = true
 		}
@@ -241,18 +333,44 @@ func (lc *liveConn) closeAudio() {
 	lc.audioWG.Wait()
 }
 
-// speakReply synthesizes the reply text of run st for agentID, then sends
-// it paced. Run as the stream's goroutine.
+// awaitTurn waits until the streams before st are done: false when st is
+// stopped first.
+func (st *audioStream) awaitTurn() bool {
+	if st.prev == nil {
+		return st.ctx.Err() == nil
+	}
+	select {
+	case <-st.prev.done:
+		return st.ctx.Err() == nil
+	case <-st.ctx.Done():
+		return false
+	}
+}
+
+// speakReply synthesizes the reply text of run st for agentID, then, once
+// the streams before it are done, sends it paced. Run as the stream's
+// goroutine; the stream stays registered (an abort finds it, a shutdown
+// ends it) until its final event is written or it is stopped.
 func (s *Server) speakReply(lc *liveConn, st *audioStream, agentID, text string) {
 	defer lc.audioWG.Done()
 	defer lc.dropAudio(st)
 	defer st.stop()
+	defer func() {
+		select {
+		case <-st.done:
+		case <-lc.cw.done:
+			st.halt("")
+		}
+	}()
 	opts := s.opts.ReplyAudio
 	fields := map[string]any{"deviceId": lc.deviceID, "runId": st.runID, "agent": agentID, "model": opts.Model}
 	fail := func(code, reason string) {
 		fields["code"], fields["error"] = code, reason
 		logger.WarnCF("device", "Voice reply not spoken", fields)
-		if _, t := st.halt(code); t != nil {
+		if !st.awaitTurn() {
+			return // stopped: whoever stopped it sent what ends it
+		}
+		if _, _, t := st.halt(code); t != nil {
 			lc.cw.send(gatewayproto.NewEvent(gatewayproto.EventAudio, *t, nil))
 		}
 	}
@@ -262,7 +380,7 @@ func (s *Server) speakReply(lc *liveConn, st *audioStream, agentID, text string)
 	}
 	spoken, err := s.speaker.SpeakReply(st.ctx, agentID, st.scope, opts.Model, opts.Voice, fitSpeech(text, opts.MaxSeconds))
 	if st.ctx.Err() != nil {
-		return // stopped: whoever stopped it sent what ends it
+		return
 	}
 	if err != nil {
 		fail(audioErrFailed, err.Error())
@@ -280,7 +398,9 @@ func (s *Server) speakReply(lc *liveConn, st *audioStream, agentID, text string)
 		fail(audioErrFailed, "the model returned no audio")
 		return
 	}
-	s.sendPaced(lc, st, pcm)
+	if st.awaitTurn() {
+		s.sendPaced(lc, st, pcm)
+	}
 }
 
 // audioDuration is how long n bytes of the audio sent play for.
@@ -289,38 +409,51 @@ func audioDuration(n int) time.Duration {
 }
 
 // sendPaced sends pcm as audio events of audioChunkBytes, the last marked
-// final, paced to playing time: the chunks of the first audioLead go at once,
-// and each later one when the audio sent would otherwise run more than
-// audioLead ahead of the time since the first chunk went (measured on the
-// server's clock from that moment, so waits do not add up into drift). A
-// chunk waits for the writer rather than filling the connection's queue
-// (connWriter.sendAudio).
+// final, paced to playing time: a chunk goes when the audio handed over
+// before it, played from when the device was last idle, would leave no
+// more than audioLead still to play once it arrives. So the first second
+// goes at once and then one chunk per chunk duration, measured from the
+// connection's playhead (lc.audioPlayhead: when what was sent ends
+// playing), so waits do not add up into drift and a stream that follows
+// another continues it without a second head start. A chunk waits for the
+// writer rather than filling the connection's queue (connWriter.sendAudio).
 func (s *Server) sendPaced(lc *liveConn, st *audioStream, pcm []byte) {
 	clk := s.clk()
-	var start time.Time
 	for off, seq := 0, uint64(1); off < len(pcm); seq++ {
 		end := min(off+audioChunkBytes, len(pcm))
-		if seq > 1 {
-			if wait := clk.Until(start.Add(audioDuration(end) - audioLead)); wait > 0 {
-				timer := clk.NewTimer(wait)
-				select {
-				case <-timer.C():
-				case <-st.ctx.Done():
-					timer.Stop()
-					return
-				}
+		d := audioDuration(end - off)
+		lc.mu.Lock()
+		playhead := lc.audioPlayhead
+		lc.mu.Unlock()
+		if wait := clk.Until(playhead.Add(d - audioLead)); wait > 0 {
+			timer := clk.NewTimer(wait)
+			select {
+			case <-timer.C():
+			case <-st.ctx.Done():
+				timer.Stop()
+				return
 			}
 		}
 		payload := gatewayproto.AudioPayload{
 			RunID: st.runID, Seq: seq, Format: gatewayproto.AudioFormatPCMS16LE, SampleRate: replyAudioRate,
 			Data: base64.StdEncoding.EncodeToString(pcm[off:end]), Final: end == len(pcm),
 		}
+		st.handingOver()
 		if !lc.cw.sendAudio(st.ctx, audioFrame{stream: st, payload: payload}) {
 			return
 		}
-		if seq == 1 {
-			start = clk.Now()
-		}
+		now := clk.Now()
+		lc.mu.Lock()
+		lc.audioPlayhead = later(lc.audioPlayhead, now).Add(d)
+		lc.mu.Unlock()
 		off = end
 	}
+}
+
+// later is the later of a and b.
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }

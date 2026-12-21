@@ -118,7 +118,8 @@
   be spoken, followed by `audio` events (`runId`, `seq`, `format`,
   `sampleRate`, base64 `data`, `final`, and `error` on a stream that ends
   without its audio) of at most 8000 bytes of 16 kHz mono PCM each, paced to
-  playing speed; `chat.abort` and `/cancel` stop them. New keys under
+  playing speed, one reply's audio at a time; `chat.abort` and `/cancel` stop
+  them, and a run they stopped is never spoken. New keys under
   `channels.device`: `reply_audio.model` (a model in **Text to speech** on
   the Task models page; empty, the default, keeps voice replies off),
   `reply_audio.voice` (empty uses the model's default voice) and

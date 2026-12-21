@@ -6,6 +6,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -84,10 +85,9 @@ func (al *AgentLoop) SpeakReply(ctx context.Context, agentID, sessionKey, model,
 	var err error
 	switch {
 	case doErr == nil:
-		var rate int
-		var kind string
-		kind, rate = audioKind(out.audioType, out.format)
-		if kind == "pcm" {
+		kind, rate := audioKind(out.audioType, out.format)
+		enc := encodedAudio(out.audio)
+		if kind == "pcm" && enc == "" {
 			pcm := out.audio[:len(out.audio)&^1]
 			fields["outcome"], fields["usage"] = "ok", usageText(out.usage, nil)
 			if out.cost != nil {
@@ -98,7 +98,10 @@ func (al *AgentLoop) SpeakReply(ctx context.Context, agentID, sessionKey, model,
 				fmt.Sprintf("device voice reply: %d characters, %s of audio", len([]rune(text)), pcmDuration(len(pcm), rate)))
 			return &ReplySpeech{PCM: pcm, SampleRate: rate}, nil
 		}
-		err = fmt.Errorf("the model returned %s audio, not raw PCM", orUnknownType(out.audioType))
+		if enc == "" {
+			enc = orUnknownType(out.audioType)
+		}
+		err = fmt.Errorf("the model returned %s audio, not raw PCM", enc)
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
 	case callErr != nil:
@@ -138,6 +141,23 @@ func pcmFormat(protocol string) string {
 	default:
 		return "pcm"
 	}
+}
+
+// encodedAudio names the encoded format audio evidently is, by its first
+// bytes: "" when it may be raw PCM. A provider that ignores the PCM asked
+// for and names no media type would otherwise be played as noise.
+func encodedAudio(b []byte) string {
+	switch {
+	case bytes.HasPrefix(b, []byte("RIFF")):
+		return "WAV"
+	case bytes.HasPrefix(b, []byte("ID3")), len(b) >= 2 && b[0] == 0xff && b[1]&0xe0 == 0xe0:
+		return "MP3"
+	case bytes.HasPrefix(b, []byte("OggS")):
+		return "Ogg"
+	case bytes.HasPrefix(b, []byte("fLaC")):
+		return "FLAC"
+	}
+	return ""
 }
 
 // pcmDuration is how long n bytes of 16-bit mono PCM at rate play for.

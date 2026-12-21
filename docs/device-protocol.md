@@ -376,7 +376,8 @@ Rule for the device: after a `chat` final, audio follows **only** if the final s
 `"audio": true`. A stream that was announced always ends with an event whose `final` is
 `true`, except when the client itself stopped it (`chat.abort` or `/cancel`, below) or the
 connection closed. The turn ends with the text as before; a message the device queued is
-not held up by speech.
+not held up by speech. The audio of a run may start well after its `chat` final, when
+another reply's audio is going out first (*One stream at a time*).
 
 ### `audio` event
 
@@ -421,21 +422,46 @@ acknowledgements:
 
 - The first second of audio (4 chunks) goes as soon as it is ready; after that one chunk
   every 250 ms, so the audio sent is never more than one second ahead of playing time.
-  Time is measured on a monotonic clock from when the first chunk was sent, so waits do not
-  add up into drift.
+  The server keeps, per connection, the time at which the audio sent so far ends playing
+  (counted from when the first chunk went to an idle device, on a monotonic clock), and
+  sends a chunk when that would leave at most one second still to play; so waits do not
+  add up into drift, and a stream that follows another continues its pace with no second
+  head start. After the client stops a stream that had started, the device is taken to be
+  idle again: the next stream gets a fresh head start.
 - Audio waits for the connection writer in a one-chunk slot of its own and is written only
   when nothing else is queued. It never fills the 256-frame send queue (a full queue
   disconnects the device), and every other frame (the response to a `chat.abort`, the text
   of another run) goes out before any waiting audio.
-- The audio of two runs on one connection may interleave; each event carries its own
-  `runId` and `seq`.
+
+### One stream at a time
+
+A device has one speaker, so a connection gets the audio of one run at a time, in the
+order of the runs' replies. A reply that comes while another run's audio is going out
+gets its text and its `chat` final (with `"audio": true`) at once as usual, but its audio
+waits until the earlier stream has ended (its `final` event written); its synthesis runs
+meanwhile. At most two streams are held per connection, the one going out and one
+waiting: a reply that comes while both are taken is not spoken at all (its `chat` final
+carries no `"audio"`), so cost and memory stay bounded. Events of two runs never
+interleave.
+
+Stopping the stream going out lets the waiting one start. Stopping the waiting one
+removes it without any event (nothing of it was sent). If synthesis of a waiting stream
+fails, its `tts_failed` event is sent when its turn comes, after the earlier stream's
+`final`.
 
 ### Stopping
 
 A `chat.abort` for the run (`runId`), a `chat.abort` without `runId` (every run of that
 session on this connection), or a `/cancel` message stops the run's audio at once: no
 further `audio` event of that run is sent, not even an event with `final:true`, and not
-even a chunk that was already waiting for the writer. Synthesis still running is cancelled.
+even a chunk that was already handed to the writer (the last one included: a stream
+counts as going out until its `final` event is written). Synthesis still running is
+cancelled, and a stream waiting its turn is dropped.
+
+A run the client asked to stop is **never spoken**, whatever order things arrive in: when
+its reply reaches the server after the `chat.abort` or `/cancel` (the agent had finished
+before the `/cancel` reached it), the reply's text is delivered as usual but its `chat`
+final carries no `"audio"` and no `audio` event follows.
 
 When the `chat.abort` stopped only audio (the run's text had already ended), the response
 is `{ok:true, aborted:true, runIds:[...]}` listing those runs, and the agent gets no
@@ -447,8 +473,9 @@ When the connection closes, all of its audio stops.
 ### Interruption
 
 When the server shuts down, or a configuration reload rebuilds the device channel, while
-audio is going out, each such stream gets one closing event and then the connection is
-closed with `1001`:
+audio is going out or announced, each such stream (the one going out, then the one
+waiting, whose event has `seq` 1) gets one closing event, numbered after its last chunk
+written, and then the connection is closed with `1001`:
 
 ```jsonc
 { "type":"event","event":"audio","payload":{
@@ -481,10 +508,12 @@ These get no `"audio": true` and no `audio` event: the reply to `/cancel`, devic
 once its markup is removed.
 
 Markdown is removed so its symbols are not read aloud: headings, emphasis, lists, quotes,
-inline code and code fences keep their text; a link keeps its text; a bare URL is said as
-its host name without `www.` (`https://www.example.com/a/b` is said "example.com"); an
-image as its alt text; a table row cell by cell. Horizontal rules, table separator lines
-and HTML tags are dropped.
+inline code keep their text; a fenced code block is said as "Code omitted." (code read
+aloud is noise, and would use up the time limit); a link keeps its text; a bare URL, with
+a scheme or starting `www.`, is said as its host name without `www.`
+(`https://www.example.com/a/b` and `www.example.com/reset?token=…` are both said
+"example.com"); an image as its alt text; a table row cell by cell. Horizontal rules,
+table separator lines and HTML tags are dropped.
 
 ### Long replies
 
@@ -500,7 +529,10 @@ The whole reply is synthesized, then chunked; synthesis is not streamed. It uses
 configured model from **Text to speech** on the Task models page, through the same path as
 `agent_spawn` kind `tts`, asking the provider for raw PCM (OpenAI-style `pcm`, ElevenLabs
 `pcm_16000`; Gemini returns PCM). A model that returns another format fails with
-`tts_failed`. The call is billed to the agent that replied (its session's billing code),
+`tts_failed`, including audio sent without a media type that is evidently encoded (it
+starts like WAV, MP3, Ogg, or FLAC), which would otherwise play as noise. Synthesis starts
+only once the run's `chat` final has been queued: a reply for a connection that is closing
+is not synthesized. The call is billed to the agent that replied (its session's billing code),
 its cost counted, logged as a `Task model call` and audited like other task-model calls.
 The agent does not need `agent_spawn`'s speech permission: the operator chose the model.
 

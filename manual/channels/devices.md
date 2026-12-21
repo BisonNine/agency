@@ -170,9 +170,15 @@ device channel, so connected devices reconnect.
 
 Only the agent's final reply is spoken, after its text, with Markdown
 formatting removed so symbols are not read aloud; a web address is said as
-its site name, for example "example.com". The reply to `/cancel`, device
-commands such as `/agent`, and a failed turn are not spoken. The person can
-stop the audio from the device at any time.
+its site name, for example "example.com", and a block of code as "Code
+omitted." The reply to `/cancel`, device commands such as `/agent`, a failed
+turn, and a reply the person stopped from the device are not spoken. The
+person can stop the audio from the device at any time.
+
+A device hears one reply at a time. A reply that arrives while another is
+being spoken is shown at once and spoken when the earlier one ends; a third
+reply that arrives while two are waiting their turn is shown but not
+spoken.
 
 If speech fails, the person still has the text; the device is told the audio
 ended, and the reason is written to the log ("Voice reply not spoken"). No

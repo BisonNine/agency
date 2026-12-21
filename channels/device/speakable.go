@@ -23,7 +23,7 @@ var (
 	reImage      = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
 	reLink       = regexp.MustCompile(`\[([^\]]+)\]\([^)]*\)`)
 	reAutoLink   = regexp.MustCompile(`<(https?://[^>\s]+)>`)
-	reURL        = regexp.MustCompile(`https?://[^\s)>\]]+`)
+	reURL        = regexp.MustCompile(`(https?://|\bwww\.)[^\s)>\]]+`)
 	reHTMLTag    = regexp.MustCompile(`</?[a-zA-Z][^>]*>`)
 	reStrong     = regexp.MustCompile(`(\*\*|__)([^\s*_](?:.*?[^\s*_])?)(\*\*|__)`)
 	reStrike     = regexp.MustCompile(`~~(.+?)~~`)
@@ -32,26 +32,38 @@ var (
 	reCode       = regexp.MustCompile("`([^`]*)`")
 )
 
+// codeOmitted is said in place of a code block: code read aloud is noise,
+// and would use up the reply's time limit.
+const codeOmitted = "Code omitted."
+
 // speakableText is a reply's text as it is spoken: Markdown markup removed
 // so its symbols are not read aloud. Headings, quotes, list markers,
-// emphasis, inline code and code fences keep their text; a link keeps its
-// text, a bare URL is said as its host name ("example.com"), an image as its
-// alt text; table rows are read cell by cell; rules, table separator lines
-// and HTML tags go. Blank lines are dropped.
+// emphasis and inline code keep their text; a code block that has any is
+// said as codeOmitted; a link keeps its text, a bare URL (with a scheme or
+// starting "www.") is said as its host name ("example.com"), an image as
+// its alt text; table rows are read cell by cell; rules, table separator
+// lines and HTML tags go. Blank lines are dropped.
 func speakableText(s string) string {
 	var lines []string
-	inCode := false
+	inCode, codeHasText := false, false
 	for line := range strings.SplitSeq(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
 		if reFence.MatchString(line) {
-			inCode = !inCode
+			if inCode && codeHasText {
+				lines = append(lines, codeOmitted)
+			}
+			inCode, codeHasText = !inCode, false
 			continue
 		}
-		if !inCode {
-			line = speakableLine(line)
+		if inCode {
+			codeHasText = codeHasText || strings.TrimSpace(line) != ""
+			continue
 		}
-		if line = strings.TrimSpace(line); line != "" {
+		if line = strings.TrimSpace(speakableLine(line)); line != "" {
 			lines = append(lines, line)
 		}
+	}
+	if inCode && codeHasText {
+		lines = append(lines, codeOmitted)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -88,7 +100,11 @@ func speakableLine(line string) string {
 // is when it has none.
 func urlHost(raw string) string {
 	trimmed := strings.TrimRight(raw, ".,;:!?")
-	u, err := url.Parse(trimmed)
+	full := trimmed
+	if !strings.Contains(full, "://") {
+		full = "http://" + full
+	}
+	u, err := url.Parse(full)
 	if err != nil || u.Hostname() == "" {
 		return raw
 	}

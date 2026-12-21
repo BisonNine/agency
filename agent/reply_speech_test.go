@@ -51,7 +51,7 @@ func TestSpeakReply(t *testing.T) {
 	// The OpenAI-style model is asked for pcm with the call's voice; the
 	// fake answers MP3, which is refused.
 	_, err = e.al.SpeakReply(ctx, "alice", "agent:alice:main", "tts-1", "nova", "Hi")
-	if err == nil || !strings.Contains(err.Error(), "the model returned audio/mpeg audio, not raw PCM") {
+	if err == nil || !strings.Contains(err.Error(), "the model returned MP3 audio, not raw PCM") {
 		t.Errorf("mp3 = %v, want refused", err)
 	}
 	if body := e.vendor.lastBody(); !strings.Contains(body, `"response_format":"pcm"`) || !strings.Contains(body, `"voice":"nova"`) {
@@ -67,5 +67,41 @@ func TestSpeakReply(t *testing.T) {
 	}
 	if got := e.al.ReplyAudioProblem("eleven"); got != "" {
 		t.Errorf("ReplyAudioProblem(eleven) = %q", got)
+	}
+}
+
+// Audio that is evidently not raw PCM, though the API was asked for PCM and
+// named no media type, is refused, not played as noise.
+func TestEncodedAudio(t *testing.T) {
+	for name, c := range map[string]struct {
+		data []byte
+		want string
+	}{
+		"wav":      {[]byte("RIFF\x24\x00\x00\x00WAVEfmt "), "WAV"},
+		"mp3 id3":  {[]byte("ID3\x04\x00\x00"), "MP3"},
+		"mp3 sync": {[]byte{0xff, 0xfb, 0x90, 0x44}, "MP3"},
+		"ogg":      {[]byte("OggS\x00\x02"), "Ogg"},
+		"flac":     {[]byte("fLaC\x00\x00"), "FLAC"},
+		"pcm":      {[]byte{0x01, 0x00, 0xfe, 0xff, 0x00, 0x00}, ""},
+		"silence":  {make([]byte, 64), ""},
+		"short":    {[]byte{0xff}, ""},
+	} {
+		if got := encodedAudio(c.data); got != c.want {
+			t.Errorf("%s: encodedAudio = %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// An ElevenLabs model asked for pcm_16000 that answers MP3 with no media
+// type is refused.
+func TestSpeakReply_RefusesEncodedAudio(t *testing.T) {
+	e := newTaskHostEnv(t)
+	e.vendor.mu.Lock()
+	e.vendor.elevenAudio = []byte("ID3\x04\x00\x00fake-mp3")
+	e.vendor.mu.Unlock()
+	e.sync()
+	_, err := e.al.SpeakReply(context.Background(), "alice", "agent:alice:main", "eleven", "", "Hi")
+	if err == nil || !strings.Contains(err.Error(), "the model returned MP3 audio, not raw PCM") {
+		t.Errorf("SpeakReply = %v, want refused as MP3", err)
 	}
 }

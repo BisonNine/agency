@@ -47,6 +47,8 @@ type vendorServer struct {
 	bodies   []string
 	fail     map[string]int
 	chatText string
+	// elevenAudio, when set, is what ElevenLabs speech answers.
+	elevenAudio []byte
 }
 
 func (v *vendorServer) handle(w http.ResponseWriter, r *http.Request) {
@@ -105,7 +107,13 @@ func (v *vendorServer) handle(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(r.URL.Path, "/v1/text-to-speech/"):
 		// No Content-Type: the requested output_format names the audio.
 		w.Header()["Content-Type"] = nil
-		if _, err := w.Write([]byte{9, 0, 8, 0, 7, 0}); err != nil {
+		v.mu.Lock()
+		audio := v.elevenAudio
+		v.mu.Unlock()
+		if audio == nil {
+			audio = []byte{9, 0, 8, 0, 7, 0}
+		}
+		if _, err := w.Write(audio); err != nil {
 			return
 		}
 	default:

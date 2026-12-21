@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -788,73 +789,209 @@ func wantClose(t *testing.T, conn *websocket.Conn, code int) {
 	}
 }
 
-// Two runs on one connection: each one's audio carries its own runId and
-// seq, the second run's text is not held behind the first one's audio, and
-// their audio may interleave.
-func TestReplyAudio_TwoRuns(t *testing.T) {
-	a, em, conn := startLongReply(t) // r1: 8 chunks still to come
+// nextAudio advances the fake clock one chunk duration once the pacer
+// waits, and reads the one audio event that then goes out.
+func nextAudio(t *testing.T, a *audioServer, conn *websocket.Conn) gatewayproto.AudioPayload {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := a.clk.BlockUntil(ctx, 1); err != nil {
+		t.Fatalf("the pacer never waited: %v", err)
+	}
+	a.clk.Advance(250 * time.Millisecond)
+	return readWire(t, conn).audio(t)
+}
+
+// One stream at a time: a reply that comes while another's audio is going
+// out gets its text and its chat final (audio: true) at once, but its audio
+// only after the earlier stream's final event, continuing its pace with no
+// second head start. A third reply while both are busy is not spoken.
+func TestReplyAudio_OneStreamAtATime(t *testing.T) {
+	a, em, conn := startLongReply(t) // r1: 3 s, 4 chunks sent, 8 to come
 	a.send(t, em, conn, "s2", "r2", "and another")
 	a.reply(t, em, "r2", "Second reply.")
-	// r2's text comes at once, though r1 has audio waiting.
 	if _, audio, _ := readTextOfRun(t, conn, "r2").chatState(t); !audio {
 		t.Fatal("r2's chat final did not announce audio")
 	}
-	// r2's own first second goes at once too, under its own runId and seq.
-	decodeChunks(t, conn, "r2", 1, 4, false)
-	// Then each carries on, one chunk per 250 ms, interleaved.
-	a.clk.Advance(250 * time.Millisecond)
-	got := map[string]uint64{}
-	for range 2 {
-		p := readWire(t, conn).audio(t)
-		got[p.RunID] = p.Seq
+	waitFor(t, "r2's synthesis", func() bool { return len(a.speaker.callList()) == 2 })
+	a.send(t, em, conn, "s3", "r3", "and a third")
+	a.reply(t, em, "r3", "Third reply.")
+	if _, _, has := readTextOfRun(t, conn, "r3").chatState(t); has {
+		t.Error("a third reply while two are held announced audio")
 	}
-	if got["r1"] != 5 || got["r2"] != 5 {
-		t.Errorf("after 250 ms: %v, want r1 and r2 each at seq 5", got)
+	got := make([]string, 0, 12)
+	for range 12 { // r1's last 8, then r2's first 4 (of 12)
+		p := nextAudio(t, a, conn)
+		got = append(got, p.RunID+"/"+strconv.FormatUint(p.Seq, 10)+map[bool]string{true: "F"}[p.Final])
+	}
+	want := []string{"r1/5", "r1/6", "r1/7", "r1/8", "r1/9", "r1/10", "r1/11", "r1/12F", "r2/1", "r2/2", "r2/3", "r2/4"}
+	if !slices.Equal(got, want) {
+		t.Errorf("audio order %v\nwant %v", got, want)
+	}
+	noFrameWithin(t, conn, 200*time.Millisecond)
+	if n := len(a.speaker.callList()); n != 2 {
+		t.Errorf("%d syntheses, want 2", n)
 	}
 }
 
-// The writer sends every queued frame before audio waiting in its slot, and
-// drops audio of a stream stopped since it was handed over.
-func TestConnWriter_AudioYields(t *testing.T) {
-	server, client := wsPair(t)
-	w := newConnWriter(server)
-	st := &audioStream{runID: "r1", ctx: context.Background(), stop: func() {}}
-	w.audio <- audioFrame{stream: st, payload: gatewayproto.AudioPayload{RunID: "r1", Seq: 1, Data: "AAA="}}
-	for i := range 3 {
-		w.send(gatewayproto.NewOKResponse("q"+string(rune('0'+i)), nil))
+// Aborting the stream going out lets the waiting one start, from a fresh
+// head start; aborting the waiting one removes it without a sound.
+func TestReplyAudio_AbortInQueue(t *testing.T) {
+	start := func(t *testing.T) (*audioServer, *emulator, *websocket.Conn) {
+		t.Helper()
+		a, em, conn := startLongReply(t)
+		a.send(t, em, conn, "s2", "r2", "and another")
+		a.reply(t, em, "r2", "Second reply.")
+		readTextOfRun(t, conn, "r2")
+		waitFor(t, "r2's synthesis", func() bool { return len(a.speaker.callList()) == 2 })
+		return a, em, conn
 	}
-	go w.run()
-	t.Cleanup(w.close)
-	for i := range 3 {
-		if f := readWire(t, client); f.ID != "q"+string(rune('0'+i)) {
-			t.Fatalf("frame %d = %s, want the queued response first", i, f.raw)
+	t.Run("the playing one", func(t *testing.T) {
+		_, em, conn := start(t)
+		em.writeReq(t, conn, "a1", "chat.abort", map[string]any{"runId": "r1"})
+		if aborted, ids := abortResponse(t, conn, "a1"); !aborted || !slices.Equal(ids, []string{"r1"}) {
+			t.Errorf("abort = %v %v, want true [r1]", aborted, ids)
 		}
+		decodeChunks(t, conn, "r2", 1, 4, false) // its first second at once
+	})
+	t.Run("the waiting one", func(t *testing.T) {
+		a, em, conn := start(t)
+		em.writeReq(t, conn, "a1", "chat.abort", map[string]any{"runId": "r2"})
+		if aborted, ids := abortResponse(t, conn, "a1"); !aborted || !slices.Equal(ids, []string{"r2"}) {
+			t.Errorf("abort = %v %v, want true [r2]", aborted, ids)
+		}
+		for seq := uint64(5); seq <= 12; seq++ {
+			if p := nextAudio(t, a, conn); p.RunID != "r1" || p.Seq != seq {
+				t.Fatalf("got %+v, want r1 seq %d", p, seq)
+			}
+		}
+		noAudioAfter(t, a, conn)
+	})
+}
+
+// A run the client asked to stop is never spoken, even when its reply
+// arrives after the stop (the agent had finished before the /cancel
+// reached it).
+func TestReplyAudio_NeverSpokenAfterStop(t *testing.T) {
+	for name, stop := range map[string]func(*testing.T, *emulator, *websocket.Conn){
+		"chat.abort with runId": func(t *testing.T, em *emulator, conn *websocket.Conn) {
+			t.Helper()
+			em.writeReq(t, conn, "a1", "chat.abort", map[string]any{"runId": "r1"})
+			abortResponse(t, conn, "a1")
+		},
+		"chat.abort without runId": func(t *testing.T, em *emulator, conn *websocket.Conn) {
+			t.Helper()
+			em.writeReq(t, conn, "a1", "chat.abort", map[string]any{})
+			abortResponse(t, conn, "a1")
+		},
+		"/cancel": func(t *testing.T, em *emulator, conn *websocket.Conn) {
+			t.Helper()
+			em.writeReq(t, conn, "s2", "chat.send", map[string]any{"message": "/cancel", "idempotencyKey": "r2"})
+			readWire(t, conn)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newAudioServer(t, newFakeSpeaker(audioTone(1)), 0)
+			em, conn, _ := a.connect(t, gatewayproto.CapReplyAudio)
+			a.send(t, em, conn, "s1", "r1", "hi")
+			stop(t, em, conn)
+			a.reply(t, em, "r1", "Here is the answer.")
+			if _, _, has := readTextOfRun(t, conn, "r1").chatState(t); has {
+				t.Error("the stopped run's chat final announced audio")
+			}
+			noFrameWithin(t, conn, 300*time.Millisecond)
+			if calls := a.speaker.callList(); len(calls) != 0 {
+				t.Errorf("speaker called: %+v", calls)
+			}
+		})
 	}
-	if f := readWire(t, client); f.Event != "audio" {
-		t.Fatalf("want the audio last, got %s", f.raw)
+}
+
+// slotHarness is a connection whose writer is not running yet, so the audio
+// handed to it stays in its slot: the window between a chunk's hand-over
+// and its write.
+type slotHarness struct {
+	srv    *Server
+	lc     *liveConn
+	client *websocket.Conn
+}
+
+func newSlotHarness(t *testing.T, audio SpokenAudio) *slotHarness {
+	t.Helper()
+	server, client := wsPair(t)
+	srv := &Server{opts: ServerOptions{ReplyAudio: ReplyAudioOptions{Model: testReplyModel}}, clock: clock.NewFake(time.Unix(1_800_000_000, 0))}
+	srv.SetReplySpeaker(newFakeSpeaker(audio))
+	lc := &liveConn{cw: newConnWriter(server), replyAudio: true}
+	t.Cleanup(func() {
+		lc.cw.close()
+		lc.closeAudio()
+	})
+	return &slotHarness{srv: srv, lc: lc, client: client}
+}
+
+// speak starts run r1's voice reply and waits until a chunk is in the slot.
+func (h *slotHarness) speak(t *testing.T) {
+	t.Helper()
+	h.lc.mu.Lock()
+	st, _ := h.lc.openAudioLocked("r1", "agent:main:main")
+	h.lc.mu.Unlock()
+	go h.srv.speakReply(h.lc, st, "main", "Hello.")
+	waitFor(t, "a chunk in the slot", func() bool { return len(h.lc.cw.audio) == 1 })
+}
+
+// A chunk handed to the writer but not yet written still belongs to a live
+// stream, the last one included: an abort finds the stream and the chunk is
+// never written; a shutdown ends the stream with its interrupted event.
+func TestReplyAudio_ChunkInSlot(t *testing.T) {
+	for name, pcm := range map[string]int{"final chunk": 1000, "mid-stream chunk": 3 * audioChunkBytes} {
+		t.Run(name+", abort", func(t *testing.T) {
+			h := newSlotHarness(t, SpokenAudio{PCM: make([]byte, pcm), SampleRate: 16000, Channels: 1})
+			h.speak(t)
+			time.Sleep(50 * time.Millisecond) // the stream's goroutine has had its chance to let go
+			if ids := h.lc.silenceAudio("agent:main:main", "r1"); !slices.Equal(ids, []string{"r1"}) {
+				t.Fatalf("silenced %v, want [r1]", ids)
+			}
+			h.lc.cw.send(gatewayproto.NewOKResponse("a1", nil))
+			go h.lc.cw.run()
+			if f := readWire(t, h.client); f.ID != "a1" {
+				t.Fatalf("first frame %s, want the abort response", f.raw)
+			}
+			noFrameWithin(t, h.client, 300*time.Millisecond)
+		})
+		t.Run(name+", shutdown", func(t *testing.T) {
+			h := newSlotHarness(t, SpokenAudio{PCM: make([]byte, pcm), SampleRate: 16000, Channels: 1})
+			h.speak(t)
+			time.Sleep(50 * time.Millisecond)
+			if !h.lc.interruptAudio() {
+				t.Fatal("no stream to interrupt")
+			}
+			go h.lc.cw.run()
+			p := readWire(t, h.client).audio(t)
+			want := gatewayproto.AudioPayload{RunID: "r1", Seq: 1, Format: "pcm_s16le", SampleRate: 16000, Final: true, Error: "interrupted"}
+			if p != want {
+				t.Errorf("end event = %+v, want %+v", p, want)
+			}
+			noFrameWithin(t, h.client, 300*time.Millisecond)
+		})
 	}
-	stopped := &audioStream{runID: "r2", ctx: context.Background(), stop: func() {}}
-	stopped.halt("")
-	if !w.sendAudio(context.Background(), audioFrame{stream: stopped, payload: gatewayproto.AudioPayload{RunID: "r2", Seq: 1}}) {
-		t.Fatal("sendAudio refused")
+}
+
+// A chat final that could not be queued (the connection closing) starts no
+// synthesis: nobody would hear it.
+func TestReplyAudio_NoSynthesisWithoutChatFinal(t *testing.T) {
+	h := newSlotHarness(t, audioTone(1))
+	h.lc.startRun("r1", "agent:main:main", false)
+	h.lc.cw.close()
+	h.srv.emitReplyFor(h.lc, "r1", "agent:main:main", "Hello there.", nil, bus.OutcomeOK)
+	time.Sleep(100 * time.Millisecond)
+	sp, _ := h.srv.speaker.(*fakeSpeaker) //nolint:errcheck // set by newSlotHarness
+	if calls := sp.callList(); len(calls) != 0 {
+		t.Errorf("synthesized for a closed connection: %+v", calls)
 	}
-	w.send(gatewayproto.NewOKResponse("after", nil))
-	if f := readWire(t, client); f.ID != "after" {
-		t.Fatalf("a stopped stream's audio was written: %s", f.raw)
+	if n := len(h.lc.streams(func(*audioStream) bool { return true })); n != 0 {
+		t.Errorf("%d streams left registered", n)
 	}
-	// sendAudio waits for the slot instead of failing, until its context ends.
-	w2 := newConnWriter(server)
-	w2.audio <- audioFrame{stream: st}
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-	if w2.sendAudio(ctx, audioFrame{stream: st}) {
-		t.Fatal("sendAudio took a full slot")
-	}
-	select {
-	case <-w2.done:
-		t.Fatal("a full audio slot closed the connection")
-	default:
-	}
+	h.lc.closeAudio() // returns: no goroutine counted
 }
 
 // burstClock is a clock on which every wait is already over: the pacer then
@@ -863,16 +1000,33 @@ type burstClock struct{ clock.Clock }
 
 func (burstClock) Until(time.Time) time.Duration { return 0 }
 
-// A client that reads slowly is not disconnected by its audio: chunks wait
-// for the writer instead of filling the connection's queue, and other
+// A client that reads slowly, on small socket buffers, is not
+// disconnected by its audio: the writer blocks on the socket, chunks wait
+// for it in their slot instead of filling the connection's queue, and other
 // frames still get through.
 func TestReplyAudio_SlowReaderKeepsConnection(t *testing.T) {
-	a := newAudioServer(t, newFakeSpeaker(audioTone(25)), 0) // 100 chunks
+	a := newAudioServer(t, newFakeSpeaker(audioTone(10)), 0) // 40 chunks
 	a.srv.clock = burstClock{clock.Real}
-	em, conn, _ := a.connect(t, gatewayproto.CapReplyAudio)
-	a.send(t, em, conn, "s1", "r1", "hi")
-	a.reply(t, em, "r1", "A long reply.")
-	readTextOfRun(t, conn, "r1")
+	em := newEmulator(t)
+	em.caps = []string{gatewayproto.CapReplyAudio}
+	em.dialer = &websocket.Dialer{NetDialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		if tc, ok := c.(*net.TCPConn); ok {
+			if berr := tc.SetReadBuffer(4096); berr != nil {
+				return nil, berr
+			}
+		}
+		return c, err
+	}}
+	conn, resp := em.open(t, a.wsURL, "")
+	t.Cleanup(func() {
+		if err := conn.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			t.Errorf("close: %v", err)
+		}
+	})
+	if !resp.OK {
+		t.Fatalf("connect refused: %+v", resp.Error)
+	}
 	var lc *liveConn
 	waitFor(t, "the connection", func() bool {
 		v, ok := a.srv.conns.Load("device:" + em.deviceID())
@@ -882,27 +1036,58 @@ func TestReplyAudio_SlowReaderKeepsConnection(t *testing.T) {
 		lc, ok = v.(*liveConn)
 		return ok
 	})
-	chunks, health := 0, false
-	for chunks < 100 || !health {
-		if chunks == 10 {
-			em.writeReq(t, conn, "h1", "health", nil)
+	if tc, ok := lc.cw.conn.NetConn().(*net.TCPConn); ok {
+		if err := tc.SetWriteBuffer(4096); err != nil {
+			t.Fatal(err)
 		}
-		time.Sleep(2 * time.Millisecond)
+	}
+	// Reads one frame at a time, sleeping between them, never ahead.
+	read := func() wireFrame {
+		t.Helper()
+		time.Sleep(15 * time.Millisecond)
 		if n := len(lc.cw.queue); n > 1 {
 			t.Fatalf("%d frames wait in the queue; audio must not fill it", n)
 		}
-		f := readWire(t, conn)
+		if err := conn.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		_, raw, err := conn.ReadMessage()
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		f := wireFrame{raw: raw}
+		if err := json.Unmarshal(raw, &f); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	em.writeReq(t, conn, "s1", "chat.send", map[string]any{"message": "hi", "idempotencyKey": "r1"})
+	read()
+	a.srv.DeliverReply(context.Background(), "device:"+em.deviceID(), "r1", "A long reply.", nil, bus.OutcomeOK) //nolint:errcheck // checked by the frames that follow
+	for range 3 {
+		read()
+	}
+	chunks, health, slotFull := 0, false, false
+	for chunks < 40 || !health {
+		if chunks == 10 {
+			em.writeReq(t, conn, "h1", "health", nil)
+		}
+		slotFull = slotFull || len(lc.cw.audio) == 1
+		f := read()
 		switch {
 		case f.Event == "audio":
 			chunks++
-			if p := f.audio(t); p.Seq != uint64(chunks) || p.Final != (chunks == 100) {
-				t.Fatalf("chunk %d: %s", chunks, f.raw[:80])
+			if p := f.audio(t); p.Seq != uint64(chunks) || p.Final != (chunks == 40) {
+				t.Fatalf("chunk %d: %.80s", chunks, f.raw)
 			}
 		case f.ID == "h1":
 			health = true
 		default:
-			t.Fatalf("unexpected frame %s", f.raw)
+			t.Fatalf("unexpected frame %.200s", f.raw)
 		}
+	}
+	if !slotFull {
+		t.Error("a chunk never waited for the writer: the test did not hold the writer back")
 	}
 }
 
