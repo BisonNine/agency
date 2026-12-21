@@ -15,30 +15,12 @@ folder of the data directory (`<AGENCY_HOME>/fusion-templates/`, by default
 package and a system install). Nothing in that folder is loaded: a template
 is used only once you copy or link it into `fusion/`.
 
-**A file in `fusion/` with the same name as a shipped template is
-replaced.** At every start, Agency compares each file in `fusion/` named
-like a shipped template, such as `fusion/metar.json`, with the template of
-the version that is running. When they differ, Agency keeps the file as
-`<name>.bak` (`fusion/metar.json.bak`) and puts the shipped template in its
-place, with the file's permissions and owner. This happens whether or not
-you changed the file. Only one earlier version is kept: the next
-replacement of a file you changed overwrites the `.bak`. A file that still
-holds exactly the template Agency put there earlier is replaced without
-touching the `.bak`, so a later template update does not overwrite your
-version kept there. Agency records what it wrote in `fusion/.written` (one
-SHA-256 and name per line); without that file, or if it cannot be read,
-every differing file is backed up. Fusion loads only `*.json` files, so a
-`.bak` is never loaded. A link is never replaced, and a file with any other
-name is never touched. When the file cannot be replaced (for example, the
-folder is not writable), it is left as it is and the log says why.
-
-To keep a template you changed, give your copy a name of its own, such as
-`fusion/metar-local.json`, before you upgrade, and remove the file with the
-template's name. When two files define the same service or command group,
-Fusion reads the files in name order and the later file's definition
-replaces the earlier one (the log warns, naming the file). `metar-local.json`
-sorts before `metar.json`, so with both in the folder the shipped template
-would win.
+Agency writes the templates folder again at every start and never changes
+anything in `fusion/`. To follow the latest shipped version of a template,
+link it into `fusion/`; the link then reads whatever the running version
+shipped. A copy is yours to edit and never updates: when a new version ships
+a corrected template, your copy keeps its old content until you copy it
+again or replace it by a link (see [Add a service](#add-a-service)).
 
 `clock.json` is Agency's own example; the others come from the MCPFusion
 project, which publishes more definitions in its repository.
@@ -72,10 +54,10 @@ Before you use one, read it, and change your copy where it does not fit:
 
 Agency writes the folder again at every start, so it always matches the
 version that is running: after an install, an `apt` upgrade, `agency
-upgrade` or a replaced binary, the next start puts back a template you
-changed there and removes one that is no longer shipped. Files you add to
-the folder yourself are left alone. Make your changes in a copy in
-`fusion/` under a name of its own, not in the template.
+upgrade` or a new binary, the next start puts back a template you changed
+there and removes one that is no longer shipped. Files you add to the
+folder yourself are left alone. Make your changes in a copy in `fusion/`,
+not in the template.
 
 ## Add a service
 
@@ -87,32 +69,35 @@ Services are defined by files, not in the WebUI.
    format, and `httpbin.json` is a small one to start from.
 2. Put the file in the `fusion/` folder of the data directory
    (`<AGENCY_HOME>/fusion/`, by default `~/.agency/fusion/`). Every `*.json`
-   file there is loaded. For a shipped template, copy it under its own
-   name, so that each start keeps it equal to the template (replacing it,
-   and keeping the old file as `metar.json.bak`, when a new version ships
-   a different one):
-
-   ```
-   cp ~/.agency/fusion-templates/metar.json ~/.agency/fusion/
-   ```
-
-   or, to make changes of your own, copy it under another name, which
-   Agency never replaces:
-
-   ```
-   cp ~/.agency/fusion-templates/metar.json ~/.agency/fusion/metar-local.json
-   ```
-
-   or link it, so that it follows the template as Agency updates it:
+   file there is loaded. For a shipped template, link it, so that it
+   follows the template as each start rewrites it:
 
    ```
    ln -s ../fusion-templates/metar.json ~/.agency/fusion/metar.json
    ```
 
-   A linked template that a later version no longer ships stops loading;
-   the log names the file. For the Debian package or a system install, run
-   these as the `agency` account (`sudo -u agency …`) with `/opt/agency` in
-   place of `~/.agency`.
+   For the Debian package or a system install:
+
+   ```
+   sudo -u agency ln -s ../fusion-templates/metar.json /opt/agency/fusion/metar.json
+   ```
+
+   With another data directory, the form is
+   `ln -s ../fusion-templates/<name>.json <AGENCY_HOME>/fusion/<name>.json`.
+   The link's target is relative, so it stays valid if the data directory
+   moves.
+
+   Or copy it, to make changes of your own. A copy is never updated: a
+   later version's template does not reach it.
+
+   ```
+   cp ~/.agency/fusion-templates/metar.json ~/.agency/fusion/
+   ```
+
+   A linked template that a later version no longer ships stops loading:
+   the link is left in `fusion/`, the other files still load, and the log
+   has an error naming the file ("Failed to load config …/fusion/<name>.json
+   … no such file or directory"). Remove the link.
 3. Put the secrets the definition refers to (written as `${NAME}` in the
    file, such as a client ID or an API key) in `<AGENCY_HOME>/fusion/env`, one
    `NAME=value` per line. Keep that file readable by the service user only.
@@ -130,10 +115,7 @@ command `date` gives the tool `clock_date`.
 
 The [Check up](admin/checkup.md) report lists the `fusion/` and
 `fusion-templates/` folders and the token store under Data. Its **Fusion
-template updates** row lists the files in `fusion/` that this start
-replaced, with their backups, those it could not update, and links named
-like a template that point to a file that is not the shipped template. Its
-**Fusion config warnings** row lists each rule in a file in `fusion/` that
+config warnings** row lists each rule in a file in `fusion/` that
 Fusion does not apply or that does not fit its parameter, one per line with
 the file, tool and parameter, for example a validation key such as `enum`
 written beside `validation` instead of inside it, or a `default` outside the

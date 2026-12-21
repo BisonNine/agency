@@ -19,7 +19,6 @@ import (
 	"go.bison9.com/agency/app"
 	"go.bison9.com/agency/channels/matrix"
 	"go.bison9.com/agency/config"
-	"go.bison9.com/agency/internal/layout"
 	"go.bison9.com/agency/internal/mcpreg"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/report"
@@ -96,9 +95,8 @@ func (h *Handler) enabledCLIRegistrations(ctx context.Context, cfg *config.Confi
 
 // runningEnvironment is reportEnvironment plus what the running process has
 // observed: the last forwarded request from a proxy that is not trusted, the
-// Matrix rooms seen to be encrypted, what this start did to the Fusion
-// configs named like a shipped template, and the warnings MCPFusion gave
-// while loading the Fusion configs.
+// Matrix rooms seen to be encrypted, and the warnings MCPFusion gave while
+// loading the Fusion configs.
 func (h *Handler) runningEnvironment(cfg *config.Config, now time.Time) report.Environment {
 	env := reportEnvironment(h.configPath, cfg.DataDir(), now)
 	env.ForwardedPeer, env.ForwardedSeen = h.untrustedProxySeen()
@@ -107,7 +105,6 @@ func (h *Handler) runningEnvironment(cfg *config.Config, now time.Time) report.E
 		rooms = h.encryptedMatrixRooms
 	}
 	env.EncryptedMatrixRooms = rooms()
-	env.FusionUpdate = layout.FusionUpdate()
 	env.FusionWarnings = fusion.ConfigWarnings(cfg)
 	return env
 }

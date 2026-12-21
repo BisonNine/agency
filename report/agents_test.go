@@ -7,7 +7,6 @@ package report
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,9 +15,7 @@ import (
 
 	mcpfusion "go.bison9.com/mcpfusion/fusion"
 
-	"go.bison9.com/agency/app"
 	"go.bison9.com/agency/ccv3"
-	"go.bison9.com/agency/internal/fusiontemplates"
 )
 
 func agentSub(t *testing.T, s Section, id string) Section {
@@ -318,36 +315,6 @@ func TestCollectData_FusionTemplates(t *testing.T) {
 	_, r := findRow(t, findTable(t, collectData(t.Context(), cfg, env), "Storage"), "Fusion templates")
 	if r[1] != cfg.FusionTemplatesPath() || !strings.Contains(r[2], "not loaded until copied or linked into "+cfg.FusionPath()) {
 		t.Errorf("fusion templates row = %v", r)
-	}
-}
-
-// The Fusion template updates row lists what this start replaced, could not
-// update, and left as a link; with nothing to report it says so. Both carry
-// the rule.
-func TestCollectData_FusionTemplateUpdates(t *testing.T) {
-	cfg, env := fixtureConfig(t)
-	rule := "A file here named like a shipped template is replaced at start whenever the template differs. " +
-		"A file you changed is kept as <name>.bak first (replacing an earlier one); " +
-		"a file that still holds the template " + app.ShortName() + " left there is replaced without touching <name>.bak"
-
-	_, r := findRow(t, findTable(t, collectData(t.Context(), cfg, env), "Storage"), "Fusion template updates")
-	if r[1] != cfg.FusionPath() || r[2] != "nothing replaced at this start\n"+rule {
-		t.Errorf("row without updates = %q", r)
-	}
-
-	env.FusionUpdate = fusiontemplates.ConfigUpdate{
-		Replaced: []string{"metar.json"},
-		Updated:  []string{"clock.json"},
-		Failed:   []fusiontemplates.ConfigFailure{{Name: "trello.json", Stage: fusiontemplates.StageFolder, Err: errors.New("the folder is not writable")}},
-		Links:    []string{"clock.json"},
-	}
-	_, r = findRow(t, findTable(t, collectData(t.Context(), cfg, env), "Storage"), "Fusion template updates")
-	want := bullet + "replaced metar.json by the shipped template; previous version in metar.json.bak\n" +
-		bullet + "updated clock.json to the shipped template; it held an earlier template, so clock.json.bak was left as it is\n" +
-		bullet + "could not update trello.json, left as it is: the folder is not writable\n" +
-		bullet + "clock.json is a link to a file that is not the shipped template; left as it is\n" + rule
-	if r[2] != want {
-		t.Errorf("row with updates = %q, want %q", r[2], want)
 	}
 }
 

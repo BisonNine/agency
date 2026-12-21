@@ -148,8 +148,8 @@ func TestFusionTemplates_LinkedAndCopiedLoad(t *testing.T) {
 }
 
 // oldClock is clock.json as an earlier version might have shipped it: the
-// command group named bobclock and its command time, so tools from it are
-// told apart from the shipped template's.
+// command group named bobclock, so tools from it are told apart from the
+// shipped template's.
 func oldClock(t *testing.T) []byte {
 	t.Helper()
 	data, err := fusiontemplates.Read("clock.json")
@@ -157,69 +157,116 @@ func oldClock(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	s := strings.Replace(string(data), `"clock": {`, `"bobclock": {`, 1)
-	s = strings.Replace(s, `"id": "date"`, `"id": "time"`, 1)
 	if s == string(data) {
 		t.Fatal("clock.json changed shape; update oldClock")
 	}
 	return []byte(s)
 }
 
-// A start replaces an old copy of a template in fusion/ before the engine
-// loads the folder: the engine offers the shipped template's tools and
-// ignores the backup.
-func TestFusionTemplates_ReplacedCopyLoadsAndBackupIgnored(t *testing.T) {
+// A link in fusion/ to a template follows the template: after a start
+// rewrites fusion-templates/ with a new version, the link still resolves and
+// the engine reads the new content. Nothing in fusion/ is changed.
+func TestFusionTemplates_LinkFollowsRefresh(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks")
+	}
 	freshEngine(t)
 	cfg := fusionConfig(t)
 	cfg.Agents.List = []config.AgentConfig{{ID: "alice", Fusion: true, MCPTools: []string{"clock", "bobclock"}}}
+	layout.Prepare(cfg)
+	// The folder as an earlier version left it.
+	if err := os.WriteFile(filepath.Join(cfg.FusionTemplatesPath(), "clock.json"), oldClock(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(cfg.FusionPath(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	live := filepath.Join(cfg.FusionPath(), "clock.json")
-	if err := os.WriteFile(live, oldClock(t), 0o600); err != nil {
+	link := filepath.Join(cfg.FusionPath(), "clock.json")
+	rel := filepath.Join("..", config.FusionTemplatesDirName, "clock.json")
+	if err := os.Symlink(rel, link); err != nil {
 		t.Fatal(err)
 	}
 
 	layout.Prepare(cfg)
 
-	if _, err := os.Stat(live + fusiontemplates.BackupSuffix); err != nil {
-		t.Fatalf("no backup: %v", err)
+	if got, err := os.Readlink(link); err != nil || got != rel {
+		t.Fatalf("link after the refresh = %q, %v; want %q", got, err, rel)
+	}
+	entries, err := os.ReadDir(cfg.FusionPath())
+	if err != nil || len(entries) != 1 {
+		t.Errorf("fusion/ after the refresh = %v, %v; want only the link", entries, err)
 	}
 	got := registeredNames(cfg, "alice")
 	if !slices.Contains(got, "clock_date") {
-		t.Errorf("tools = %v, want clock_date from the replaced file", got)
+		t.Errorf("tools = %v, want clock_date from the refreshed template", got)
 	}
 	for _, name := range got {
 		if strings.HasPrefix(name, "bobclock_") {
-			t.Errorf("tool %s loaded from the backup", name)
+			t.Errorf("tool %s loaded from the earlier template", name)
 		}
 	}
 }
 
-// Two files in fusion/ defining the same command group: the engine reads
-// the files in name order and the later one wins. A renamed copy that sorts
-// before the template's name therefore loses to the template, which is why
-// the manual says to remove the template-named file.
-func TestFusionTemplates_SameGroupInTwoFilesLaterNameWins(t *testing.T) {
+// A copy in fusion/ is never changed by a start, whatever the template.
+func TestFusionTemplates_CopyLeftAsItIs(t *testing.T) {
 	freshEngine(t)
 	cfg := fusionConfig(t)
-	cfg.Agents.List = []config.AgentConfig{{ID: "alice", Fusion: true, MCPTools: []string{"clock"}}}
 	if err := os.MkdirAll(cfg.FusionPath(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	data, err := fusiontemplates.Read("clock.json")
+	copied := filepath.Join(cfg.FusionPath(), "clock.json")
+	if err := os.WriteFile(copied, oldClock(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	layout.Prepare(cfg)
+	if data, err := os.ReadFile(copied); err != nil || string(data) != string(oldClock(t)) {
+		t.Errorf("copy changed by a start: %v", err)
+	}
+	if entries, err := os.ReadDir(cfg.FusionPath()); err != nil || len(entries) != 1 {
+		t.Errorf("fusion/ after a start = %v, %v; want only the copy", entries, err)
+	}
+}
+
+// A link to a template no longer shipped dangles once the start removes the
+// template; the engine still loads the other files and the start does not
+// fail.
+func TestFusionTemplates_DanglingLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks")
+	}
+	freshEngine(t)
+	cfg := fusionConfig(t)
+	cfg.Agents.List = []config.AgentConfig{{ID: "alice", Fusion: true, MCPTools: []string{"clock", "bobclock"}}}
+	layout.Prepare(cfg)
+	// A template an earlier version shipped, listed in the manifest.
+	tdir := cfg.FusionTemplatesPath()
+	if err := os.WriteFile(filepath.Join(tdir, "bobclock.json"), oldClock(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(tdir, fusiontemplates.ManifestName)
+	m, err := os.ReadFile(manifest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(cfg.FusionPath(), "clock.json"), data, 0o600); err != nil {
+	if err := os.WriteFile(manifest, append(m, "bobclock.json\n"...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	mine := strings.Replace(string(data), `"id": "date"`, `"id": "alice"`, 1)
-	if err := os.WriteFile(filepath.Join(cfg.FusionPath(), "alice-clock.json"), []byte(mine), 0o600); err != nil {
+	if err := os.MkdirAll(cfg.FusionPath(), 0o700); err != nil {
 		t.Fatal(err)
+	}
+	for _, name := range []string{"clock.json", "bobclock.json"} {
+		if err := os.Symlink(filepath.Join("..", config.FusionTemplatesDirName, name), filepath.Join(cfg.FusionPath(), name)); err != nil {
+			t.Fatal(err)
+		}
 	}
 
+	layout.Prepare(cfg)
+
+	if _, err := os.Stat(filepath.Join(tdir, "bobclock.json")); !os.IsNotExist(err) {
+		t.Fatalf("template no longer shipped not removed: %v", err)
+	}
 	got := registeredNames(cfg, "alice")
-	if !slices.Contains(got, "clock_date") || slices.Contains(got, "clock_alice") {
-		t.Errorf("tools = %v, want clock_date only (clock.json sorts after alice-clock.json)", got)
+	if !slices.Contains(got, "clock_date") {
+		t.Errorf("tools = %v, want clock_date despite the dangling link", got)
 	}
 }

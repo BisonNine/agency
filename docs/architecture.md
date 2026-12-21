@@ -163,28 +163,12 @@ Agency is an independent Go project; it began as a fork on 2026-03-20 (the READM
   manifest that is no longer shipped is removed; other files are the operator's and are
   left alone; a current folder is not written. Default permission area (no area of its
   own); not in backups (no databases, and it is rewritten at start); a Check Up Data row.
-  **Template-named configs in `fusion/` are replaced:** right after the refresh,
-  `layout.Prepare` runs `fusiontemplates.UpdateConfigs(fusion/)`, before anything builds the
-  Fusion engine (`tools/fusion` `sharedEngine`, lazily, after `Prepare`). Each regular file
-  whose name is a shipped template's and whose bytes differ from the embedded template is
-  first written to `<name>.bak` (overwriting the previous backup), read back and compared,
-  then replaced by the template; both writes go through a temporary file in `fusion/`
-  (`.agency-fusion-*`, never `*.json`) and a rename, with the live file's permission bits
-  and, when they differ from the process's, its owner and group (a failed chown is a
-  failure). A failed backup leaves the file unreplaced. A file whose SHA-256 is the one
-  `fusion/.written` (`WrittenManifestName`, "<hex>  <name>" lines) records for it, the
-  template `UpdateConfigs` left there and nobody edited since, is replaced without a backup
-  (`ConfigUpdate.Updated`), so the `.bak` keeps the operator's last version across template
-  updates; the manifest records each template written or found equal, is rewritten only when
-  it changes, and a missing, corrupt or unwritable one means "back up". Equal files are not written;
-  symlinks (never followed or replaced), folders and every other name are left alone; a
-  symlink whose content differs is reported. MCPFusion's `WithConfigDir` loads
-  `filepath.Glob(fusion/*.json)` in sorted order and a later file's service or command
-  group replaces an earlier one of the same name (with a warning), so `*.json.bak` is
-  never loaded. Logged per file (INFO replaced, ERROR backup/replace failure, WARN folder
-  not writable or file unreadable); the result is kept for `layout.FusionUpdate()`, which
-  the Check Up handler passes as `report.Environment.FusionUpdate` to the Data row
-  "Fusion template updates". No setting turns it off. The engine's load warnings
+  **Agency never writes to `fusion/`:** a copied template stays as the operator left it;
+  a link follows the template, since `Refresh` writes each file by an atomic rename at the
+  same path. A link to a template no longer shipped dangles once `Refresh` removes it:
+  MCPFusion's `WithConfigDir` (`filepath.Glob(fusion/*.json)`, sorted) logs "Failed to load
+  config …: no such file or directory" for it at ERROR and loads the rest; the start does
+  not fail (`tools/fusion` `TestFusionTemplates_DanglingLink`). The engine's load warnings
   (`fusion.ConfigWarnings(cfg)`, MCPFusion's `(*Fusion).ConfigWarnings()`, which the
   engine also logs at WARN through the log adapter as it loads the folder) go to
   `report.Environment.FusionWarnings` and the Data row "Fusion config warnings",

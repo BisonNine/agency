@@ -15,7 +15,6 @@ import (
 	"go.bison9.com/agency/app"
 	"go.bison9.com/agency/classifier/classifierfs"
 	"go.bison9.com/agency/config"
-	"go.bison9.com/agency/internal/fusiontemplates"
 )
 
 func days(n int, zero string) string {
@@ -75,7 +74,6 @@ func collectData(_ context.Context, cfg *config.Config, env Environment) Section
 		row("Fusion", cfg.FusionPath(), "REST-API tool definitions; OAuth tokens in "+cfg.FusionTokensPath()),
 		row("Fusion templates", cfg.FusionTemplatesPath(), "service definitions shipped with this version, refreshed at every start; "+
 			"not loaded until copied or linked into "+cfg.FusionPath()),
-		row("Fusion template updates", cfg.FusionPath(), fusionUpdateText(env.FusionUpdate)),
 	)
 	if len(env.FusionWarnings) > 0 {
 		t.Highlight = append(t.Highlight, len(t.Rows))
@@ -97,30 +95,6 @@ func collectData(_ context.Context, cfg *config.Config, env Environment) Section
 		},
 		Tables: []Table{t},
 	}
-}
-
-// fusionUpdateText lists what this start did to the configs in the Fusion
-// folder named like a shipped template, one per line.
-func fusionUpdateText(u fusiontemplates.ConfigUpdate) string {
-	lines := make([]string, 0, len(u.Replaced)+len(u.Updated)+len(u.Failed)+len(u.Links))
-	for _, name := range u.Replaced {
-		lines = append(lines, bullet+"replaced "+name+" by the shipped template; previous version in "+name+fusiontemplates.BackupSuffix)
-	}
-	for _, name := range u.Updated {
-		lines = append(lines, bullet+"updated "+name+" to the shipped template; it held an earlier template, so "+
-			name+fusiontemplates.BackupSuffix+" was left as it is")
-	}
-	for _, f := range u.Failed {
-		lines = append(lines, bullet+"could not update "+f.Name+", left as it is: "+f.Err.Error())
-	}
-	for _, name := range u.Links {
-		lines = append(lines, bullet+name+" is a link to a file that is not the shipped template; left as it is")
-	}
-	return joinLines(lines, "nothing replaced at this start") +
-		"\nA file here named like a shipped template is replaced at start whenever the template differs. " +
-		"A file you changed is kept as <name>" + fusiontemplates.BackupSuffix + " first (replacing an earlier one); " +
-		"a file that still holds the template " + app.ShortName() + " left there is replaced without touching <name>" +
-		fusiontemplates.BackupSuffix
 }
 
 // fusionWarningsText lists the warnings MCPFusion gave while loading the

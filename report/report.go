@@ -17,7 +17,6 @@ import (
 
 	mcpfusion "go.bison9.com/mcpfusion/fusion"
 
-	"go.bison9.com/agency/internal/fusiontemplates"
 	"go.bison9.com/agency/internal/mcpreg"
 )
 
@@ -52,9 +51,6 @@ type Environment struct {
 	// HomeDir is the running process's home directory ($HOME), the one the
 	// CLIs it starts see; "" when unknown.
 	HomeDir string
-	// FusionUpdate is what this start did to the configs in the Fusion
-	// folder named like a shipped template (layout.FusionUpdate).
-	FusionUpdate fusiontemplates.ConfigUpdate
 	// FusionWarnings are the warnings MCPFusion gave while loading the
 	// configs in the Fusion folder at start (fusion.ConfigWarnings): rules
 	// it ignores, each naming its file, tool and parameter.

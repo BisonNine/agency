@@ -267,35 +267,6 @@
 - A classifier's failure notice and a source's refusal name the tool or
   model the detail came from in the block's first line ("the tool
   mail_list", "the model cheap").
-- **BREAKING: a file in the `fusion/` folder named like a shipped Fusion
-  template is replaced by the template at start.** At every start, before
-  Fusion loads its files, each file in `<AGENCY_HOME>/fusion/` with the same
-  name as a template in `fusion-templates/` (such as `fusion/metar.json` or
-  `fusion/microsoft365.json`) is compared with the template of the version
-  that is running. When they differ, the file is copied to `<name>.bak` in
-  the same folder (such as `fusion/metar.json.bak`, overwriting an earlier
-  backup) and replaced by the template, keeping its permissions and owner.
-  A file that still holds exactly the template Agency put there at an
-  earlier start is replaced without a backup, so the `.bak` keeps your own
-  version across later template updates; Agency records what it wrote in
-  `fusion/.written`, and without that file every differing file is backed
-  up.
-  This happens whether or not the file was edited, so fixes to a template
-  now reach copies of it, such as the ranges and value lists corrected in
-  this version for the stricter checks of MCPFusion 0.4.21 (see the entry on
-  enforced ranges and formats). A file equal to the template is not touched; links,
-  the `env` file and files with other names never are. A `.bak` is not
-  loaded. Each replacement is logged (`Fusion config replaced by the shipped
-  template`, naming the file and its backup, or `Fusion config updated to the
-  shipped template; it held an earlier template, so its backup was left as it
-  is`), and Check up lists them under
-  Data, **Fusion template updates**. If the backup cannot be written, the
-  file is left as it is and an error is logged. Migration: before upgrading,
-  rename any template you changed to a name of its own (for example
-  `fusion/metar-local.json`), and keep no file with the template's name
-  beside it: when two files define the same service, the one whose name
-  sorts later wins, and `metar.json` sorts after `metar-local.json`. A
-  replaced file's previous version is in its `.bak`.
 - **BREAKING: a Fusion command that fails is now an error result**
   (MCPFusion 0.4.21). A command tool whose command exits with a code other
   than 0, is killed by a signal, or cannot be started (program missing or
@@ -346,9 +317,10 @@
   `orderBy` list now accepts every sort key with ` desc`, including the
   default `modifiedTime desc`, which was refused before, and the contacts
   search `pageSize` is no longer capped) and `elastic.json` (the maximum on
-  `size` is removed). A copy of one of these in the `fusion/` folder under
-  the template's name is replaced by the corrected template at start (see
-  the entry on files named like a shipped template). Migration: in a Fusion
+  `size` is removed). The shipped templates in `fusion-templates/` are
+  corrected; a copy in `fusion/` keeps its old rules until you copy the
+  template again or replace the copy by a link to it (`ln -s
+  ../fusion-templates/<name>.json fusion/<name>.json`). Migration: in a Fusion
   file of your own, widen or remove a range, pattern or format that refuses
   values the service accepts, mark a parameter required only if the command
   needs it, or correct the call. Check up's **Fusion config warnings** row
