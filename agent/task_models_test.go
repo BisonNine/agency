@@ -47,8 +47,9 @@ type vendorServer struct {
 	bodies   []string
 	fail     map[string]int
 	chatText string
-	// elevenAudio, when set, is what ElevenLabs speech answers.
-	elevenAudio []byte
+	// elevenAudio and geminiAudio, when set, are what ElevenLabs and
+	// Gemini speech answer.
+	elevenAudio, geminiAudio []byte
 }
 
 func (v *vendorServer) handle(w http.ResponseWriter, r *http.Request) {
@@ -99,8 +100,14 @@ func (v *vendorServer) handle(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(r.URL.Path, "/audio/transcriptions"):
 		encodeOrFail(w, enc, map[string]any{"text": "hello from the audio"})
 	case strings.Contains(r.URL.Path, ":generateContent"):
+		v.mu.Lock()
+		audio := v.geminiAudio
+		v.mu.Unlock()
+		if audio == nil {
+			audio = []byte{1, 0, 2, 0}
+		}
 		encodeOrFail(w, enc, map[string]any{"candidates": []any{map[string]any{"content": map[string]any{"parts": []any{
-			map[string]any{"inlineData": map[string]any{"mimeType": "audio/L16;codec=pcm;rate=16000", "data": base64.StdEncoding.EncodeToString([]byte{1, 0, 2, 0})}},
+			map[string]any{"inlineData": map[string]any{"mimeType": "audio/L16;codec=pcm;rate=16000", "data": base64.StdEncoding.EncodeToString(audio)}},
 		}}}}})
 	case strings.HasSuffix(r.URL.Path, "/v1/speech-to-text"):
 		encodeOrFail(w, enc, map[string]any{"text": "scribe heard this", "language_code": "en"})

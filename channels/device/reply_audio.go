@@ -102,27 +102,12 @@ func (s *Server) replyAudioAnswer() *gatewayproto.HelloReplyAudio {
 	}
 }
 
-// What a new voice reply does while an earlier one of the same connection
-// is still going out: a device has one speaker, so only one stream plays
-// at a time. replyAudioPolicy picks the rule.
-const (
-	// audioQueue: the new reply's audio waits until the earlier stream has
-	// ended (its final event written), its synthesis running meanwhile. A
-	// connection holds at most maxAudioStreams streams; a reply beyond them
-	// is not spoken at all.
-	audioQueue = iota
-	// audioReplace: the new reply's audio stops the earlier stream, which
-	// ends with an interrupted final event.
-	audioReplace
-)
-
-// replyAudioPolicy is the rule in force (docs/device-protocol.md, "Voice
-// replies").
-const replyAudioPolicy = audioQueue
-
-// maxAudioStreams bounds, under audioQueue, the voice replies a connection
-// holds: the one going out and one waiting, so a burst of replies costs at
-// most two syntheses and holds at most two replies' audio.
+// maxAudioStreams bounds the voice replies a connection holds. A device has
+// one speaker, so one stream plays at a time: a new reply's audio waits
+// until the earlier stream has ended (its final event written), its
+// synthesis running meanwhile. The one going out and one waiting: a burst
+// of replies costs at most two syntheses and holds at most two replies'
+// audio; a reply beyond them is not spoken at all.
 const maxAudioStreams = 2
 
 // audioStream is one run's voice reply on a connection, from its chat final
@@ -214,15 +199,13 @@ type audioFrame struct {
 	payload gatewayproto.AudioPayload
 }
 
-// openAudioLocked registers the voice reply of run runID in scope, after
-// the connection's earlier ones, and counts its goroutine. It returns nil
-// when the connection has closed or, under audioQueue, already holds
-// maxAudioStreams streams; under audioReplace, ended holds the events that
-// end the streams it stopped, to be queued before anything of this run.
-// Called with lc.mu held.
-func (lc *liveConn) openAudioLocked(runID, scope string) (st *audioStream, ended []gatewayproto.AudioPayload) {
+// openAudioLocked registers the voice reply of run runID in scope, to go
+// out after the connection's earlier ones, and counts its goroutine. It
+// returns nil when the connection has closed or already holds
+// maxAudioStreams streams. Called with lc.mu held.
+func (lc *liveConn) openAudioLocked(runID, scope string) *audioStream {
 	if lc.audioClosed {
-		return nil, nil
+		return nil
 	}
 	var live []*audioStream
 	for _, o := range lc.audio {
@@ -230,26 +213,17 @@ func (lc *liveConn) openAudioLocked(runID, scope string) (st *audioStream, ended
 			live = append(live, o)
 		}
 	}
-	var prev *audioStream
-	switch replyAudioPolicy {
-	case audioReplace:
-		for _, o := range live {
-			if _, _, end := o.halt(audioErrInterrupted); end != nil {
-				ended = append(ended, *end)
-			}
-		}
-	default:
-		if len(live) >= maxAudioStreams {
-			return nil, nil
-		}
-		if len(live) > 0 {
-			prev = live[len(live)-1]
-		}
+	if len(live) >= maxAudioStreams {
+		return nil
 	}
-	st = newAudioStream(runID, scope, prev)
+	var prev *audioStream
+	if len(live) > 0 {
+		prev = live[len(live)-1]
+	}
+	st := newAudioStream(runID, scope, prev)
 	lc.audio = append(lc.audio, st)
 	lc.audioWG.Add(1)
-	return st, ended
+	return st
 }
 
 // abandonAudio undoes openAudioLocked for a stream whose goroutine never
@@ -398,8 +372,8 @@ func (s *Server) speakReply(lc *liveConn, st *audioStream, agentID, text string)
 		fail(audioErrFailed, "the model returned no audio")
 		return
 	}
-	if st.awaitTurn() {
-		s.sendPaced(lc, st, pcm)
+	if st.awaitTurn() && s.sendPaced(lc, st, pcm) && s.replyAudioSent != nil {
+		s.replyAudioSent(st.runID)
 	}
 }
 
@@ -417,7 +391,8 @@ func audioDuration(n int) time.Duration {
 // playing), so waits do not add up into drift and a stream that follows
 // another continues it without a second head start. A chunk waits for the
 // writer rather than filling the connection's queue (connWriter.sendAudio).
-func (s *Server) sendPaced(lc *liveConn, st *audioStream, pcm []byte) {
+// It reports whether every chunk was handed over.
+func (s *Server) sendPaced(lc *liveConn, st *audioStream, pcm []byte) bool {
 	clk := s.clk()
 	for off, seq := 0, uint64(1); off < len(pcm); seq++ {
 		end := min(off+audioChunkBytes, len(pcm))
@@ -431,7 +406,7 @@ func (s *Server) sendPaced(lc *liveConn, st *audioStream, pcm []byte) {
 			case <-timer.C():
 			case <-st.ctx.Done():
 				timer.Stop()
-				return
+				return false
 			}
 		}
 		payload := gatewayproto.AudioPayload{
@@ -440,7 +415,7 @@ func (s *Server) sendPaced(lc *liveConn, st *audioStream, pcm []byte) {
 		}
 		st.handingOver()
 		if !lc.cw.sendAudio(st.ctx, audioFrame{stream: st, payload: payload}) {
-			return
+			return false
 		}
 		now := clk.Now()
 		lc.mu.Lock()
@@ -448,6 +423,7 @@ func (s *Server) sendPaced(lc *liveConn, st *audioStream, pcm []byte) {
 		lc.mu.Unlock()
 		off = end
 	}
+	return true
 }
 
 // later is the later of a and b.

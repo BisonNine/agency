@@ -13,7 +13,6 @@ import (
 	"errors"
 	"net"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -233,7 +232,7 @@ func readWire(t *testing.T, conn *websocket.Conn) wireFrame {
 func noFrameWithin(t *testing.T, conn *websocket.Conn, d time.Duration) {
 	t.Helper()
 	if f, err := readWireWithin(t, conn, d); err == nil {
-		t.Fatalf("unexpected frame: %s", f.raw)
+		t.Fatalf("unexpected frame: %.200s", f.raw)
 	}
 }
 
@@ -293,9 +292,10 @@ func normalized(raw []byte) string {
 	})
 }
 
-// legacyTurns runs the same two turns (one whole reply, one streamed) on a
-// client that does not declare reply-audio and returns its hello-ok and
-// every frame it received, normalized.
+// legacyTurns runs the same two turns (one whole reply, one streamed) and
+// two chat.aborts (nothing open, a run open) on a client that does not
+// declare reply-audio, and returns its hello-ok and every frame it
+// received, normalized.
 func legacyTurns(t *testing.T, a *audioServer) (hello string, frames []string) {
 	t.Helper()
 	em, conn, payload := a.connect(t)
@@ -313,6 +313,13 @@ func legacyTurns(t *testing.T, a *audioServer) (hello string, frames []string) {
 	for range 4 {
 		frames = append(frames, normalized(readWire(t, conn).raw))
 	}
+	// chat.abort with nothing open, then with a run open.
+	em.writeReq(t, conn, "a1", "chat.abort", map[string]any{})
+	frames = append(frames, normalized(readWire(t, conn).raw))
+	em.writeReq(t, conn, "s3", "chat.send", map[string]any{"message": "again", "idempotencyKey": "r3"})
+	frames = append(frames, normalized(readWire(t, conn).raw))
+	em.writeReq(t, conn, "a2", "chat.abort", map[string]any{"runId": "r3"})
+	frames = append(frames, normalized(readWire(t, conn).raw))
 	noFrameWithin(t, conn, 300*time.Millisecond)
 	return hello, frames
 }
@@ -330,6 +337,9 @@ var legacyFrames = []string{
 	`{"type":"event","event":"agent","payload":{"data":{"delta":"Part one. ","text":"Part one. "},"runId":"r2","seq":1,"stream":"assistant","ts":0},"seq":5}`,
 	`{"type":"event","event":"agent","payload":{"data":{"phase":"end"},"runId":"r2","seq":2,"stream":"lifecycle","ts":0},"seq":6}`,
 	`{"type":"event","event":"chat","payload":{"message":{"content":[{"text":"Part one. Part two.","type":"text"}],"role":"assistant","text":"Part one. Part two.","timestamp":0},"runId":"r2","seq":2,"sessionKey":"","state":"final","stopReason":"stop","usage":{"input":0,"output":0,"totalTokens":0}},"seq":7}`,
+	`{"type":"res","id":"a1","ok":true,"payload":{"aborted":false,"ok":true,"runIds":[]}}`,
+	`{"type":"res","id":"s3","ok":true,"payload":{"runId":"r3","status":"started"}}`,
+	`{"type":"res","id":"a2","ok":true,"payload":{"aborted":true,"ok":true,"runIds":["r3"]}}`,
 }
 
 // A client that does not declare reply-audio sees exactly the frames it saw
@@ -666,14 +676,14 @@ func TestReplyAudio_ChatAbortStops(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, em, conn := startLongReply(t)
-			before := runtime.NumGoroutine()
+			lc := liveConnOf(t, a, em)
 			em.writeReq(t, conn, "a1", "chat.abort", params)
 			aborted, ids := abortResponse(t, conn, "a1")
 			if !aborted || !slices.Equal(ids, []string{"r1"}) {
 				t.Errorf("abort response aborted=%v runIds=%v, want true [r1]", aborted, ids)
 			}
 			noAudioAfter(t, a, conn)
-			waitGoroutinesBelow(t, before)
+			audioDrained(t, lc)
 			// Aborting again: nothing left to stop.
 			em.writeReq(t, conn, "a2", "chat.abort", params)
 			if aborted, _ := abortResponse(t, conn, "a2"); aborted {
@@ -735,13 +745,13 @@ func TestReplyAudio_SynthesisCancelled(t *testing.T) {
 		noAudioAfter(t, a, conn)
 	})
 	t.Run("connection closed", func(t *testing.T) {
-		a, _, conn := start(t)
-		before := runtime.NumGoroutine()
+		a, em, conn := start(t)
+		lc := liveConnOf(t, a, em)
 		if err := conn.Close(); err != nil {
 			t.Fatal(err)
 		}
 		cancelled(t, a.speaker)
-		waitGoroutinesBelow(t, before)
+		audioDrained(t, lc)
 	})
 	t.Run("shutdown", func(t *testing.T) {
 		a, _, conn := start(t)
@@ -907,6 +917,47 @@ func TestReplyAudio_NeverSpokenAfterStop(t *testing.T) {
 	}
 }
 
+// A stop that lands while the reply is being delivered (its text being
+// prepared, its run not yet ended) still means the run is never spoken:
+// the reply's text arrives after the stop's answer, without audio.
+func TestReplyAudio_StopDuringDelivery(t *testing.T) {
+	for name, stop := range map[string]func(*testing.T, *emulator, *websocket.Conn){
+		"chat.abort": func(t *testing.T, em *emulator, conn *websocket.Conn) {
+			t.Helper()
+			em.writeReq(t, conn, "a1", "chat.abort", map[string]any{"runId": "r1"})
+			if aborted, _ := abortResponse(t, conn, "a1"); !aborted {
+				t.Error("the abort found nothing to stop")
+			}
+		},
+		"/cancel": func(t *testing.T, em *emulator, conn *websocket.Conn) {
+			t.Helper()
+			em.writeReq(t, conn, "s2", "chat.send", map[string]any{"message": "/cancel", "idempotencyKey": "r2"})
+			if f := readWire(t, conn); f.ID != "s2" {
+				t.Fatalf("want the /cancel ack, got %s", f.raw)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newAudioServer(t, newFakeSpeaker(audioTone(1)), 0)
+			em, conn, _ := a.connect(t, gatewayproto.CapReplyAudio)
+			a.send(t, em, conn, "s1", "r1", "hi")
+			a.srv.replyDelivering = func(runID string) {
+				if runID == "r1" {
+					stop(t, em, conn)
+				}
+			}
+			a.reply(t, em, "r1", "Here is the answer.")
+			if _, _, has := readTextOfRun(t, conn, "r1").chatState(t); has {
+				t.Error("a run stopped during delivery announced audio")
+			}
+			noFrameWithin(t, conn, 300*time.Millisecond)
+			if calls := a.speaker.callList(); len(calls) != 0 {
+				t.Errorf("speaker called: %+v", calls)
+			}
+		})
+	}
+}
+
 // slotHarness is a connection whose writer is not running yet, so the audio
 // handed to it stays in its slot: the window between a chunk's hand-over
 // and its write.
@@ -929,14 +980,25 @@ func newSlotHarness(t *testing.T, audio SpokenAudio) *slotHarness {
 	return &slotHarness{srv: srv, lc: lc, client: client}
 }
 
-// speak starts run r1's voice reply and waits until a chunk is in the slot.
-func (h *slotHarness) speak(t *testing.T) {
+// speak starts run r1's voice reply and waits until a chunk is in the slot
+// and, for a reply of one chunk, until the stream's goroutine has handed
+// over its last chunk.
+func (h *slotHarness) speak(t *testing.T, oneChunk bool) {
 	t.Helper()
+	sent := make(chan struct{}, 1)
+	h.srv.replyAudioSent = func(string) { sent <- struct{}{} }
 	h.lc.mu.Lock()
-	st, _ := h.lc.openAudioLocked("r1", "agent:main:main")
+	st := h.lc.openAudioLocked("r1", "agent:main:main")
 	h.lc.mu.Unlock()
 	go h.srv.speakReply(h.lc, st, "main", "Hello.")
 	waitFor(t, "a chunk in the slot", func() bool { return len(h.lc.cw.audio) == 1 })
+	if oneChunk {
+		select {
+		case <-sent:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the last chunk was never handed over")
+		}
+	}
 }
 
 // A chunk handed to the writer but not yet written still belongs to a live
@@ -946,8 +1008,7 @@ func TestReplyAudio_ChunkInSlot(t *testing.T) {
 	for name, pcm := range map[string]int{"final chunk": 1000, "mid-stream chunk": 3 * audioChunkBytes} {
 		t.Run(name+", abort", func(t *testing.T) {
 			h := newSlotHarness(t, SpokenAudio{PCM: make([]byte, pcm), SampleRate: 16000, Channels: 1})
-			h.speak(t)
-			time.Sleep(50 * time.Millisecond) // the stream's goroutine has had its chance to let go
+			h.speak(t, pcm <= audioChunkBytes)
 			if ids := h.lc.silenceAudio("agent:main:main", "r1"); !slices.Equal(ids, []string{"r1"}) {
 				t.Fatalf("silenced %v, want [r1]", ids)
 			}
@@ -960,8 +1021,7 @@ func TestReplyAudio_ChunkInSlot(t *testing.T) {
 		})
 		t.Run(name+", shutdown", func(t *testing.T) {
 			h := newSlotHarness(t, SpokenAudio{PCM: make([]byte, pcm), SampleRate: 16000, Channels: 1})
-			h.speak(t)
-			time.Sleep(50 * time.Millisecond)
+			h.speak(t, pcm <= audioChunkBytes)
 			if !h.lc.interruptAudio() {
 				t.Fatal("no stream to interrupt")
 			}
@@ -983,15 +1043,16 @@ func TestReplyAudio_NoSynthesisWithoutChatFinal(t *testing.T) {
 	h.lc.startRun("r1", "agent:main:main", false)
 	h.lc.cw.close()
 	h.srv.emitReplyFor(h.lc, "r1", "agent:main:main", "Hello there.", nil, bus.OutcomeOK)
-	time.Sleep(100 * time.Millisecond)
+	// A started stream stays registered until its goroutine ends it, so
+	// none registered now means none was started.
+	if n := len(h.lc.streams(func(*audioStream) bool { return true })); n != 0 {
+		t.Errorf("%d streams left registered", n)
+	}
+	h.lc.closeAudio()                     // returns: no goroutine counted
 	sp, _ := h.srv.speaker.(*fakeSpeaker) //nolint:errcheck // set by newSlotHarness
 	if calls := sp.callList(); len(calls) != 0 {
 		t.Errorf("synthesized for a closed connection: %+v", calls)
 	}
-	if n := len(h.lc.streams(func(*audioStream) bool { return true })); n != 0 {
-		t.Errorf("%d streams left registered", n)
-	}
-	h.lc.closeAudio() // returns: no goroutine counted
 }
 
 // burstClock is a clock on which every wait is already over: the pacer then
@@ -1091,16 +1152,36 @@ func TestReplyAudio_SlowReaderKeepsConnection(t *testing.T) {
 	}
 }
 
-// waitGoroutinesBelow waits for the goroutine count to fall to at most n:
-// what the audio started has ended.
-func waitGoroutinesBelow(t *testing.T, n int) {
+// liveConnOf is the server side of em's connection.
+func liveConnOf(t *testing.T, a *audioServer, em *emulator) *liveConn {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for runtime.NumGoroutine() > n {
-		if time.Now().After(deadline) {
-			buf := make([]byte, 1<<16)
-			t.Fatalf("%d goroutines, want at most %d:\n%s", runtime.NumGoroutine(), n, buf[:runtime.Stack(buf, true)])
+	var lc *liveConn
+	waitFor(t, "the connection", func() bool {
+		v, ok := a.srv.conns.Load("device:" + em.deviceID())
+		if !ok {
+			return false
 		}
-		time.Sleep(10 * time.Millisecond)
+		lc, ok = v.(*liveConn)
+		return ok
+	})
+	return lc
+}
+
+// audioDrained fails unless every voice reply of lc has ended: none
+// registered and every goroutine they started returned.
+func audioDrained(t *testing.T, lc *liveConn) {
+	t.Helper()
+	waitFor(t, "the voice replies to end", func() bool {
+		return len(lc.streams(func(*audioStream) bool { return true })) == 0
+	})
+	done := make(chan struct{})
+	go func() {
+		lc.audioWG.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a voice reply's goroutine is still running")
 	}
 }

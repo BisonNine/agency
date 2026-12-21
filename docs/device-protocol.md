@@ -461,7 +461,11 @@ cancelled, and a stream waiting its turn is dropped.
 A run the client asked to stop is **never spoken**, whatever order things arrive in: when
 its reply reaches the server after the `chat.abort` or `/cancel` (the agent had finished
 before the `/cancel` reached it), the reply's text is delivered as usual but its `chat`
-final carries no `"audio"` and no `audio` event follows.
+final carries no `"audio"` and no `audio` event follows. The server delivers a reply's
+events through its `chat` final in one step that a stop cannot split: a stop it handles
+first means the `chat` final carries no `"audio"`; a stop it handles after the `chat`
+final was queued finds the stream and stops it (the client then saw `"audio": true` and
+gets nothing more of that run).
 
 When the `chat.abort` stopped only audio (the run's text had already ended), the response
 is `{ok:true, aborted:true, runIds:[...]}` listing those runs, and the agent gets no
@@ -529,8 +533,12 @@ The whole reply is synthesized, then chunked; synthesis is not streamed. It uses
 configured model from **Text to speech** on the Task models page, through the same path as
 `agent_spawn` kind `tts`, asking the provider for raw PCM (OpenAI-style `pcm`, ElevenLabs
 `pcm_16000`; Gemini returns PCM). A model that returns another format fails with
-`tts_failed`, including audio sent without a media type that is evidently encoded (it
-starts like WAV, MP3, Ogg, or FLAC), which would otherwise play as noise. Synthesis starts
+`tts_failed`. Audio the provider itself declares as raw PCM (`audio/L16`, as Gemini
+sends) is taken as it is. Other audio is checked, because a provider that ignores the
+format asked for and names no media type would otherwise play as noise: audio that starts
+with a WAV (`RIFF`), MP3 (`ID3`), Ogg (`OggS`) or FLAC (`fLaC`) signature, or with two
+consecutive valid MPEG audio frame headers, is refused. A first sample that merely looks
+like an MPEG sync word (such as -1) is not. Synthesis starts
 only once the run's `chat` final has been queued: a reply for a connection that is closing
 is not synthesized. The call is billed to the agent that replied (its session's billing code),
 its cost counted, logged as a `Task model call` and audited like other task-model calls.

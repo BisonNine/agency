@@ -10,6 +10,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"mime"
+	"strings"
 	"time"
 
 	"go.bison9.com/agent/accounting"
@@ -86,7 +88,11 @@ func (al *AgentLoop) SpeakReply(ctx context.Context, agentID, sessionKey, model,
 	switch {
 	case doErr == nil:
 		kind, rate := audioKind(out.audioType, out.format)
-		enc := encodedAudio(out.audio)
+		var enc string
+		if !declaresPCM(out.audioType) {
+			// Sniffed only when the provider did not say it is PCM.
+			enc = encodedAudio(out.audio)
+		}
 		if kind == "pcm" && enc == "" {
 			pcm := out.audio[:len(out.audio)&^1]
 			fields["outcome"], fields["usage"] = "ok", usageText(out.usage, nil)
@@ -145,19 +151,78 @@ func pcmFormat(protocol string) string {
 
 // encodedAudio names the encoded format audio evidently is, by its first
 // bytes: "" when it may be raw PCM. A provider that ignores the PCM asked
-// for and names no media type would otherwise be played as noise.
+// for and names no media type would otherwise be played as noise. Only
+// formats whose start cannot be mistaken for PCM are named: a magic
+// number, or two consecutive valid MPEG audio frame headers.
 func encodedAudio(b []byte) string {
 	switch {
 	case bytes.HasPrefix(b, []byte("RIFF")):
 		return "WAV"
-	case bytes.HasPrefix(b, []byte("ID3")), len(b) >= 2 && b[0] == 0xff && b[1]&0xe0 == 0xe0:
+	case bytes.HasPrefix(b, []byte("ID3")):
 		return "MP3"
 	case bytes.HasPrefix(b, []byte("OggS")):
 		return "Ogg"
 	case bytes.HasPrefix(b, []byte("fLaC")):
 		return "FLAC"
 	}
+	if n := mpegFrameLen(b); n > 0 && mpegFrameLen(b[min(n, len(b)):]) > 0 {
+		return "MP3"
+	}
 	return ""
+}
+
+// mpegBitrates are the MPEG audio bitrates in kbit/s by version (1, 2 and
+// 2.5 share the second table) and layer (I, II, III), indexes 1 to 14.
+var mpegBitrates = [2][3][15]int{
+	{
+		{0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448},
+		{0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384},
+		{0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320},
+	},
+	{
+		{0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256},
+		{0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160},
+		{0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160},
+	},
+}
+
+// mpegFrameLen is the length of the MPEG audio frame whose header b starts
+// with, or 0 when b does not start with a valid header.
+func mpegFrameLen(b []byte) int {
+	if len(b) < 4 || b[0] != 0xff || b[1]&0xe0 != 0xe0 {
+		return 0
+	}
+	version, layerBits := (b[1]>>3)&3, (b[1]>>1)&3
+	brIdx, srIdx, pad := int(b[2]>>4), int((b[2]>>2)&3), int((b[2]>>1)&1)
+	if version == 1 || layerBits == 0 || brIdx == 0 || brIdx == 15 || srIdx == 3 {
+		return 0
+	}
+	layer := 3 - int(layerBits) // 0: I, 1: II, 2: III
+	rates := map[byte][3]int{3: {44100, 48000, 32000}, 2: {22050, 24000, 16000}, 0: {11025, 12000, 8000}}
+	rate := rates[version][srIdx]
+	table := 0
+	if version != 3 {
+		table = 1
+	}
+	bitrate := mpegBitrates[table][layer][brIdx] * 1000
+	switch {
+	case layer == 0:
+		return (12*bitrate/rate + pad) * 4
+	case layer == 2 && version != 3:
+		return 72*bitrate/rate + pad
+	default:
+		return 144*bitrate/rate + pad
+	}
+}
+
+// declaresPCM reports whether contentType is a provider's own statement
+// that the audio is raw PCM: audio/L16 (Gemini sends it, with the rate).
+// audio/pcm is not taken as one: the SDK fills it in from the format
+// requested when a provider sends no media type (ElevenLabs), so it says
+// nothing about what came back.
+func declaresPCM(contentType string) bool {
+	mt, _, err := mime.ParseMediaType(contentType)
+	return err == nil && strings.EqualFold(mt, "audio/l16")
 }
 
 // pcmDuration is how long n bytes of 16-bit mono PCM at rate play for.

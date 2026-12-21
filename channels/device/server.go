@@ -119,6 +119,12 @@ type Server struct {
 	speaker ReplySpeaker
 	// clock paces voice replies; nil is the system clock.
 	clock clock.Clock
+	// replyDelivering, set only by tests, is called as a reply starts to be
+	// delivered, before its run is ended.
+	replyDelivering func(runID string)
+	// replyAudioSent, set only by tests, is called once a voice reply's
+	// last chunk has been handed to the writer.
+	replyAudioSent func(runID string)
 }
 
 // clk is the server's clock.
@@ -246,10 +252,8 @@ func (lc *liveConn) endedRun(id string) {
 // run; a run of that id never seen open keeps its id. A reply for a run
 // that has already ended returns no run: it is dropped. When the run is a
 // /cancel, the runs started before it end too: they are returned, to be
-// ended as aborted.
-func (lc *liveConn) endRun(id string, merged []string) (run *deviceRun, alsoEnded, aborted []*deviceRun) {
-	lc.mu.Lock()
-	defer lc.mu.Unlock()
+// ended as aborted. Called with mu held.
+func (lc *liveConn) endRunLocked(id string, merged []string) (run *deviceRun, alsoEnded, aborted []*deviceRun) {
 	if id != "" && slices.Contains(lc.ended, id) {
 		return nil, nil, nil
 	}
@@ -2012,84 +2016,68 @@ func (s *Server) emitChatReply(lc *liveConn, runID, sessionKey, content string) 
 // merged into its turn (merged), whose runs end first with the reply's
 // outcome (see emitEnd). A reply for a run that has already ended is
 // dropped (reported delivered).
+//
+// A client that asked for voice replies gets the final reply of an agent's
+// run spoken, after the chat final, which says so (audio: true). Only then:
+// a /cancel's reply, a device command's, a failed turn's, a reply with
+// nothing to say and that of a run the client asked to stop are not
+// spoken, and no other client's frames change. Ending the run, deciding
+// whether it is spoken, registering its stream and queuing its events
+// through the chat final are one critical section under mu (cw.send never
+// blocks), so a chat.abort or /cancel either lands before it (the run is
+// marked unspoken: the final carries no audio) or after the chat final is
+// queued (the stream is found and stopped).
 func (s *Server) emitReplyFor(lc *liveConn, runID, sessionKey, content string, merged []string, outcome string) bool {
-	run, alsoEnded, aborted := lc.endRun(runID, merged)
-	if run == nil {
-		logger.InfoCF("device", "Reply for a run that already ended dropped",
-			map[string]any{"deviceId": lc.deviceID, "runId": runID})
-		return true
+	var spoken string
+	if lc.replyAudio && s.speaker != nil && outcome == bus.OutcomeOK {
+		spoken = speakableText(content) // outside the lock: it may take a while
 	}
-	for _, r := range aborted {
-		if !s.emitEnd(lc, r, sessionKey, "aborted") {
-			return false
-		}
+	if s.replyDelivering != nil {
+		s.replyDelivering(runID)
 	}
-	for _, r := range alsoEnded {
-		if !s.emitEnd(lc, r, sessionKey, endState(outcome)) {
-			return false
-		}
-	}
-	runID = run.id
-	// A run that already streamed delivered its assistant text via StreamDelta's
-	// "agent" assistant events; re-sending the full text here would make voice
-	// clients speak the reply twice. Skip only the agent assistant full-text event
-	// for such runs — the lifecycle end and the authoritative "chat" final still
-	// fire.
-	// A client that asked for voice replies gets the final reply of an
-	// agent's run spoken, after the chat final, which says so (audio: true).
-	// Only then: a /cancel's reply, a device command's, a failed turn's, a
-	// reply with nothing to say and that of a run the client asked to stop
-	// are not spoken, and no other client's frames change. The stream is
-	// registered here, under mu, so a chat.abort either marks the run
-	// unspoken first or finds its stream.
-	var spoken, agentID string
-	if lc.replyAudio && s.speaker != nil && outcome == bus.OutcomeOK && !run.cancel {
-		// The scope is the agent's resolved main session; its agent may be
-		// one whose id is "main", which AgentIDFromSessionKey reads as none.
-		if parsed := routing.ParseAgentSessionKey(run.scope); parsed != nil {
-			agentID = parsed.AgentID
-			spoken = speakableText(content)
-		}
-	}
-	var voice *audioStream
-	var replaced []gatewayproto.AudioPayload
-	lc.mu.Lock()
-	if spoken != "" && !run.unspoken {
-		voice, replaced = lc.openAudioLocked(run.id, run.scope)
-	}
-	streamed := run.streamed
-	var agentTextFrameSeq, agentTextPayloadSeq uint64
-	if !streamed {
-		lc.seq++
-		agentTextFrameSeq = lc.seq
-		run.agentSeq++
-		agentTextPayloadSeq = run.agentSeq
-	}
-	lc.seq++
-	agentEndFrameSeq := lc.seq
-	run.agentSeq++
-	agentEndPayloadSeq := run.agentSeq
-	lc.seq++
-	chatFrameSeq := lc.seq
-	run.chatSeq++
-	chatPayloadSeq := run.chatSeq
-	lc.mu.Unlock()
-	// Under audioReplace, the streams this reply's audio stopped end first.
-	for _, end := range replaced {
-		lc.cw.send(gatewayproto.NewEvent(gatewayproto.EventAudio, end, nil))
-	}
-
 	if s.opts.LogMessages {
 		logger.InfoCF("device", "chat reply out", map[string]any{
 			"deviceId": lc.deviceID, "runId": runID, "sessionKey": sessionKey, "content": content,
 		})
 	}
+	ts := time.Now().UnixMilli()
 
-	sendEvent := func(eventName string, p map[string]any, seq uint64) bool {
+	lc.mu.Lock()
+	run, alsoEnded, aborted := lc.endRunLocked(runID, merged)
+	if run == nil {
+		lc.mu.Unlock()
+		logger.InfoCF("device", "Reply for a run that already ended dropped",
+			map[string]any{"deviceId": lc.deviceID, "runId": runID})
+		return true
+	}
+	for _, r := range aborted {
+		if !s.emitEndLocked(lc, r, sessionKey, "aborted") {
+			lc.mu.Unlock()
+			return false
+		}
+	}
+	for _, r := range alsoEnded {
+		if !s.emitEndLocked(lc, r, sessionKey, endState(outcome)) {
+			lc.mu.Unlock()
+			return false
+		}
+	}
+	runID = run.id
+	var voice *audioStream
+	var agentID string
+	if spoken != "" && !run.cancel && !run.unspoken {
+		// The scope is the agent's resolved main session; its agent may be
+		// one whose id is "main", which AgentIDFromSessionKey reads as none.
+		if parsed := routing.ParseAgentSessionKey(run.scope); parsed != nil {
+			agentID = parsed.AgentID
+			voice = lc.openAudioLocked(run.id, run.scope)
+		}
+	}
+	sendEvent := func(eventName string, p map[string]any) bool {
+		lc.seq++
+		seq := lc.seq
 		return lc.cw.send(gatewayproto.NewEvent(eventName, p, &seq))
 	}
-
-	ts := time.Now().UnixMilli()
 
 	// Emit the "agent" stream first (assistant text, then lifecycle end), then the
 	// "chat" final. A real gateway streams the assistant events during the run and
@@ -2098,34 +2086,41 @@ func (s *Server) emitReplyFor(lc *liveConn, runID, sessionKey, content string, m
 
 	// "agent" assistant stream — operator/voice clients read data.text/delta. Matches
 	// OpenClaw emitAcpAssistantDelta: {runId, seq, stream:"assistant", ts, data:{text, delta}}.
-	// Skipped for runs that already streamed the text via StreamDelta.
-	if !streamed {
+	// A run that already streamed delivered its assistant text via StreamDelta's
+	// "agent" assistant events; re-sending the full text here would make voice
+	// clients speak the reply twice. Skip only the agent assistant full-text event
+	// for such runs — the lifecycle end and the authoritative "chat" final still
+	// fire.
+	if !run.streamed {
+		run.agentSeq++
 		sendEvent("agent", map[string]any{
 			"runId":  runID,
-			"seq":    agentTextPayloadSeq,
+			"seq":    run.agentSeq,
 			"stream": "assistant",
 			"ts":     ts,
 			"data":   map[string]any{"text": content, "delta": content},
-		}, agentTextFrameSeq)
+		})
 	}
 
 	// "agent" lifecycle end — marks the run complete so voice/operator clients
 	// resolve the turn. Matches OpenClaw emitAcpLifecycleEnd: stream:"lifecycle" data.phase:"end".
+	run.agentSeq++
 	sendEvent("agent", map[string]any{
 		"runId":  runID,
-		"seq":    agentEndPayloadSeq,
+		"seq":    run.agentSeq,
 		"stream": "lifecycle",
 		"ts":     ts,
 		"data":   map[string]any{"phase": "end"},
-	}, agentEndFrameSeq)
+	})
 
 	// "chat" final — transcript message for node/UI clients. usage/stopReason are
 	// payload-level per ChatFinalEventSchema; message carries role+content+flat text.
+	run.chatSeq++
 	final := map[string]any{
 		"runId":      runID,
 		"sessionKey": sessionKey,
 		"state":      "final",
-		"seq":        chatPayloadSeq,
+		"seq":        run.chatSeq,
 		"message": map[string]any{
 			"role":      "assistant",
 			"content":   []map[string]any{{"type": "text", "text": content}},
@@ -2138,7 +2133,9 @@ func (s *Server) emitReplyFor(lc *liveConn, runID, sessionKey, content string, m
 	if voice != nil {
 		final["audio"] = true
 	}
-	sent := sendEvent("chat", final, chatFrameSeq)
+	sent := sendEvent("chat", final)
+	lc.mu.Unlock()
+
 	switch {
 	case voice == nil:
 	case sent:
@@ -2164,41 +2161,36 @@ func endState(outcome string) string {
 	}
 }
 
-// emitEnd ends a run without a reply of its own: "agent" lifecycle end,
-// then a "chat" event with state (aborted for a run a /cancel stopped; for
-// a message merged into another's turn, the state of that reply) and no
-// message, under the run's own id.
-func (s *Server) emitEnd(lc *liveConn, run *deviceRun, sessionKey, state string) bool {
-	lc.mu.Lock()
-	lc.seq++
-	agentEndFrameSeq := lc.seq
-	run.agentSeq++
-	agentEndPayloadSeq := run.agentSeq
-	lc.seq++
-	chatFrameSeq := lc.seq
-	run.chatSeq++
-	chatPayloadSeq := run.chatSeq
-	lc.mu.Unlock()
-
+// emitEndLocked ends a run without a reply of its own: "agent" lifecycle
+// end, then a "chat" event with state (aborted for a run a /cancel stopped;
+// for a message merged into another's turn, the state of that reply) and
+// no message, under the run's own id. Called with mu held (cw.send never
+// blocks).
+func (s *Server) emitEndLocked(lc *liveConn, run *deviceRun, sessionKey, state string) bool {
 	if s.opts.LogMessages {
 		logger.InfoCF("device", "chat run ended", map[string]any{
 			"deviceId": lc.deviceID, "runId": run.id, "sessionKey": sessionKey, "state": state,
 		})
 	}
 	ts := time.Now().UnixMilli()
-	end := agentEndFrameSeq
+	lc.seq++
+	end := lc.seq
+	run.agentSeq++
 	lc.cw.send(gatewayproto.NewEvent("agent", map[string]any{
 		"runId":  run.id,
-		"seq":    agentEndPayloadSeq,
+		"seq":    run.agentSeq,
 		"stream": "lifecycle",
 		"ts":     ts,
 		"data":   map[string]any{"phase": "end"},
 	}, &end))
+	lc.seq++
+	chatFrameSeq := lc.seq
+	run.chatSeq++
 	return lc.cw.send(gatewayproto.NewEvent("chat", map[string]any{
 		"runId":      run.id,
 		"sessionKey": sessionKey,
 		"state":      state,
-		"seq":        chatPayloadSeq,
+		"seq":        run.chatSeq,
 	}, &chatFrameSeq))
 }
 

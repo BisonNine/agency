@@ -1384,13 +1384,15 @@ Hard-won learnings (don't relearn these):
   `internal/gateway` injects (`deviceReplySpeaker` → `AgentLoop.SpeakReply`, billed to the
   replying agent), resampled to 16 kHz mono (`resample.go`) and sent as `audio` events of
   8000 PCM bytes without a frame `seq`. One stream at a time per connection
-  (`replyAudioPolicy`: `audioQueue`, at most `maxAudioStreams` held, each waiting on its
-  `prev`'s `done`; `audioReplace` is the alternative). Pacing keeps it at most 1 s ahead of
+  (at most `maxAudioStreams` held, each waiting on its `prev`'s `done`). Pacing keeps it at most 1 s ahead of
   the connection's `audioPlayhead`, and the writer has a one-chunk audio slot written only
   when its queue is empty, so audio never fills the queue and other frames go first. A
   stream stays registered until the writer claims its final chunk. `chat.abort` and
   `/cancel` silence a stream with no further event and mark the runs `unspoken`, so a
-  reply arriving later is not spoken; shutdown sends `error:"interrupted"`.
+  reply arriving later is not spoken; `emitReplyFor` ends the run, decides, registers the
+  stream and queues the events through the `chat` final in one critical section under
+  `lc.mu`, so a stop lands either before (unspoken) or after (stream found). Shutdown sends
+  `error:"interrupted"`.
 - **Auth:** a long 32-byte token (in the QR, for the R1) OR a typeable 5-word BIP39
   `word_token` passphrase (for apps), both constant-time; plus per-device Ed25519 pairing
   approval (cryptographic — locks to that install). Removing a paired device revokes its tokens
