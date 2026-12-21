@@ -96,8 +96,8 @@ Services are defined by files, not in the WebUI.
 
    A linked template that a later version no longer ships stops loading:
    the link is left in `fusion/`, the other files still load, and the log
-   has an error naming the file ("Failed to load config …/fusion/<name>.json
-   … no such file or directory"). Remove the link.
+   has an error naming the file (`Failed to load config …/fusion/<name>.json:
+   … no such file or directory`). Remove the link.
 3. Put the secrets the definition refers to (written as `${NAME}` in the
    file, such as a client ID or an API key) in `<AGENCY_HOME>/fusion/env`, one
    `NAME=value` per line. Keep that file readable by the service user only.
