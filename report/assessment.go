@@ -235,6 +235,8 @@ func collectAssessment(ctx context.Context, cfg *config.Config, env Environment)
 	if dev := cfg.Channels.Device; dev.Enabled {
 		add(dev.AutoApprove, "Device auto-approve",
 			ifStr(dev.AutoApprove, "New devices are paired without approval; any client with the shared token joins.", "Devices need approval."))
+		r := replyAudioRow(cfg)
+		add(r.action, r.item, r.status)
 	}
 
 	d := cfg.Agents.Defaults

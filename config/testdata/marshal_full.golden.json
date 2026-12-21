@@ -501,7 +501,12 @@
       ],
       "allow_from": [
         "x"
-      ]
+      ],
+      "reply_audio": {
+        "model": "x",
+        "voice": "x",
+        "max_seconds": 1
+      }
     }
   },
   "summarization": {

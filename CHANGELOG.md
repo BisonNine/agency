@@ -109,6 +109,23 @@
 
 ### Added
 
+- **Voice replies for handheld devices.** A device can have each reply spoken
+  by Agency as raw audio after the text. It asks by adding `"reply-audio"` to
+  the `caps` of its `connect` request; hello-ok then answers in a new
+  `replyAudio` field (`{"available":true,"format":"pcm_s16le","sampleRate":16000,"channels":1}`,
+  or `{"available":false}`) and lists `audio` in `features.events`. For such
+  a device the `chat` final event carries `"audio": true` when the reply will
+  be spoken, followed by `audio` events (`runId`, `seq`, `format`,
+  `sampleRate`, base64 `data`, `final`, and `error` on a stream that ends
+  without its audio) of at most 8000 bytes of 16 kHz mono PCM each, paced to
+  playing speed; `chat.abort` and `/cancel` stop them. New keys under
+  `channels.device`: `reply_audio.model` (a model in **Text to speech** on
+  the Task models page; empty, the default, keeps voice replies off),
+  `reply_audio.voice` (empty uses the model's default voice) and
+  `reply_audio.max_seconds` (default 120, `0` for no limit). Each spoken
+  reply is billed to the agent that replied. Check up shows a **Device voice
+  replies** row. A device that does not ask sees no change. See
+  `docs/device-protocol.md`, "Voice replies".
 - **Every model has an id, and `agent_spawn` accepts it.** Each entry in
   `models` in `config.json` gets a new key, `id`: six lowercase hexadecimal
   characters, such as `3fa9c1`, unique in the file. Agency assigns it

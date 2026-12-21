@@ -94,6 +94,9 @@ func NewDeviceChannel(cfg config.DeviceChannelConfig, dataDir string, logMessage
 		AutoApprove:   cfg.AutoApprove,
 		AllowOrigins:  cfg.AllowOrigins,
 		LogMessages:   logMessages,
+		ReplyAudio: ReplyAudioOptions{
+			Model: cfg.ReplyAudioModel(), Voice: cfg.ReplyAudioVoice(), MaxSeconds: cfg.ReplyAudioMaxSeconds(),
+		},
 	})
 	host := cfg.Host
 	if host == "" {
@@ -316,6 +319,11 @@ func extForMIME(mime string) string {
 // server so operator clients can call agents.list / chat.history. Injected from
 // internal/gateway (which owns the agent loop) after the channel is built.
 func (c *DeviceChannel) SetAgentQuerier(q AgentQuerier) { c.server.SetQuerier(q) }
+
+// SetReplySpeaker wires the speech synthesis voice replies are made with
+// into the protocol server. Injected from internal/gateway (which owns the
+// agent loop) after the channel is built.
+func (c *DeviceChannel) SetReplySpeaker(sp ReplySpeaker) { c.server.SetReplySpeaker(sp) }
 
 // AgentQuerier returns the accessor SetAgentQuerier installed, or nil.
 func (c *DeviceChannel) AgentQuerier() AgentQuerier { return c.server.querier }

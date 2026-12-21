@@ -156,6 +156,8 @@ func (s *Store) Update(fn func(cfg *Config) error) error {
 	refusals = append(refusals, newCardsOnHumanAgents(s.cur, next)...)
 	// And a classifier model the agent cannot use (classifiers.go).
 	refusals = append(refusals, newClassifierModelProblems(s.cur, next)...)
+	// And a device voice-reply model that can't speak (device_reply_audio.go).
+	refusals = append(refusals, newReplyAudioProblems(s.cur, next)...)
 
 	resolved, err := resolveConfigSecrets(next)
 	if err != nil {

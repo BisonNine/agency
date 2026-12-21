@@ -40,6 +40,7 @@ var assessmentLinks = map[string]string{
 	itemEncryptedMatrix: "/manual/channels/matrix.html#encryption",
 	itemSTT:             taskModelsLink,
 	itemVision:          taskModelsLink,
+	itemReplyAudio:      taskModelsLink,
 	itemHomeDir:         homeDirLink,
 	itemIgnoredModels:   modelsLink,
 }

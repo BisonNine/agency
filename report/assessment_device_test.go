@@ -111,3 +111,58 @@ func TestAssessment_AnySenderSkipsAuthenticatedChannels(t *testing.T) {
 		}
 	}
 }
+
+// TestAssessment_ReplyAudioRow: with the device listener on, a row says
+// whether device voice replies are on and with which model; a model that
+// can't speak is marked, with why. Off is a state, not a finding.
+func TestAssessment_ReplyAudioRow(t *testing.T) {
+	zero := 0
+	cases := []struct {
+		name       string
+		reply      *config.DeviceReplyAudioConfig
+		tts        []config.TTSTaskModel
+		wantMark   string
+		wantStatus string
+	}{
+		{"absent", nil, nil, "", "Off: channels.device.reply_audio.model is not set."},
+		{"no model", &config.DeviceReplyAudioConfig{Voice: "alloy"}, nil, "", "Off: channels.device.reply_audio.model is not set."},
+		{
+			"on", &config.DeviceReplyAudioConfig{Model: "GPT"},
+			[]config.TTSTaskModel{{Model: "GPT"}},
+			"", "On for devices that ask: model GPT, up to 120 seconds a reply.",
+		},
+		{
+			"no limit", &config.DeviceReplyAudioConfig{Model: "GPT", MaxSeconds: &zero},
+			[]config.TTSTaskModel{{Model: "GPT"}},
+			"", "On for devices that ask: model GPT, no length limit.",
+		},
+		{
+			"not in the list", &config.DeviceReplyAudioConfig{Model: "GPT"}, nil,
+			"*", "Unavailable: model GPT (not in Text to speech on the Task models page).",
+		},
+		{
+			"provider can't speak", &config.DeviceReplyAudioConfig{Model: "Claude CLI"},
+			[]config.TTSTaskModel{{Model: "Claude CLI"}},
+			"*", "Unavailable: model Claude CLI (its provider can't serve Text to speech).",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cfg, env := fixtureConfig(t)
+			cfg.Channels.Device.Enabled = true
+			cfg.Channels.Device.ReplyAudio = c.reply
+			cfg.TaskModels.TTSModels = c.tts
+			r := assessmentRow(t, collectAssessment(t.Context(), cfg, env), "Device voice replies")
+			if r[0] != c.wantMark || r[2] != c.wantStatus {
+				t.Errorf("row = %q, want [%q _ %q]", r, c.wantMark, c.wantStatus)
+			}
+		})
+	}
+	cfg, env := fixtureConfig(t)
+	cfg.Channels.Device.Enabled = false
+	for _, row := range collectAssessment(t.Context(), cfg, env).Tables[0].Rows {
+		if row[1] == "Device voice replies" {
+			t.Errorf("row shown with the device listener off: %q", row)
+		}
+	}
+}

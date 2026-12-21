@@ -6,6 +6,7 @@
 package report
 
 import (
+	"strconv"
 	"strings"
 
 	"go.bison9.com/agency/config"
@@ -15,8 +16,9 @@ import (
 // Item names of the task-model assessment rows; the WebUI links them to the
 // Task models page (assessmentLinks).
 const (
-	itemSTT    = "Speech to text"
-	itemVision = "Vision"
+	itemSTT        = "Speech to text"
+	itemVision     = "Vision"
+	itemReplyAudio = "Device voice replies"
 )
 
 // taskModelsLink is the WebUI page where the task model lists are kept.
@@ -106,3 +108,22 @@ func taskModelGrant(a *config.AgentConfig) string {
 
 // spawnTool is the tool an agent calls task models with.
 const spawnTool = "agent_spawn"
+
+// replyAudioRow is the device voice replies row: off (no model set), on
+// with its model and length limit, or marked when the model can't speak.
+func replyAudioRow(cfg *config.Config) assessRow {
+	dev := cfg.Channels.Device
+	value := dev.ReplyAudioModel()
+	if value == "" {
+		return assessRow{false, itemReplyAudio, "Off: channels.device.reply_audio.model is not set."}
+	}
+	name := cfg.ReplyAudioModelName(value)
+	if problem := cfg.ReplyAudioProblem(); problem != "" {
+		return assessRow{true, itemReplyAudio, "Unavailable: model " + name + " (" + problem + ")."}
+	}
+	limit := "no length limit"
+	if s := dev.ReplyAudioMaxSeconds(); s > 0 {
+		limit = "up to " + strconv.Itoa(s) + " seconds a reply"
+	}
+	return assessRow{false, itemReplyAudio, "On for devices that ask: model " + name + ", " + limit + "."}
+}

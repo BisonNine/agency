@@ -15,7 +15,7 @@ The device channel runs its **own** HTTP listener, separate from the WebUI/admin
 can be exposed to the network without exposing the unauthenticated WebUI.
 
 - Config: `channels.device` — `enabled`, `host`, `port`, `token`, `allowed_cidrs`,
-  `external_url`, `auto_approve`, `allow_origins`.
+  `external_url`, `auto_approve`, `allow_origins`, `reply_audio` (see *Voice replies*).
 - Default port: `18791` (`DefaultDevicePort`). The test instance uses `8078`.
 - `allowed_cidrs` empty ⇒ any client IP (loopback always allowed); the listener is itself
   authenticated, so the allowlist is optional defense-in-depth.
@@ -93,6 +93,9 @@ All frames are JSON text frames. Three top-level shapes (discriminated by `type`
        "auth":{"deviceToken","role","scopes",...},
        "policy":{"maxPayload","maxBufferedBytes","tickIntervalMs"} } }
    ```
+   A client that declared `"reply-audio"` in its connect `caps` also gets a `replyAudio`
+   field, and `"audio"` in `features.events` when voice replies are available (see
+   *Voice replies*). No other client's hello-ok changes.
    Unpaired devices get a `NOT_PAIRED` error with a `requestId`; an operator approves via the
    WebUI/CLI, after which the device reconnects and is accepted. At most 20 pairing
    requests wait at once (the oldest are dropped first) and each expires after 10
@@ -320,6 +323,187 @@ and a `chat` event without a message whose state is the reply's (`final`, `error
 once: a reply for a run that has already ended is dropped. A run whose turn never replies is
 forgotten once 16 newer runs were started on the connection.
 
+## Voice replies
+
+A handheld device that plays audio itself can have each reply spoken by the server, as
+raw PCM sent in small `audio` events after the reply text. It is off unless the operator
+sets `channels.device.reply_audio.model`, and only a client that asks for it sees any of
+it. Implementation: `channels/device/reply_audio.go` (streams, pacing), `resample.go`,
+`speakable.go`; the synthesis is `AgentLoop.SpeakReply` (`agent/reply_speech.go`).
+
+### Declaring it
+
+The client adds the string `"reply-audio"` to the `caps` array of its `connect` params:
+
+```jsonc
+{ "type":"req","id":"...","method":"connect","params":{
+    "minProtocol":3,"maxProtocol":3, "client":{...}, "role":"node",
+    "caps":["reply-audio"], "auth":{...}, "device":{...} } }
+```
+
+Unknown caps are ignored, so declaring it is safe toward a server that does not know it.
+
+### The answer in hello-ok
+
+Only a client that declared the cap gets a `replyAudio` field in hello-ok. When
+`channels.device.reply_audio.model` is set and the model can be used now:
+
+```jsonc
+"replyAudio":{"available":true,"format":"pcm_s16le","sampleRate":16000,"channels":1}
+```
+
+and that client's `features.events` also lists `"audio"`. Otherwise (no model set, or the
+model cannot be used):
+
+```jsonc
+"replyAudio":{"available":false}
+```
+
+`available` is decided once, at connect: a client told `false` gets no audio on that
+connection, even if the operator sets a model later (a change to `channels.device`
+rebuilds the channel and closes the connection anyway). Every other client's hello-ok is
+byte-for-byte what it was before this feature; a test asserts it.
+
+### Order: text first, then audio
+
+The reply text is sent exactly as for any other client, and first:
+`agent:assistant` → `agent:lifecycle/end` → `chat:final` (see *Reply events*). When the
+run's reply will be spoken for this client, the `chat` final payload carries
+`"audio": true`; it is the only change to the text events, and no client that did not
+get `available:true` ever sees the key. The `audio` events follow the `chat` final.
+
+Rule for the device: after a `chat` final, audio follows **only** if the final said
+`"audio": true`. A stream that was announced always ends with an event whose `final` is
+`true`, except when the client itself stopped it (`chat.abort` or `/cancel`, below) or the
+connection closed. The turn ends with the text as before; a message the device queued is
+not held up by speech.
+
+### `audio` event
+
+Schema (`AudioPayload`): `{runId, seq, format, sampleRate, data, final, error?}`.
+
+```jsonc
+{ "type":"event","event":"audio","payload":{
+    "runId":"req-4","seq":1,"format":"pcm_s16le","sampleRate":16000,
+    "data":"<base64>","final":false } }
+```
+
+- **No frame-level `seq`** on an `audio` event (as on `tick`), so the frame-level `seq` of
+  the other events stays gap-free and monotonic per connection.
+- `runId` is the run the reply answers. `payload.seq` is that run's own audio counter,
+  starting at 1, independent of the payload `seq` of its `agent` and `chat` events.
+- `format` and `sampleRate` are on every event. Today they are always `"pcm_s16le"` and
+  `16000`: raw PCM, 16-bit signed little-endian, 16 kHz, mono. They are fields so that
+  another format (for example Opus, requested with another cap) can be added later without
+  a protocol change.
+- `data` is the base64 PCM of the chunk; empty only on an event that ends a stream without
+  (all of) its audio.
+- `final` is always present: `false` on every event but the last of the stream.
+- `error` is present only on an event that ends a stream without (all of) its audio (see
+  *Failure* and *Interruption*).
+
+### Chunks
+
+Each event carries at most **8000 bytes of raw PCM** (250 ms at 16 kHz), always whole
+samples: about 10.7 KB once base64-encoded, the whole frame under 11 KB, well inside the
+roughly 24 KB a small device can receive in one message. The last chunk may be shorter.
+When the audio is an exact multiple of the chunk size, `final:true` is on the last data
+chunk; there is no empty extra event.
+
+The server resamples whatever rate the text-to-speech model returns (any rate from 8 to
+48 kHz, with a band-limited windowed-sinc resampler) to 16 kHz, and mixes stereo to mono,
+so the device never converts.
+
+### Pacing
+
+Audio is sent at about playing speed with a one-second head start, and the client sends no
+acknowledgements:
+
+- The first second of audio (4 chunks) goes as soon as it is ready; after that one chunk
+  every 250 ms, so the audio sent is never more than one second ahead of playing time.
+  Time is measured on a monotonic clock from when the first chunk was sent, so waits do not
+  add up into drift.
+- Audio waits for the connection writer in a one-chunk slot of its own and is written only
+  when nothing else is queued. It never fills the 256-frame send queue (a full queue
+  disconnects the device), and every other frame (the response to a `chat.abort`, the text
+  of another run) goes out before any waiting audio.
+- The audio of two runs on one connection may interleave; each event carries its own
+  `runId` and `seq`.
+
+### Stopping
+
+A `chat.abort` for the run (`runId`), a `chat.abort` without `runId` (every run of that
+session on this connection), or a `/cancel` message stops the run's audio at once: no
+further `audio` event of that run is sent, not even an event with `final:true`, and not
+even a chunk that was already waiting for the writer. Synthesis still running is cancelled.
+
+When the `chat.abort` stopped only audio (the run's text had already ended), the response
+is `{ok:true, aborted:true, runIds:[...]}` listing those runs, and the agent gets no
+`/cancel`. When it also stopped running agent runs, `runIds` lists both, and the agent gets
+its `/cancel` as described in *Several runs on one connection*.
+
+When the connection closes, all of its audio stops.
+
+### Interruption
+
+When the server shuts down, or a configuration reload rebuilds the device channel, while
+audio is going out, each such stream gets one closing event and then the connection is
+closed with `1001`:
+
+```jsonc
+{ "type":"event","event":"audio","payload":{
+    "runId":"req-4","seq":7,"format":"pcm_s16le","sampleRate":16000,
+    "data":"","final":true,"error":"interrupted" } }
+```
+
+### Failure
+
+The text has already arrived when synthesis runs, so a failure only ends the audio. If
+synthesis fails or returns nothing usable, the stream ends with one event:
+
+```jsonc
+{ "type":"event","event":"audio","payload":{
+    "runId":"req-4","seq":1,"format":"pcm_s16le","sampleRate":16000,
+    "data":"","final":true,"error":"tts_failed" } }
+```
+
+`seq` is the next number of the stream. The `error` is `"tts_unavailable"` instead when the
+model can no longer be used (it became unusable after the client connected). It is always
+one of these fixed codes (`tts_failed`, `tts_unavailable`, `interrupted`), never the
+provider's text; the real error is logged for the operator (`Voice reply not spoken`). No
+alert is raised.
+
+### What is spoken
+
+Only the run's final reply is spoken, never streamed partial text or progress messages.
+These get no `"audio": true` and no `audio` event: the reply to `/cancel`, device commands
+(`/agent`, `/help`), a failed turn (error outcome), and a reply with nothing left to say
+once its markup is removed.
+
+Markdown is removed so its symbols are not read aloud: headings, emphasis, lists, quotes,
+inline code and code fences keep their text; a link keeps its text; a bare URL is said as
+its host name without `www.` (`https://www.example.com/a/b` is said "example.com"); an
+image as its alt text; a table row cell by cell. Horizontal rules, table separator lines
+and HTML tags are dropped.
+
+### Long replies
+
+The protocol has no cap. The server setting `channels.device.reply_audio.max_seconds`
+(default `120`, `0` for no limit) bounds one reply: the text sent to synthesis is cut at the
+last sentence estimated to fit (about 15 characters a second), and the audio is cut hard at
+the limit. The stream then ends normally, with `final:true` on its last chunk and no
+`error`.
+
+### Synthesis
+
+The whole reply is synthesized, then chunked; synthesis is not streamed. It uses the
+configured model from **Text to speech** on the Task models page, through the same path as
+`agent_spawn` kind `tts`, asking the provider for raw PCM (OpenAI-style `pcm`, ElevenLabs
+`pcm_16000`; Gemini returns PCM). A model that returns another format fails with
+`tts_failed`. The call is billed to the agent that replied (its session's billing code),
+its cost counted, logged as a `Task model call` and audited like other task-model calls.
+The agent does not need `agent_spawn`'s speech permission: the operator chose the model.
+
 ## Agent selection & session scope
 
 A client picks **which agent** handles a turn; the turn always joins that agent's one
@@ -437,6 +621,12 @@ exactly as before; we only **added** the two `agent` events alongside it. A node
 does not subscribe to `agent` ignores those frames. Still, verify with a live R1 turn after
 deploying — confirm the R1 renders its reply and the logs show both `raw out (chat final)` and
 the two `raw out (agent …)` lines on the same connection.
+
+Voice replies change nothing for a client that does not declare `"reply-audio"` in its
+connect `caps` (the R1 and the Android app do not): its hello-ok has no `replyAudio` field
+and no `"audio"` in `features.events`, its `chat` final has no `audio` key, and it never
+receives an `audio` event. Its frames are byte-for-byte what they were before, and tests
+assert it.
 
 ## Diagnostics
 

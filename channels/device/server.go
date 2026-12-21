@@ -25,6 +25,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/tenebris-tech/alerter"
+	"go.bison9.com/agent/clock"
 
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/channels"
@@ -64,6 +65,9 @@ type ServerOptions struct {
 	AutoApprove   bool     // dev/LAN: auto-approve fresh pending pairings
 	AllowOrigins  []string // WS Origin allowlist; empty allows all
 	LogMessages   bool     // log full inbound/outbound message content (logging.log_message_content)
+	// ReplyAudio is channels.device.reply_audio (voice replies); a zero
+	// Model is off.
+	ReplyAudio ReplyAudioOptions
 }
 
 // InboundAttachment is a decoded binary attachment (e.g. a photo) sent with a
@@ -111,7 +115,14 @@ type Server struct {
 	throttle *authThrottle
 	preauth  atomic.Int32        // connections upgraded but not yet authenticated
 	alert    func(alerter.Alert) // optional: the channel's operator alerter
+	// speaker makes voice replies (SetReplySpeaker); nil offers none.
+	speaker ReplySpeaker
+	// clock paces voice replies; nil is the system clock.
+	clock clock.Clock
 }
+
+// clk is the server's clock.
+func (s *Server) clk() clock.Clock { return clock.Or(s.clock) }
 
 // liveConn is a post-handshake device connection used for conversation routing.
 type liveConn struct {
@@ -133,6 +144,15 @@ type liveConn struct {
 	// so a late reply for one is dropped rather than ending it twice.
 	runs  []*deviceRun
 	ended []string
+
+	// replyAudio: the client declared CapReplyAudio and hello-ok told it
+	// voice replies are available. audio holds its voice replies still
+	// going out, each counted in audioWG; audioClosed, set when the
+	// connection ends, lets no new one start (guarded by mu).
+	replyAudio  bool
+	audio       map[*audioStream]struct{}
+	audioClosed bool
+	audioWG     sync.WaitGroup
 }
 
 // maxOpenRuns bounds the runs a connection keeps open: a run whose turn
@@ -315,15 +335,21 @@ func (s *Server) SetQuerier(q AgentQuerier) {
 // write carries deviceWriteTimeout, and a failed or late write closes the
 // connection. Control frames (ping, close) use WriteControl, which gorilla
 // allows concurrently with the writer.
+//
+// Voice-reply audio has a slot of its own (audio, one chunk), written only
+// when the queue is empty: audio never fills the queue, and any other frame
+// (the response to a chat.abort, another run's text) goes out before audio
+// that is waiting.
 type connWriter struct {
 	conn      *websocket.Conn
 	queue     chan any
+	audio     chan audioFrame
 	done      chan struct{}
 	closeOnce sync.Once
 }
 
 func newConnWriter(conn *websocket.Conn) *connWriter {
-	return &connWriter{conn: conn, queue: make(chan any, deviceSendQueueSize), done: make(chan struct{})}
+	return &connWriter{conn: conn, queue: make(chan any, deviceSendQueueSize), audio: make(chan audioFrame, 1), done: make(chan struct{})}
 }
 
 // queuedClose is a queue entry that closes the connection once the frames
@@ -349,21 +375,58 @@ func (w *connWriter) writeJSON(v any) error {
 	return nil
 }
 
-// run writes queued frames until the connection closes.
+// run writes queued frames until the connection closes, audio only while
+// the queue is empty.
 func (w *connWriter) run() {
 	for {
 		select {
 		case <-w.done:
 			return
 		case v := <-w.queue:
-			if c, ok := v.(queuedClose); ok {
-				w.closeWith(c.code, c.reason)
+			if !w.write(v) {
 				return
 			}
-			if w.writeJSON(v) != nil {
+			continue
+		default:
+		}
+		select {
+		case <-w.done:
+			return
+		case v := <-w.queue:
+			if !w.write(v) {
+				return
+			}
+		case a := <-w.audio:
+			// A chunk of a stream stopped since it was handed over is
+			// dropped: nothing of a stopped stream follows the stop.
+			if a.stream.claim(a.payload.Seq, a.payload.Final) &&
+				w.writeJSON(gatewayproto.NewEvent(gatewayproto.EventAudio, a.payload, nil)) != nil {
 				return
 			}
 		}
+	}
+}
+
+// write writes one queued entry; false once the connection is closed.
+func (w *connWriter) write(v any) bool {
+	if c, ok := v.(queuedClose); ok {
+		w.closeWith(c.code, c.reason)
+		return false
+	}
+	return w.writeJSON(v) == nil
+}
+
+// sendAudio hands a to the writer's audio slot, waiting while the slot is
+// taken (never closing the connection for it): false when ctx ends or the
+// connection closes first.
+func (w *connWriter) sendAudio(ctx context.Context, a audioFrame) bool {
+	select {
+	case w.audio <- a:
+		return true
+	case <-ctx.Done():
+		return false
+	case <-w.done:
+		return false
 	}
 }
 
@@ -509,7 +572,24 @@ func (s *Server) CloseAll(ctx context.Context) {
 	for _, cw := range pending {
 		cw.close()
 	}
-	closeAll(s.liveConns(func(*liveConn) bool { return true }), websocket.CloseGoingAway, "server shutdown")
+	// A connection with voice replies still going out gets the events that
+	// end them, and its queue the time to send them, before it closes.
+	var wg sync.WaitGroup
+	for _, lc := range s.liveConns(func(*liveConn) bool { return true }) {
+		wg.Go(func() {
+			if lc.interruptAudio() {
+				lc.cw.sendClose(websocket.CloseGoingAway, "server shutdown")
+				timer := time.NewTimer(audioCloseGrace)
+				select {
+				case <-lc.cw.done:
+				case <-timer.C:
+				}
+				timer.Stop()
+			}
+			lc.cw.closeWith(websocket.CloseGoingAway, "server shutdown")
+		})
+	}
+	wg.Wait()
 
 	drained := make(chan struct{})
 	go func() {
@@ -626,7 +706,7 @@ func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
 	// Register before hello-ok, so a device removed (DisconnectDevice) or a
 	// channel stopped (CloseAll) once the client has seen hello-ok always
 	// finds this connection.
-	lc := &liveConn{cw: cw, deviceID: hello.deviceID, chatID: hello.chatID, tokens: hello.tokens}
+	lc := &liveConn{cw: cw, deviceID: hello.deviceID, chatID: hello.chatID, tokens: hello.tokens, replyAudio: hello.replyAudio}
 	if !s.register(lc) {
 		cw.closeWith(websocket.CloseGoingAway, "server shutdown")
 		return
@@ -637,6 +717,8 @@ func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
 	// has seen it is queued, and the writer sends it after hello-ok.
 	s.conns.Store(lc.chatID, lc)
 	defer s.conns.CompareAndDelete(lc.chatID, lc)
+	// First of all, once the connection has ended: stop its voice replies.
+	defer lc.closeAudio()
 
 	if err := cw.writeJSON(gatewayproto.NewOKResponse(hello.id, hello.payload)); err != nil {
 		return
@@ -664,6 +746,8 @@ type handshakeOK struct {
 	role     string
 	scopes   []string
 	tokens   []string // device tokens handed out in hello-ok
+	// replyAudio: hello-ok told the client voice replies are available.
+	replyAudio bool
 }
 
 // handshake validates the first frame and returns either a hello-ok or a failure.
@@ -780,7 +864,10 @@ func (s *Server) handshake(r *http.Request, connID, nonce string, raw []byte) (*
 	for _, t := range hello.Auth.DeviceTokens {
 		tokens = append(tokens, t.DeviceToken)
 	}
-	return &handshakeOK{id: req.ID, payload: hello, deviceID: paired.DeviceID, chatID: "device:" + paired.DeviceID, role: role, scopes: paired.Scopes, tokens: tokens}, nil
+	return &handshakeOK{
+		id: req.ID, payload: hello, deviceID: paired.DeviceID, chatID: "device:" + paired.DeviceID, role: role, scopes: paired.Scopes, tokens: tokens,
+		replyAudio: hello.ReplyAudio != nil && hello.ReplyAudio.Available,
+	}, nil
 }
 
 // storeFail logs a pairing store failure during a handshake with its cause
@@ -959,7 +1046,7 @@ func (s *Server) buildHelloOk(ctx context.Context, connID string, paired *Paired
 			auth.DeviceToken = t.Token
 		}
 	}
-	return gatewayproto.HelloOk{
+	hello := gatewayproto.HelloOk{
 		Type:     "hello-ok",
 		Protocol: protocol,
 		Server:   gatewayproto.HelloServer{Version: s.opts.ServerVersion, ConnID: connID},
@@ -971,6 +1058,15 @@ func (s *Server) buildHelloOk(ctx context.Context, connID string, paired *Paired
 			TickIntervalMs:   gatewayproto.TickIntervalMs,
 		},
 	}
+	// Only a client that asked for voice replies hears about them: every
+	// other client's hello-ok is unchanged.
+	if p != nil && slices.Contains(p.Caps, gatewayproto.CapReplyAudio) {
+		hello.ReplyAudio = s.replyAudioAnswer()
+		if hello.ReplyAudio.Available {
+			hello.Features.Events = append(slices.Clone(s.events), gatewayproto.EventAudio)
+		}
+	}
+	return hello
 }
 
 // serveLoop handles post-handshake frames: keepalive tick plus the conversation
@@ -1114,6 +1210,11 @@ func (s *Server) handleChatSend(ctx context.Context, lc *liveConn, req gatewaypr
 		lc.sessionKey = p.SessionKey
 	}
 	lc.mu.Unlock()
+	if cmd == "cancel" {
+		// A /cancel stops the session's voice replies at once, before the
+		// agent has even seen it.
+		lc.silenceAudio(scopeKey, "")
+	}
 	lc.startRun(runID, scopeKey, cmd == "cancel")
 
 	if s.opts.LogMessages {
@@ -1193,9 +1294,23 @@ func (s *Server) handleChatAbort(ctx context.Context, lc *liveConn, req gatewayp
 		return
 	}
 	runIDs := lc.abortableRuns(scopeKey, p.RunID)
+	// Voice replies stop before the response is queued, so no chunk of
+	// theirs follows it. A run whose only activity was its audio is
+	// reported aborted, and the agent is not disturbed for it.
+	silenced := lc.silenceAudio(scopeKey, p.RunID)
 	if len(runIDs) == 0 {
+		if len(silenced) > 0 {
+			logger.InfoCF("device", "chat.abort: voice reply stopped", map[string]any{"deviceId": lc.deviceID, "runIds": silenced})
+			lc.cw.send(gatewayproto.NewOKResponse(req.ID, map[string]any{"ok": true, "aborted": true, "runIds": silenced}))
+			return
+		}
 		lc.cw.send(gatewayproto.NewOKResponse(req.ID, map[string]any{"ok": true, "aborted": false, "runIds": []string{}}))
 		return
+	}
+	for _, id := range silenced {
+		if !slices.Contains(runIDs, id) {
+			runIDs = append(runIDs, id)
+		}
 	}
 	cancelRunID := randomToken(8)
 	lc.startRun(cancelRunID, scopeKey, true)
@@ -1960,9 +2075,28 @@ func (s *Server) emitReplyFor(lc *liveConn, runID, sessionKey, content string, m
 		"data":   map[string]any{"phase": "end"},
 	}, agentEndFrameSeq)
 
+	// A client that asked for voice replies gets the final reply of an
+	// agent's run spoken, after this event, which says so (audio: true).
+	// Only then: a /cancel's reply, a device command's, a failed turn's and
+	// a reply with nothing to say are not spoken, and no other client's
+	// frames change.
+	var voice *audioStream
+	var spoken string
+	// The scope is the agent's resolved main session; its agent may be
+	// one whose id is "main", which AgentIDFromSessionKey reads as none.
+	agentID := ""
+	if parsed := routing.ParseAgentSessionKey(run.scope); parsed != nil {
+		agentID = parsed.AgentID
+	}
+	if lc.replyAudio && s.speaker != nil && outcome == bus.OutcomeOK && !run.cancel && agentID != "" {
+		if spoken = speakableText(content); spoken != "" {
+			voice = lc.openAudio(runID, run.scope)
+		}
+	}
+
 	// "chat" final — transcript message for node/UI clients. usage/stopReason are
 	// payload-level per ChatFinalEventSchema; message carries role+content+flat text.
-	return sendEvent("chat", map[string]any{
+	final := map[string]any{
 		"runId":      runID,
 		"sessionKey": sessionKey,
 		"state":      "final",
@@ -1975,7 +2109,16 @@ func (s *Server) emitReplyFor(lc *liveConn, runID, sessionKey, content string, m
 		},
 		"usage":      map[string]any{"input": 0, "output": 0, "totalTokens": 0},
 		"stopReason": "stop",
-	}, chatFrameSeq)
+	}
+	if voice != nil {
+		final["audio"] = true
+	}
+	sent := sendEvent("chat", final, chatFrameSeq)
+	if voice != nil {
+		// Started once the chat final is queued: no chunk can go before it.
+		go s.speakReply(lc, voice, agentID, spoken)
+	}
+	return sent
 }
 
 // endState is the chat state that ends a merged message's run, by the

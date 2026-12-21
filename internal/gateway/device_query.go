@@ -6,6 +6,7 @@
 package gateway
 
 import (
+	"context"
 	"crypto/tls"
 	"io/fs"
 	"strings"
@@ -101,6 +102,33 @@ func agentForSessionKey(reg *agent.AgentRegistry, sessionKey string) *agent.Agen
 func injectDeviceAgentQuerier(ch channels.Channel, al *agent.AgentLoop) {
 	if setter, ok := ch.(interface{ SetAgentQuerier(q device.AgentQuerier) }); ok {
 		setter.SetAgentQuerier(deviceAgentQuerier{al: al})
+	}
+}
+
+// deviceReplySpeaker adapts the agent loop to the device channel's
+// ReplySpeaker: voice replies are spoken through the task-model speech path.
+type deviceReplySpeaker struct{ al *agent.AgentLoop }
+
+// ReplyAudioProblem says why model can't speak replies now; "" when it can.
+func (sp deviceReplySpeaker) ReplyAudioProblem(model string) string {
+	return sp.al.ReplyAudioProblem(model)
+}
+
+// SpeakReply speaks text for agentID's reply, billed to it. The audio is
+// mono.
+func (sp deviceReplySpeaker) SpeakReply(ctx context.Context, agentID, sessionKey, model, voice, text string) (device.SpokenAudio, error) {
+	r, err := sp.al.SpeakReply(ctx, agentID, sessionKey, model, voice, text)
+	if err != nil {
+		return device.SpokenAudio{}, err
+	}
+	return device.SpokenAudio{PCM: r.PCM, SampleRate: r.SampleRate, Channels: 1}, nil
+}
+
+// injectDeviceReplySpeaker wires the agent loop's speech into the device
+// channel ch, for voice replies.
+func injectDeviceReplySpeaker(ch channels.Channel, al *agent.AgentLoop) {
+	if setter, ok := ch.(interface{ SetReplySpeaker(sp device.ReplySpeaker) }); ok {
+		setter.SetReplySpeaker(deviceReplySpeaker{al: al})
 	}
 }
 

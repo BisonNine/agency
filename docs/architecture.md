@@ -1375,6 +1375,18 @@ Hard-won learnings (don't relearn these):
   `agent:assistant` event for a streamed run (deltas already sent it) — avoids double-speak.
   `streamToolNarration` (`stream_coalescer.go`, default on) is the off switch. spawnllm HTTP
   providers stream via SSE; CLI providers return the whole reply (no deltas).
+- **Voice replies (opt-in per client).** A client that puts `reply-audio` in its connect
+  `caps` gets hello-ok `replyAudio` (available only with `channels.device.reply_audio.model`
+  set and usable, `config/device_reply_audio.go`), recorded as `liveConn.replyAudio`; no other
+  client's frames change. For such a client `emitReplyFor` marks a run's `chat` final
+  `audio:true` and then starts an `audioStream` (`reply_audio.go`): the whole reply, Markdown
+  stripped (`speakable.go`), is synthesized through the `ReplySpeaker` that
+  `internal/gateway` injects (`deviceReplySpeaker` → `AgentLoop.SpeakReply`, billed to the
+  replying agent), resampled to 16 kHz mono (`resample.go`) and sent as `audio` events of
+  8000 PCM bytes without a frame `seq`. Pacing keeps it at most 1 s ahead of playback, and
+  the writer has a one-chunk audio slot written only when its queue is empty, so audio
+  never fills the queue and other frames go first. `chat.abort` and `/cancel` silence a
+  stream with no further event; shutdown sends `error:"interrupted"`.
 - **Auth:** a long 32-byte token (in the QR, for the R1) OR a typeable 5-word BIP39
   `word_token` passphrase (for apps), both constant-time; plus per-device Ed25519 pairing
   approval (cryptographic — locks to that install). Removing a paired device revokes its tokens

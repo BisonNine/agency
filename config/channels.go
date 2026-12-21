@@ -314,6 +314,9 @@ type DeviceChannelConfig struct {
 	TLS          bool                `json:"tls"`
 	AllowOrigins []string            `json:"allow_origins,omitempty"`
 	AllowFrom    FlexibleStringSlice `json:"allow_from"             env:"AGENCY_CHANNELS_DEVICE_ALLOW_FROM"`
+	// ReplyAudio speaks the agent's replies to the devices that ask for it
+	// (device_reply_audio.go). Absent, or without a model, it is off.
+	ReplyAudio *DeviceReplyAudioConfig `json:"reply_audio,omitempty"`
 }
 
 // ValidateExposure refuses an enabled device listener on a network address

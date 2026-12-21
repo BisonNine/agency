@@ -34,6 +34,8 @@ type emulator struct {
 	t    *testing.T
 	pub  ed25519.PublicKey
 	priv ed25519.PrivateKey
+	// caps are the connect caps it declares (none by default).
+	caps []string
 }
 
 func newEmulator(t *testing.T) *emulator {
@@ -99,6 +101,7 @@ func (e *emulator) openWith(t *testing.T, wsURL, sharedToken string, header http
 		MinProtocol: 4, MaxProtocol: 4,
 		Client: gatewayproto.ClientInfo{ID: "rabbit-r1", Version: "1.0", Platform: "rabbit", DeviceFamily: "r1", Mode: gatewayproto.ModeNode},
 		Role:   gatewayproto.RoleNode,
+		Caps:   e.caps,
 		Device: &gatewayproto.DeviceIdentity{ID: e.deviceID(), PublicKey: b64(e.pub), Signature: sig, SignedAt: signedAt, Nonce: ch.Payload.Nonce},
 	}
 	if sharedToken != "" {

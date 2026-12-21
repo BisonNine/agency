@@ -67,6 +67,45 @@ type HelloOk struct {
 	Features HelloFeatures `json:"features"`
 	Auth     HelloAuth     `json:"auth"`
 	Policy   HelloPolicy   `json:"policy"`
+	// ReplyAudio answers a client that declared CapReplyAudio in its connect
+	// caps; it is absent for every other client.
+	ReplyAudio *HelloReplyAudio `json:"replyAudio,omitempty"`
+}
+
+// CapReplyAudio is the connect cap a client declares when it plays voice
+// replies: audio events in the format HelloReplyAudio names.
+const CapReplyAudio = "reply-audio"
+
+// EventAudio is the event name of a voice-reply audio chunk.
+const EventAudio = "audio"
+
+// Voice-reply audio formats (HelloReplyAudio.Format, AudioPayload.Format).
+const (
+	// AudioFormatPCMS16LE is raw PCM: 16-bit signed little-endian samples.
+	AudioFormatPCMS16LE = "pcm_s16le"
+)
+
+// HelloReplyAudio says whether this connection gets voice replies and in
+// which format. Available false carries no format.
+type HelloReplyAudio struct {
+	Available  bool   `json:"available"`
+	Format     string `json:"format,omitempty"`
+	SampleRate int    `json:"sampleRate,omitempty"`
+	Channels   int    `json:"channels,omitempty"`
+}
+
+// AudioPayload is the payload of an audio event: one chunk of a run's voice
+// reply, or the event that ends it. Seq counts a run's audio events from 1,
+// apart from its agent and chat events. Data is base64; it is empty on an
+// event that ends the stream without audio (Error says why).
+type AudioPayload struct {
+	RunID      string `json:"runId"`
+	Seq        uint64 `json:"seq"`
+	Format     string `json:"format"`
+	SampleRate int    `json:"sampleRate"`
+	Data       string `json:"data"`
+	Final      bool   `json:"final"`
+	Error      string `json:"error,omitempty"`
 }
 
 type HelloServer struct {

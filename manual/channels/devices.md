@@ -131,6 +131,68 @@ from the rest of the conversation.
 Left empty, it uses **Your name** on the System page, else the admin account's
 name, shown greyed in the field. Set it when someone else uses the device.
 
+## Voice replies
+
+A handheld device that plays sound itself can have the agent's replies spoken
+by Agency: the reply text arrives as always, and then the same reply as audio.
+Only devices that ask for it get audio; nothing changes for any other device,
+including the Rabbit R1 and the Android app, which speak replies themselves.
+Voice replies are off by default.
+
+### Turn them on
+
+1. Add a speech model to **Text to speech** on the
+   [Task models](../providers/task-models.md) page, if there is none yet.
+2. In `config.json`, under `channels.device`, set `reply_audio.model` to that
+   model's name (or its 6-character id). There is no WebUI field for it yet.
+
+```json
+"channels": {
+  "device": {
+    "reply_audio": { "model": "tts-1", "voice": "alloy", "max_seconds": 120 }
+  }
+}
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `channels.device.reply_audio.model` | empty (off) | The text-to-speech model, by name or id. It must be in **Text to speech** on the Task models page. Empty or absent turns voice replies off. |
+| `channels.device.reply_audio.voice` | empty | The voice to speak with. Empty uses the voice set for that model on the Task models page. |
+| `channels.device.reply_audio.max_seconds` | `120` | The longest a spoken reply may be, in seconds; `0` means no limit. A longer reply is spoken up to the last sentence that fits. A negative value is refused. |
+
+A save that would leave voice replies with a model that cannot speak (not in
+**Text to speech**, disabled, or on a provider that is missing or cannot do
+speech) is refused, naming the problem. Renaming the model on the **Models**
+page updates this setting with it. Changing any of these keys restarts the
+device channel, so connected devices reconnect.
+
+### What is spoken
+
+Only the agent's final reply is spoken, after its text, with Markdown
+formatting removed so symbols are not read aloud; a web address is said as
+its site name, for example "example.com". The reply to `/cancel`, device
+commands such as `/agent`, and a failed turn are not spoken. The person can
+stop the audio from the device at any time.
+
+If speech fails, the person still has the text; the device is told the audio
+ended, and the reason is written to the log ("Voice reply not spoken"). No
+alert is raised.
+
+### Cost
+
+Each spoken reply is one call to the speech model, billed to the agent that
+replied, under its conversation's [billing code](../admin/billing.md), and
+shown in the logs and the audit log like other task-model calls. The agent
+does not need permission to use speech itself: you chose the model.
+
+### Check up
+
+While the device listener is enabled, the [Check up](../admin/checkup.md) page
+shows a **Device voice replies** row: "Off: channels.device.reply_audio.model
+is not set.", "On for devices that ask: model tts-1, up to 120 seconds a
+reply.", or, marked for action, "Unavailable: model tts-1 (…)." with the
+problem in parentheses. Click the item to open the Task models page.
+
 ## Encryption
 
 By default devices connect over plain WebSocket (`ws://`). To encrypt:
