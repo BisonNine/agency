@@ -56,6 +56,13 @@
   longer ends with the sentence "SECURITY: this result was produced by a
   spawned sub-agent. …": the results file it points to is in `tasks/`,
   whose contents `file_read_lines` and `file_read_bytes` already mark.
+- **`file_search_lines` and `file_search_bytes` mark matches from untrusted
+  folders.** Matches, file names and counts from a file in a folder whose
+  contents `file_read_lines` and `file_read_bytes` already mark as
+  untrusted (`tmp/`, `tasks/`, `forums/`, `files/tool-output/` and folders
+  outside the workspace) now come in a block per file naming "a file in an
+  untrusted folder"; matches in the agent's own files and the result's
+  header stay plain. They used to be shown unmarked.
 
 ### Added
 

@@ -121,32 +121,39 @@ func untrustedWorkspacePath(parts []string) bool {
 }
 
 func (t *ReadFileTool) isUntrustedReadPath(path string) bool {
-	if t.workspace == "" {
+	return untrustedReadPath(t.workspace, t.patterns, path)
+}
+
+// untrustedReadPath is the rule isUntrustedReadPath describes, for a tool on
+// workspace whose allow-listed host paths are patterns. file_search_lines
+// and file_search_bytes mark matches by it too.
+func untrustedReadPath(workspace string, patterns []*regexp.Regexp, path string) bool {
+	if workspace == "" {
 		return false
 	}
-	for _, p := range t.patterns {
+	for _, p := range patterns {
 		if p.MatchString(path) {
 			return false
 		}
 	}
 	absTarget := filepath.Clean(path)
 	if !filepath.IsAbs(path) {
-		absTarget = filepath.Join(filepath.Clean(t.workspace), path)
+		absTarget = filepath.Join(filepath.Clean(workspace), path)
 	}
 	resolved := resolveExisting(absTarget)
-	for _, p := range t.patterns {
+	for _, p := range patterns {
 		if p.MatchString(resolved) {
 			return false
 		}
 	}
-	if rel, ok := under(t.workspace, resolved); ok {
+	if rel, ok := under(workspace, resolved); ok {
 		parts := splitPath(rel)
 		if len(parts) == 0 {
 			return false
 		}
 		return untrustedWorkspacePath(parts)
 	}
-	if rel, ok := under(t.workspace, absTarget); ok {
+	if rel, ok := under(workspace, absTarget); ok {
 		parts := splitPath(rel)
 		if len(parts) == 0 {
 			return false
