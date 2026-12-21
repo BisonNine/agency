@@ -204,9 +204,13 @@ manual-check:
 	@echo "Building manual into $(MANUAL_EMBED_DIR)..."
 	@cd $(MANUAL_DIR) && pnpm run build || { rm -f $(CURDIR)/$(MANUAL_INDEX); exit 1; }
 
-## install: Build and install agency (runs 'agency install -y')
+## install: Build and install agency (runs 'agency install -y'), then remove the built binaries
+# The binaries are removed after a successful install: built with sudo they
+# belong to root, and the next build as yourself could not replace them.
 install: build
 	@$(BUILD_DIR)/$(BINARY_NAME) install -y
+	@rm -f $(BINARY_PATH) $(BUILD_DIR)/$(BINARY_NAME) $(AGENCY_AUTH_PATH) $(BUILD_DIR)/$(AGENCY_AUTH_NAME)
+	@echo "Removed the built binaries from $(BUILD_DIR)/."
 
 ## uninstall: Remove agency service and binary from system
 uninstall:

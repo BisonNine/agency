@@ -194,7 +194,7 @@ The WebUI (`web/frontend`) and the user manual (`manual/`, VitePress) are built 
 | Target             | Description                                                  |
 | ------------------ | ------------------------------------------------------------ |
 | `make build`       | Build `agency` for the current platform                      |
-| `make install`     | Build, then run `agency install`                             |
+| `make install`     | Build, run `agency install`, then remove the built binaries  |
 | `make test`        | The full gate: format check, vet, lint, govulncheck, the Go suite, the frontend checks, the manual build and the MCP integration tests |
 | `make manual`      | Build the user manual                                        |
 | `make check-webui` | The browser regression suite against a running dev instance  |

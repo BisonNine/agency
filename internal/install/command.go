@@ -252,15 +252,23 @@ func (h *host) createServiceAccount() (*TargetUser, error) {
 // existing service must win over that: re-running `agency install` as the
 // service account against a system service would have written a second,
 // user-level unit for the same data directory and ports.
-func checkExistingMode(existing *ExistingInstall, isRoot bool) error {
+//
+// self is the path of the binary that is running. The command it tells the
+// operator to run names that binary, not the bare name: with sudo the bare
+// name is found on root's PATH, which is the binary already installed, so a
+// new build would never be the one that installs.
+func checkExistingMode(existing *ExistingInstall, isRoot bool, self string) error {
 	if existing == nil || existing.ServicePath == "" {
 		return nil
 	}
 	switch existing.ServiceType {
 	case "systemd-system", "launchd-daemon":
 		if !isRoot {
+			if self == "" {
+				self = app.BinaryName()
+			}
 			return fmt.Errorf("%s is installed as a system service (%s); run `sudo %s install`",
-				app.ShortName(), existing.ServicePath, app.BinaryName())
+				app.ShortName(), existing.ServicePath, shellArg(self))
 		}
 	case "systemd-user", "launchd-agent":
 		if isRoot {
@@ -387,7 +395,7 @@ func (h *host) install(host string, port int, allowedCIDRs, targetUser, customBi
 	if existing != nil && existing.Package {
 		return packageManagedErr(existing)
 	}
-	if err = checkExistingMode(existing, tu.IsRoot); err != nil {
+	if err = checkExistingMode(existing, tu.IsRoot, h.selfPath()); err != nil {
 		return err
 	}
 	kept := false
@@ -414,12 +422,10 @@ func (h *host) install(host string, port int, allowedCIDRs, targetUser, customBi
 	}
 	svcAccount := h.isServiceAccount(tu)
 
-	exePath, err := h.executable()
-	if err != nil {
+	exePath := h.selfPath()
+	if exePath == "" {
+		_, err = h.executable()
 		return fmt.Errorf("cannot locate running binary: %w", err)
-	}
-	if resolved, rerr := filepath.EvalSymlinks(exePath); rerr == nil {
-		exePath = resolved
 	}
 
 	// A binary the package manager installed stays where it is, so no other
@@ -510,8 +516,11 @@ func (h *host) install(host string, port int, allowedCIDRs, targetUser, customBi
 	}
 
 	// 2. Copy binary into target location (atomic write prevents "text file busy")
-	if err := copyBinary(exePath, targetBin); err != nil {
-		return fmt.Errorf("copying binary to %s: %w", targetBin, err)
+	alreadyInPlace := sameFile(exePath, targetBin)
+	if !alreadyInPlace {
+		if err := copyBinary(exePath, targetBin); err != nil {
+			return fmt.Errorf("copying binary to %s: %w", targetBin, err)
+		}
 	}
 	// The service account's binary stays root's: the account runs agents,
 	// and root runs this binary (`sudo agency admin`).
@@ -519,7 +528,15 @@ func (h *host) install(host string, port int, allowedCIDRs, targetUser, customBi
 	if ownBin {
 		fixOwnership(targetBin, tu)
 	}
-	fmt.Printf("\nInstalled binary: %s\n", targetBin)
+	if alreadyInPlace {
+		// The installer that is running is the installed binary: nothing was
+		// copied, so this run cannot have changed the version.
+		fmt.Printf("\nBinary not changed: this installer is %s itself, version %s.\n"+
+			"  To install another build, run that build's installer (sudo /path/to/%s install).\n",
+			targetBin, app.Version(), app.BinaryName())
+	} else {
+		fmt.Printf("\nInstalled binary: %s\n", targetBin)
+	}
 
 	// 2b. Symlink openclaw -> agency (for Rabbit R1 ACP connection)
 	if err := linkOpenClawAlias(binDir, global.InstalledBinaryName); err != nil {
@@ -1092,6 +1109,41 @@ func (h *host) runBestEffort(name string, args ...string) {
 			"error":   err.Error(),
 		})
 	}
+}
+
+// selfPath is the running binary's path with links resolved, or "" when it
+// can't be found.
+func (h *host) selfPath() string {
+	exe, err := h.executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, rerr := filepath.EvalSymlinks(exe); rerr == nil {
+		exe = resolved
+	}
+	return exe
+}
+
+// sameFile reports whether a and b are the same file on disk.
+func sameFile(a, b string) bool {
+	if a == b {
+		return true
+	}
+	ai, aerr := os.Stat(a) // #nosec G703 -- install paths chosen by the operator on the CLI
+	bi, berr := os.Stat(b) // #nosec G703 -- install paths chosen by the operator on the CLI
+	return aerr == nil && berr == nil && os.SameFile(ai, bi)
+}
+
+// shellArg is s as it can be typed in a shell: as it is when it holds only
+// plain path characters, else single-quoted.
+func shellArg(s string) string {
+	for _, r := range s {
+		plain := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-+", r)
+		if !plain {
+			return shellQuote(s)
+		}
+	}
+	return s
 }
 
 func copyBinary(src, dst string) error {

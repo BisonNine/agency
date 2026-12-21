@@ -35,17 +35,17 @@ func TestCheckExistingMode(t *testing.T) {
 		isRoot   bool
 		wantErr  string
 	}{
-		{"system service without sudo", system, false, "run `sudo alice-agency install`"},
+		{"system service without sudo", system, false, "run `sudo /src/build/alice-agency install`"},
 		{"system service with sudo", system, true, ""},
 		{"user service with sudo", userSvc, true, "as alice, without sudo"},
 		{"user service without sudo", userSvc, false, ""},
-		{"launchd daemon without sudo", daemon, false, "run `sudo alice-agency install`"},
+		{"launchd daemon without sudo", daemon, false, "run `sudo /src/build/alice-agency install`"},
 		{"launchd agent with sudo", agent, true, "without sudo"},
 		{"binary only, either way", binaryOnly, false, ""},
 		{"nothing installed", nil, true, ""},
 	}
 	for _, c := range cases {
-		err := checkExistingMode(c.existing, c.isRoot)
+		err := checkExistingMode(c.existing, c.isRoot, "/src/build/alice-agency")
 		switch {
 		case c.wantErr == "" && err != nil:
 			t.Errorf("%s: unexpected error %v", c.name, err)
@@ -499,5 +499,41 @@ func TestUninstallDataDir(t *testing.T) {
 				t.Errorf("uninstallDataDir = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// The command the refusal gives must run the binary that printed it: a path
+// with a space is quoted, and with no known path it falls back to the name.
+func TestCheckExistingMode_NamesRunningBinary(t *testing.T) {
+	testbinary.Set(t, "alice-agency")
+	system := &ExistingInstall{ServiceType: "systemd-system", ServicePath: "/etc/systemd/system/agency.service"}
+	for self, want := range map[string]string{
+		"/home/alice/my src/build/agency": "run `sudo '/home/alice/my src/build/agency' install`",
+		"":                                "run `sudo alice-agency install`",
+	} {
+		err := checkExistingMode(system, false, self)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("self %q: err = %v, want %q", self, err, want)
+		}
+	}
+}
+
+// sameFile sees one file under two names, and tells two files apart.
+func TestSameFile(t *testing.T) {
+	dir := t.TempDir()
+	a, b, link := filepath.Join(dir, "a"), filepath.Join(dir, "b"), filepath.Join(dir, "link")
+	for _, p := range []string{a, b} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Link(a, link); err != nil {
+		t.Fatal(err)
+	}
+	if !sameFile(a, a) || !sameFile(a, link) {
+		t.Error("one file under two names was not seen as the same")
+	}
+	if sameFile(a, b) || sameFile(a, filepath.Join(dir, "missing")) {
+		t.Error("two files were seen as the same")
 	}
 }

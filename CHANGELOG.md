@@ -566,6 +566,19 @@
 
 ### Fixed
 
+- **`agency install` no longer leads you to reinstall the old version.** When a
+  system service exists and the installer is run without `sudo`, the refusal
+  now gives the command with the path of the binary that printed it (for
+  example `sudo /home/alice/agency/build/agency-linux-amd64 install`), not
+  `sudo agency install`: with `sudo`, the bare name is the binary already
+  installed, which then installed itself and changed nothing. An installer
+  that is the installed binary itself now says "Binary not changed" with its
+  version, where it said "Installed binary". It still rewrites the service
+  and restarts it.
+- **`make install` removes the binaries it built from `build/`** once the
+  install has succeeded. Built with `sudo`, they belonged to root, and a later
+  `make build` as yourself could not replace them.
+
 - **A Fusion command's timeout now stops it when it is due** (MCPFusion
   0.4.21). A command used to run on until every process it started had
   closed its output, so a script whose child kept running could outlast its
