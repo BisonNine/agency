@@ -126,8 +126,8 @@ func TestRun_UsesRunFull(t *testing.T) {
 	if !strings.Contains(res.ForLLM, "results.json") {
 		t.Errorf("result should point at the results file, got: %q", res.ForLLM)
 	}
-	if !strings.Contains(res.ForLLM, "SECURITY") {
-		t.Errorf("result should carry the untrusted-data security warning, got: %q", res.ForLLM)
+	if strings.Contains(res.ForLLM, "SECURITY") {
+		t.Errorf("result should carry no private warning of its own, got: %q", res.ForLLM)
 	}
 }
 

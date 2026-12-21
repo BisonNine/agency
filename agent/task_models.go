@@ -501,6 +501,7 @@ func (h *taskModelHost) Run(ctx context.Context, agentID, workspace string, req 
 	// they are reported in the list's order. A model the catalogue does not
 	// have is not in the chain: it is named here as before.
 	notes := make(map[string]string, len(names))
+	fromCall := make(map[string]bool, len(names)) // a note that is the call's own error text
 	for _, alias := range names {
 		if problem := taskModelProblem(cfg, alias); problem != "" {
 			notes[alias] = problem
@@ -523,6 +524,7 @@ func (h *taskModelHost) Run(ctx context.Context, agentID, workspace string, req 
 			logger.InfoCF("agent", "Task model call", fields)
 			h.audit(agentID, req.Kind, alias, audit.OutcomeError, redactSecrets(callErr.Error()))
 			notes[alias] = redactSecrets(callErr.Error())
+			fromCall[alias] = true
 			return callErr
 		}
 		out = o
@@ -532,6 +534,7 @@ func (h *taskModelHost) Run(ctx context.Context, agentID, workspace string, req 
 	for _, a := range attempts {
 		if a.Skipped && !a.Disabled {
 			notes[a.Name] = fmt.Sprintf("in cooldown for %s", a.Remaining.Round(time.Second))
+			fromCall[a.Name] = false
 		}
 	}
 	for _, alias := range names {
@@ -539,7 +542,7 @@ func (h *taskModelHost) Run(ctx context.Context, agentID, workspace string, req 
 			break
 		}
 		if note, ok := notes[alias]; ok {
-			res.Attempts = append(res.Attempts, toolsagents.TaskAttempt{Model: alias, Error: note})
+			res.Attempts = append(res.Attempts, toolsagents.TaskAttempt{Model: alias, Error: note, FromCall: fromCall[alias]})
 		}
 	}
 	if doErr != nil {
