@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -792,5 +793,47 @@ func TestTaskModelHost_NameableModelsAreAccepted(t *testing.T) {
 	e.cfg.Agents.List[0].TaskModels.Image = false
 	if got := e.host.NameableModels("alice", "image"); got != nil {
 		t.Errorf("alice, image not granted: %v", got)
+	}
+}
+
+// An agent with no sub-agent models compares its own models: several text
+// calls made at once, each naming one of them, each run on the model it
+// named, although none is in Generate text. A name that is not one of them
+// is refused with the names that are.
+func TestNewSpawner_TextCallsOnOwnModelsAtOnce(t *testing.T) {
+	names := []string{"OR Grok High", "Qwen4 35B UNC", "Flash Writing", "V4 Pro Writing", grokName}
+	e := newTaskHostEnv(t, func(cfg *config.Config) {
+		own := []string{"chat-a"}
+		for i, n := range names {
+			cfg.Models = append(cfg.Models, modelspec.Model{ModelName: n, Model: "wire-" + string(rune('a'+i)), Provider: "p", Enabled: true})
+			own = append(own, n)
+		}
+		cfg.Agents.List[0].Models = own
+	})
+	inst, ok := e.al.GetRegistry().Get("alice")
+	if !ok {
+		t.Fatal("no agent alice")
+	}
+	sp := e.al.newSpawner(inst, "alice", e.cfg, e.al.spawnCandidates, func(string, string) bool { return true })
+	var wg sync.WaitGroup
+	for _, n := range names {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, err := sp.Spawn(context.Background(), global.SpawnRequest{Mode: global.SpawnAndWait, Label: "cmp", Kind: "text", Model: n, Task: "write"})
+			if err != nil || res.IsError || !strings.Contains(res.ForLLM, "Model: "+n+"\n") {
+				t.Errorf("%s: %+v, %v", n, res, err)
+			}
+		}()
+	}
+	wg.Wait()
+	res, err := sp.Spawn(context.Background(), global.SpawnRequest{Mode: global.SpawnAndWait, Label: "bad", Kind: "text", Model: "Grok High", Task: "write"})
+	if err != nil || !res.IsError {
+		t.Fatalf("unknown model: %+v, %v", res, err)
+	}
+	for _, n := range names {
+		if !strings.Contains(res.ForLLM, "\n  "+n) {
+			t.Errorf("refusal does not list %q: %s", n, res.ForLLM)
+		}
 	}
 }
