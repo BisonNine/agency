@@ -143,10 +143,13 @@ Agency is an independent Go project; it began as a fork on 2026-03-20 (the READM
   creates these directories at every start; it does not migrate an older layout.
   **Fusion templates:** `fusion-templates/` (`config.FusionTemplatesPath()`) holds the
   Fusion service definitions this binary ships, embedded from
-  `internal/fusiontemplates/files/` (`microsoft365.json` and `metar.json` vendored from the
-  MCPFusion module's `configs/`, copied by `make update-deps` (`make fusion-templates`,
-  list `FUSION_UPSTREAM_TEMPLATES`) and checked against the module version in `go.mod` by
-  `TestVendoredTemplates_MatchModule`; `clock.json`, a `/bin/date` command group, is ours).
+  `internal/fusiontemplates/files/` (every `*.json` of the MCPFusion module's `configs/` and
+  `configs/examples/`, flat, less `FUSION_TEMPLATES_EXCLUDE` in the Makefile, copied by
+  `make update-deps` (`make fusion-templates`, which first removes the old copies so a file
+  dropped upstream goes, and fails on a name clash with `FUSION_OWN_TEMPLATES`) and checked
+  against the module version in `go.mod` by `TestVendoredTemplates_MatchModule`;
+  `clock.json`, a `/bin/date` command group, is ours). `TestTemplates_LoadAndMatchTheManual`
+  loads each in the Fusion engine and checks the table in `manual/mcpfusion.md`.
   Nothing loads from it: Fusion reads only `fusion/`, where the operator copies or links a
   template (a link is skipped by `perms.Enforce`, which sets the template itself to the
   default area's mode; Fusion's loader follows it). `layout.Prepare` ends with

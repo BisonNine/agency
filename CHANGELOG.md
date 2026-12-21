@@ -79,10 +79,17 @@
 - **Fusion templates.** Agency ships ready-made Fusion service definitions
   in a new folder of the data directory, `fusion-templates/`
   (`/opt/agency/fusion-templates/` for the Debian package and a system
-  install): `microsoft365.json` (service `microsoft365`; needs
-  `MS365_CLIENT_ID` and `MS365_TENANT_ID` in `fusion/env`), `metar.json`
-  (service `metar`, tool `metar_get`; no secrets) and `clock.json` (command
-  group `clock`, tool `clock_date`, which runs `/bin/date`; no secrets).
+  install): every definition the MCPFusion project publishes in its
+  `configs/` folder, among them `microsoft365.json`, `google-workspace.json`,
+  `trello.json`, `metar.json`, `wxus.json`, `playwright.json` and
+  `maestro.json` (a stand-alone Maestro; not for use beside the built-in
+  one), plus `httpbin.json` from `configs/examples/` and Agency's own
+  `clock.json` (command group `clock`, tool `clock_date`, which runs
+  `/bin/date`). Not shipped: `wxca.json` (deprecated) and `schema.json` (not
+  a service definition). The manual's Fusion page lists each template, what
+  it connects to and the `fusion/env` values or programs it needs, and
+  warns about `commands.json` (any command, with a shell) and `kali.json`
+  (attack tools).
   Nothing in the folder is loaded: copy or link a template into `fusion/`
   and restart to use it. Agency writes the folder at every start, so it
   matches the running version after any install or update (`apt`,

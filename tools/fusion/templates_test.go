@@ -15,8 +15,10 @@ import (
 	"testing"
 
 	"go.bison9.com/agent/toolspec"
+	mcpfusion "go.bison9.com/mcpfusion/fusion"
 
 	"go.bison9.com/agency/config"
+	"go.bison9.com/agency/internal/fusiontemplates"
 	"go.bison9.com/agency/internal/layout"
 	"go.bison9.com/agency/internal/perms"
 )
@@ -30,15 +32,42 @@ func registeredNames(cfg *config.Config, agentID string) []string {
 	return out
 }
 
+// templateServices returns every service and command group the shipped
+// templates define.
+func templateServices(t *testing.T) []string {
+	t.Helper()
+	var out []string
+	for _, name := range fusiontemplates.Names() {
+		data, err := fusiontemplates.Read(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := mcpfusion.LoadConfigFromJSON(data, name)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for k := range cfg.Services {
+			out = append(out, k)
+		}
+		for k := range cfg.Commands {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // The shipped templates are written at start (layout.Prepare) and none of
-// them is loaded from fusion-templates/.
+// them is loaded from fusion-templates/, though the agent is granted every
+// service and command group they define.
 func TestFusionTemplates_NotLoadedFromTheirFolder(t *testing.T) {
 	freshEngine(t)
 	cfg := fusionConfig(t)
-	cfg.Agents.List = []config.AgentConfig{{ID: "alice", Fusion: true, MCPTools: []string{"clock", "metar", "microsoft365"}}}
+	cfg.Agents.List = []config.AgentConfig{{ID: "alice", Fusion: true, MCPTools: templateServices(t)}}
 	layout.Prepare(cfg)
-	if _, err := os.Stat(filepath.Join(cfg.FusionTemplatesPath(), "clock.json")); err != nil {
-		t.Fatalf("templates not written at start: %v", err)
+	for _, name := range fusiontemplates.Names() {
+		if _, err := os.Stat(filepath.Join(cfg.FusionTemplatesPath(), name)); err != nil {
+			t.Fatalf("templates not written at start: %v", err)
+		}
 	}
 	if got := registeredNames(cfg, "alice"); len(got) != 0 {
 		t.Errorf("tools from fusion-templates/ = %v, want none", got)

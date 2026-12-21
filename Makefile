@@ -413,17 +413,40 @@ update-deps:
 	@$(GO) mod tidy
 	@$(MAKE) --no-print-directory fusion-templates
 
-# The shipped Fusion templates copied from the MCPFusion module's configs/
-# folder (internal/fusiontemplates/files; clock.json there is our own). A test
-# in that package fails when a copy differs from the module in go.mod.
-FUSION_UPSTREAM_TEMPLATES := microsoft365.json metar.json
+# The shipped Fusion templates: every *.json in the MCPFusion module's configs/
+# and configs/examples/ folders, copied flat into FUSION_TEMPLATES_DIR, except
+# FUSION_TEMPLATES_EXCLUDE:
+#   wxca.json    deprecated; not shipped
+#   schema.json  not a service definition, and out of date: it has no MCP
+#                transports, so valid templates such as maestro.json fail it
+# FUSION_OWN_TEMPLATES are Agency's own. The copy first removes every other
+# file there, so a config removed upstream is removed here, and it fails when
+# an upstream file has an own template's name or two upstream files share a
+# name. Tests in internal/fusiontemplates fail when the copies differ from the
+# module in go.mod.
+FUSION_TEMPLATES_EXCLUDE := wxca.json schema.json
+FUSION_OWN_TEMPLATES := clock.json
 FUSION_TEMPLATES_DIR := internal/fusiontemplates/files
+FUSION_VENDORED_TEMPLATES = $(filter-out $(addprefix $(FUSION_TEMPLATES_DIR)/,$(FUSION_OWN_TEMPLATES)),$(wildcard $(FUSION_TEMPLATES_DIR)/*.json))
 
-## fusion-templates: Copy the vendored Fusion templates from the MCPFusion module in go.mod
+## fusion-templates: Copy the Fusion templates from the MCPFusion module in go.mod
 fusion-templates:
+	@dir=$$($(GO) list -m -f '{{.Dir}}' go.bison9.com/mcpfusion) && [ -d "$$dir/configs" ] || \
+	  { echo "fusion-templates: the MCPFusion module's configs/ folder was not found" >&2; exit 1; }; \
+	  for src in "$$dir"/configs/*.json "$$dir"/configs/examples/*.json; do \
+	    f=$${src##*/}; \
+	    case " $(FUSION_OWN_TEMPLATES) " in *" $$f "*) \
+	      echo "fusion-templates: $$src has the name of Agency's own template $$f" >&2; exit 1 ;; esac; \
+	  done
+	@$(if $(FUSION_VENDORED_TEMPLATES),rm -f $(FUSION_VENDORED_TEMPLATES))
 	@dir=$$($(GO) list -m -f '{{.Dir}}' go.bison9.com/mcpfusion) && \
-	  for f in $(FUSION_UPSTREAM_TEMPLATES); do \
-	    install -m 0644 "$$dir/configs/$$f" "$(FUSION_TEMPLATES_DIR)/$$f" || exit 1; \
+	  for src in "$$dir"/configs/*.json "$$dir"/configs/examples/*.json; do \
+	    [ -f "$$src" ] || continue; \
+	    f=$${src##*/}; \
+	    case " $(FUSION_TEMPLATES_EXCLUDE) " in *" $$f "*) continue ;; esac; \
+	    if [ -e "$(FUSION_TEMPLATES_DIR)/$$f" ]; then \
+	      echo "fusion-templates: two files in the MCPFusion module are named $$f" >&2; exit 1; fi; \
+	    install -m 0644 "$$src" "$(FUSION_TEMPLATES_DIR)/$$f" || exit 1; \
 	  done
 
 ## fmt-check: Verify formatting without rewriting anything (`make fmt` fixes)

@@ -836,8 +836,9 @@ EOF
                         done
                     done
                     # The gateway's start writes the shipped Fusion templates.
-                    for tpl in clock.json metar.json microsoft365.json; do
-                        if [ -f "$INTEG_HOME/fusion-templates/$tpl" ]; then
+                    for tpl_src in "$SCRIPT_DIR"/internal/fusiontemplates/files/*.json; do
+                        tpl="${tpl_src##*/}"
+                        if cmp -s "$tpl_src" "$INTEG_HOME/fusion-templates/$tpl"; then
                             echo "  ${GREEN}PASS${NC}: fusion-templates/$tpl written at startup"
                             INTEGRATION_PASS_COUNT=$((INTEGRATION_PASS_COUNT + 1))
                         else

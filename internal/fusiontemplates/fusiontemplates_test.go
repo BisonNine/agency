@@ -20,70 +20,223 @@ import (
 	mcpfusion "go.bison9.com/mcpfusion/fusion"
 )
 
-// shippedSet is every template the binary carries.
-var shippedSet = []string{"clock.json", "metar.json", "microsoft365.json"}
+// The files excluded from the MCPFusion module's configs/, and Agency's own
+// templates, as the Makefile names them; a change to either is deliberate.
+var (
+	wantExcluded = []string{"schema.json", "wxca.json"}
+	wantOwn      = []string{"clock.json"}
+)
 
-func TestNames_ExactlyTheShippedSet(t *testing.T) {
-	if got := Names(); !slices.Equal(got, shippedSet) {
-		t.Errorf("Names() = %v, want %v", got, shippedSet)
+// makefileList returns the names the Makefile assigns to variable, sorted.
+func makefileList(t *testing.T, variable string) []string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "Makefile"))
+	if err != nil {
+		t.Fatal(err)
 	}
+	for line := range strings.SplitSeq(string(data), "\n") {
+		if rest, ok := strings.CutPrefix(line, variable+" :="); ok {
+			names := strings.Fields(rest)
+			sort.Strings(names)
+			return names
+		}
+	}
+	t.Fatalf("Makefile has no %s", variable)
+	return nil
 }
 
-// Each template parses and validates with Fusion's own loader, and defines
-// the service or command group the manual names.
-func TestTemplates_ParseAsFusionConfigs(t *testing.T) {
-	for _, tc := range []struct {
-		file     string
-		services []string
-		commands []string
-	}{
-		{file: "clock.json", commands: []string{"clock"}},
-		{file: "metar.json", services: []string{"metar"}},
-		{file: "microsoft365.json", services: []string{"microsoft365"}},
-	} {
-		t.Run(tc.file, func(t *testing.T) {
-			data, err := Read(tc.file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			cfg, err := mcpfusion.LoadConfigFromJSON(data, tc.file)
-			if err != nil {
-				t.Fatalf("LoadConfigFromJSON: %v", err)
-			}
-			if got := sortedKeys(cfg.Services); !slices.Equal(got, tc.services) {
-				t.Errorf("services = %v, want %v", got, tc.services)
-			}
-			if got := sortedKeys(cfg.Commands); !slices.Equal(got, tc.commands) {
-				t.Errorf("command groups = %v, want %v", got, tc.commands)
-			}
-		})
+// moduleConfigs returns the *.json files of the MCPFusion module's configs/
+// and configs/examples/ folders at the version in go.mod, by file name.
+func moduleConfigs(t *testing.T) map[string]string {
+	t.Helper()
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "go.bison9.com/mcpfusion").Output()
+	if err != nil {
+		t.Fatalf("go list the MCPFusion module: %v", err)
 	}
-}
-
-// The templates hold no secrets: the only values taken from fusion/env are
-// these ${NAME} placeholders, which the manual lists per template.
-func TestTemplates_PlaceholdersOnly(t *testing.T) {
-	want := map[string][]string{
-		"clock.json":        nil,
-		"metar.json":        nil,
-		"microsoft365.json": {"MS365_CLIENT_ID", "MS365_TENANT_ID"},
+	modDir := strings.TrimSpace(string(out))
+	if modDir == "" {
+		t.Fatal("the MCPFusion module is not in the module cache")
 	}
-	re := regexp.MustCompile(`\$\{([^}:]+)(?::[^}]*)?\}`)
-	for _, name := range Names() {
-		data, err := Read(name)
+	files := map[string]string{}
+	for _, pattern := range []string{"configs/*.json", "configs/examples/*.json"} {
+		matches, err := filepath.Glob(filepath.Join(modDir, pattern))
 		if err != nil {
 			t.Fatal(err)
 		}
-		var got []string
-		for _, m := range re.FindAllSubmatch(data, -1) {
-			if n := string(m[1]); !slices.Contains(got, n) {
-				got = append(got, n)
+		for _, p := range matches {
+			name := filepath.Base(p)
+			if prev, dup := files[name]; dup {
+				t.Errorf("two module files are named %s: %s and %s; the flat copy would lose one", name, prev, p)
 			}
+			files[name] = p
 		}
-		sort.Strings(got)
-		if !slices.Equal(got, want[name]) {
-			t.Errorf("%s placeholders = %v, want %v", name, got, want[name])
+	}
+	if len(files) == 0 {
+		t.Fatalf("no configs found in %s", modDir)
+	}
+	return files
+}
+
+// The embedded set is the MCPFusion module's configs/ (and configs/examples/)
+// minus the exclusions, plus Agency's own templates, and each vendored copy
+// equals the module's file; `make update-deps` refreshes them after an update.
+func TestVendoredTemplates_MatchModule(t *testing.T) {
+	excluded := makefileList(t, "FUSION_TEMPLATES_EXCLUDE")
+	if !slices.Equal(excluded, wantExcluded) {
+		t.Errorf("FUSION_TEMPLATES_EXCLUDE = %v, want %v", excluded, wantExcluded)
+	}
+	own := makefileList(t, "FUSION_OWN_TEMPLATES")
+	if !slices.Equal(own, wantOwn) {
+		t.Errorf("FUSION_OWN_TEMPLATES = %v, want %v", own, wantOwn)
+	}
+
+	module := moduleConfigs(t)
+	want := slices.Clone(own)
+	for name, src := range module {
+		if slices.Contains(own, name) {
+			t.Errorf("module file %s has the name of Agency's own template", src)
+			continue
 		}
+		if slices.Contains(excluded, name) {
+			continue
+		}
+		want = append(want, name)
+		got, err := Read(name)
+		if err != nil {
+			t.Errorf("%s is in the module but not shipped; run `make update-deps`", name)
+			continue
+		}
+		data, err := os.ReadFile(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, data) {
+			t.Errorf("files/%s differs from %s; run `make update-deps`", name, src)
+		}
+	}
+	sort.Strings(want)
+	if got := Names(); !slices.Equal(got, want) {
+		t.Errorf("Names() = %v, want %v; run `make update-deps`", got, want)
+	}
+	for _, name := range excluded {
+		if _, err := Read(name); err == nil {
+			t.Errorf("excluded %s is shipped", name)
+		}
+	}
+}
+
+// manualRow is a row of the manual's table of shipped templates.
+type manualRow struct {
+	file, services, kind, needs string
+}
+
+// manualTemplates returns the rows of the table under "## Shipped templates"
+// in manual/mcpfusion.md, by file name.
+func manualTemplates(t *testing.T) map[string]manualRow {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "manual", "mcpfusion.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(data), "\n## Shipped templates\n")
+	if !ok {
+		t.Fatal("manual/mcpfusion.md has no Shipped templates section")
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	rows := map[string]manualRow{}
+	for line := range strings.SplitSeq(section, "\n") {
+		if !strings.HasPrefix(line, "| `") {
+			continue
+		}
+		cells := strings.Split(strings.Trim(line, "| "), " | ")
+		if len(cells) != 5 {
+			t.Errorf("manual row has %d cells, want 5: %s", len(cells), line)
+			continue
+		}
+		file := strings.Trim(cells[0], "`")
+		if _, dup := rows[file]; dup {
+			t.Errorf("manual lists %s twice", file)
+		}
+		rows[file] = manualRow{file: file, services: cells[1], kind: cells[3], needs: cells[4]}
+	}
+	return rows
+}
+
+// templateKind is the manual's "Type" for a template: what its services and
+// command groups are, in a fixed order.
+func templateKind(cfg *mcpfusion.Config) string {
+	has := map[string]bool{}
+	for _, s := range cfg.Services {
+		switch s.Transport {
+		case mcpfusion.TransportTypeStdio:
+			has["MCP server (program)"] = true
+		case mcpfusion.TransportTypeMCPHTTP:
+			has["MCP server (HTTP)"] = true
+		default:
+			has["REST API"] = true
+		}
+	}
+	if len(cfg.Commands) > 0 {
+		has["Commands"] = true
+	}
+	var kinds []string
+	for _, k := range []string{"REST API", "MCP server (program)", "MCP server (HTTP)", "Commands"} {
+		if has[k] {
+			kinds = append(kinds, k)
+		}
+	}
+	return strings.Join(kinds, ", ")
+}
+
+// Every shipped template loads in Fusion's own engine, without the
+// environment values it names, and the manual's table lists exactly the
+// shipped templates with the services or command groups each defines, its
+// type, and every ${NAME} it takes from fusion/env.
+func TestTemplates_LoadAndMatchTheManual(t *testing.T) {
+	rows := manualTemplates(t)
+	names := Names()
+	listed := make([]string, 0, len(rows))
+	for file := range rows {
+		listed = append(listed, file)
+	}
+	sort.Strings(listed)
+	if !slices.Equal(listed, names) {
+		t.Errorf("manual table lists %v, shipped are %v", listed, names)
+	}
+	placeholder := regexp.MustCompile(`\$\{([^}:]+)(?::[^}]*)?\}`)
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			data, err := Read(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := mcpfusion.LoadConfigFromJSON(data, name)
+			if err != nil {
+				t.Fatalf("LoadConfigFromJSON: %v", err)
+			}
+			row, ok := rows[name]
+			if !ok {
+				return // reported above
+			}
+			keys := append(sortedKeys(cfg.Services), sortedKeys(cfg.Commands)...)
+			var cell []string
+			for k := range strings.SplitSeq(row.services, ", ") {
+				cell = append(cell, strings.Trim(k, "`"))
+			}
+			sort.Strings(keys)
+			sort.Strings(cell)
+			if !slices.Equal(cell, keys) {
+				t.Errorf("manual names %v, the template defines %v", cell, keys)
+			}
+			if want := templateKind(cfg); row.kind != want {
+				t.Errorf("manual type %q, want %q", row.kind, want)
+			}
+			for _, m := range placeholder.FindAllSubmatch(data, -1) {
+				if env := string(m[1]); !strings.Contains(row.needs, "`"+env+"`") {
+					t.Errorf("manual does not name %s, which the template takes from fusion/env", env)
+				}
+			}
+		})
 	}
 }
 
@@ -119,56 +272,6 @@ func TestClockTemplate_FixedExecutableNoShell(t *testing.T) {
 	}
 	if free > 1 {
 		t.Errorf("clock takes %d parameters, want at most one", free)
-	}
-}
-
-// upstreamTemplates is FUSION_UPSTREAM_TEMPLATES from the Makefile: the
-// templates vendored from the MCPFusion module, which `make update-deps`
-// copies.
-func upstreamTemplates(t *testing.T) []string {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "Makefile"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for line := range strings.SplitSeq(string(data), "\n") {
-		if rest, ok := strings.CutPrefix(line, "FUSION_UPSTREAM_TEMPLATES :="); ok {
-			names := strings.Fields(rest)
-			sort.Strings(names)
-			return names
-		}
-	}
-	t.Fatal("Makefile has no FUSION_UPSTREAM_TEMPLATES")
-	return nil
-}
-
-// The vendored copies equal the MCPFusion module's configs/ files at the
-// version in go.mod; `make update-deps` refreshes them after an update.
-func TestVendoredTemplates_MatchModule(t *testing.T) {
-	upstream := upstreamTemplates(t)
-	if want := []string{"metar.json", "microsoft365.json"}; !slices.Equal(upstream, want) {
-		t.Errorf("FUSION_UPSTREAM_TEMPLATES = %v, want %v", upstream, want)
-	}
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "go.bison9.com/mcpfusion").Output()
-	if err != nil {
-		t.Fatalf("go list the MCPFusion module: %v", err)
-	}
-	modDir := strings.TrimSpace(string(out))
-	if modDir == "" {
-		t.Fatal("the MCPFusion module is not in the module cache")
-	}
-	for _, name := range upstream {
-		want, err := os.ReadFile(filepath.Join(modDir, "configs", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := Read(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(got, want) {
-			t.Errorf("files/%s differs from %s/configs/%s; run `make update-deps`", name, modDir, name)
-		}
 	}
 }
 
@@ -208,6 +311,7 @@ func assertMode(t *testing.T, p string, want os.FileMode) {
 // template and the manifest; a second changes nothing.
 func TestRefresh_CreatesThenIdempotent(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "fusion-templates")
+	shippedSet := Names()
 	ch, err := Refresh(dir, 0o750, 0o640)
 	if err != nil {
 		t.Fatal(err)
@@ -292,7 +396,7 @@ func TestRefresh_ReplacesRemovesAndKeepsOperatorFiles(t *testing.T) {
 	if _, statErr := os.Stat(outside); statErr != nil {
 		t.Errorf("a manifest entry reached outside the folder: %v", statErr)
 	}
-	if got := readFile(t, manifest); got != strings.Join(shippedSet, "\n")+"\n" {
+	if got := readFile(t, manifest); got != strings.Join(Names(), "\n")+"\n" {
 		t.Errorf("manifest = %q", got)
 	}
 
@@ -335,7 +439,8 @@ func TestRefresh_ContinuesPastAFailure(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "metar.json") {
 		t.Errorf("err = %v, want one naming metar.json", err)
 	}
-	if !slices.Equal(ch.Written, []string{"clock.json", "microsoft365.json"}) {
+	want := slices.DeleteFunc(Names(), func(n string) bool { return n == "metar.json" })
+	if !slices.Equal(ch.Written, want) {
 		t.Errorf("written = %v", ch.Written)
 	}
 }

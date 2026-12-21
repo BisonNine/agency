@@ -9,9 +9,10 @@
 //
 // The templates are embedded, so a binary alone carries them. Nothing loads
 // them from the folder: an operator copies or links one into fusion/ to use
-// it. microsoft365.json and metar.json are vendored from the MCPFusion
-// module's configs/ folder (refreshed by `make update-deps`, and a test fails
-// when they differ from the module version in go.mod); clock.json is ours.
+// it. clock.json is ours; every other file is vendored from the MCPFusion
+// module's configs/ and configs/examples/ folders, less the exclusions the
+// Makefile names (refreshed by `make update-deps`, and a test fails when the
+// set or a file differs from the module version in go.mod).
 package fusiontemplates
 
 import (
