@@ -266,13 +266,20 @@
   that is running. When they differ, the file is copied to `<name>.bak` in
   the same folder (such as `fusion/metar.json.bak`, overwriting an earlier
   backup) and replaced by the template, keeping its permissions and owner.
+  A file that still holds exactly the template Agency put there at an
+  earlier start is replaced without a backup, so the `.bak` keeps your own
+  version across later template updates; Agency records what it wrote in
+  `fusion/.written`, and without that file every differing file is backed
+  up.
   This happens whether or not the file was edited, so fixes to a template
   now reach copies of it, such as the ranges and value lists corrected in
   this version for the stricter checks of MCPFusion 0.4.21 (see the entry on
   enforced ranges and formats). A file equal to the template is not touched; links,
   the `env` file and files with other names never are. A `.bak` is not
   loaded. Each replacement is logged (`Fusion config replaced by the shipped
-  template`, naming the file and its backup), and Check up lists them under
+  template`, naming the file and its backup, or `Fusion config updated to the
+  shipped template; it held an earlier template, so its backup was left as it
+  is`), and Check up lists them under
   Data, **Fusion template updates**. If the backup cannot be written, the
   file is left as it is and an error is logged. Migration: before upgrading,
   rename any template you changed to a name of its own (for example

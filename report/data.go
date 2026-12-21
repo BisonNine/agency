@@ -102,9 +102,13 @@ func collectData(_ context.Context, cfg *config.Config, env Environment) Section
 // fusionUpdateText lists what this start did to the configs in the Fusion
 // folder named like a shipped template, one per line.
 func fusionUpdateText(u fusiontemplates.ConfigUpdate) string {
-	lines := make([]string, 0, len(u.Replaced)+len(u.Failed)+len(u.Links))
+	lines := make([]string, 0, len(u.Replaced)+len(u.Updated)+len(u.Failed)+len(u.Links))
 	for _, name := range u.Replaced {
 		lines = append(lines, bullet+"replaced "+name+" by the shipped template; previous version in "+name+fusiontemplates.BackupSuffix)
+	}
+	for _, name := range u.Updated {
+		lines = append(lines, bullet+"updated "+name+" to the shipped template; it held an earlier template, so "+
+			name+fusiontemplates.BackupSuffix+" was left as it is")
 	}
 	for _, f := range u.Failed {
 		lines = append(lines, bullet+"could not update "+f.Name+", left as it is: "+f.Err.Error())
@@ -113,8 +117,10 @@ func fusionUpdateText(u fusiontemplates.ConfigUpdate) string {
 		lines = append(lines, bullet+name+" is a link to a file that is not the shipped template; left as it is")
 	}
 	return joinLines(lines, "nothing replaced at this start") +
-		"\nA file here named like a shipped template is replaced at start whenever the template differs; " +
-		"the previous version is kept as <name>" + fusiontemplates.BackupSuffix
+		"\nA file here named like a shipped template is replaced at start whenever the template differs. " +
+		"A file you changed is kept as <name>" + fusiontemplates.BackupSuffix + " first (replacing an earlier one); " +
+		"a file that still holds the template " + app.ShortName() + " left there is replaced without touching <name>" +
+		fusiontemplates.BackupSuffix
 }
 
 // fusionWarningsText lists the warnings MCPFusion gave while loading the

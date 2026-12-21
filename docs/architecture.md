@@ -171,7 +171,12 @@ Agency is an independent Go project; it began as a fork on 2026-03-20 (the READM
   then replaced by the template; both writes go through a temporary file in `fusion/`
   (`.agency-fusion-*`, never `*.json`) and a rename, with the live file's permission bits
   and, when they differ from the process's, its owner and group (a failed chown is a
-  failure). A failed backup leaves the file unreplaced. Equal files are not written;
+  failure). A failed backup leaves the file unreplaced. A file whose SHA-256 is the one
+  `fusion/.written` (`WrittenManifestName`, "<hex>  <name>" lines) records for it, the
+  template `UpdateConfigs` left there and nobody edited since, is replaced without a backup
+  (`ConfigUpdate.Updated`), so the `.bak` keeps the operator's last version across template
+  updates; the manifest records each template written or found equal, is rewritten only when
+  it changes, and a missing, corrupt or unwritable one means "back up". Equal files are not written;
   symlinks (never followed or replaced), folders and every other name are left alone; a
   symlink whose content differs is reported. MCPFusion's `WithConfigDir` loads
   `filepath.Glob(fusion/*.json)` in sorted order and a later file's service or command

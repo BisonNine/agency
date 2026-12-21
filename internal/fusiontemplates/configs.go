@@ -7,10 +7,15 @@ package fusiontemplates
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 
 	"go.bison9.com/agency/fileutil"
@@ -22,6 +27,15 @@ import (
 // UpdateConfigs replaces it. The Fusion engine loads only "*.json", so a
 // "<name>.json.bak" is never loaded.
 const BackupSuffix = ".bak"
+
+// WrittenManifestName is the file in the Fusion config folder recording,
+// per template name, the SHA-256 of the content UpdateConfigs last left
+// there ("<hex>  <name>" lines, as sha256sum writes them). A file that
+// still holds that content is a template, not the operator's edit, and is
+// replaced without a backup, so a template update does not overwrite the
+// operator's version kept in the .bak. The name does not end in .json, so
+// Fusion never loads it.
+const WrittenManifestName = ".written"
 
 // Stage names the step at which updating a config failed.
 type Stage string
@@ -46,6 +60,10 @@ type ConfigUpdate struct {
 	// Replaced are the configs replaced by the shipped template; each
 	// previous version is kept as name+BackupSuffix.
 	Replaced []string
+	// Updated are the configs that held a template Agency left there
+	// earlier, unedited, replaced by the shipped template without a backup:
+	// name+BackupSuffix is left as it was.
+	Updated []string
 	// Failed are the configs that differ from the shipped template and
 	// could not be updated.
 	Failed []ConfigFailure
@@ -56,7 +74,7 @@ type ConfigUpdate struct {
 
 // Empty reports whether there is nothing to report.
 func (u ConfigUpdate) Empty() bool {
-	return len(u.Replaced) == 0 && len(u.Failed) == 0 && len(u.Links) == 0
+	return len(u.Replaced) == 0 && len(u.Updated) == 0 && len(u.Failed) == 0 && len(u.Links) == 0
 }
 
 // UpdateConfigs brings every regular file in dir whose name is a shipped
@@ -64,19 +82,31 @@ func (u ConfigUpdate) Empty() bool {
 // it first copies the file to name+BackupSuffix (replacing an earlier
 // backup), then replaces the file with the template, each through a
 // temporary file in dir and a rename, with the file's mode and owner. A file
-// equal to the template is not touched. When the backup cannot be written
-// the file is not replaced. Symbolic links, folders and every other name are
-// left alone. A missing dir is nothing to update.
-func UpdateConfigs(dir string) ConfigUpdate {
+// that still holds the content the WrittenManifestName manifest records for
+// it (a template left there earlier, never edited) is replaced without a
+// backup, so the backup keeps the operator's last version. A file equal to
+// the template is not touched. When the backup cannot be written the file is
+// not replaced. Symbolic links, folders and every other name are left alone.
+// A missing dir is nothing to update. The manifest is rewritten, with
+// fileMode, only when it changes; a missing or unreadable one records
+// nothing, so every differing file is backed up.
+func UpdateConfigs(dir string, fileMode os.FileMode) ConfigUpdate {
+	return updateConfigs(dir, fileMode, Names(), Read)
+}
+
+// updateConfigs is UpdateConfigs for the templates names, read by read.
+func updateConfigs(dir string, fileMode os.FileMode, names []string, read func(string) ([]byte, error)) ConfigUpdate {
 	var u ConfigUpdate
 	writable, checked := false, false
-	for _, name := range Names() {
+	written := readWritten(dir)
+	next := make(map[string]string, len(names))
+	for _, name := range names {
 		p := filepath.Join(dir, name)
 		fi, err := os.Lstat(p)
 		if err != nil {
 			continue // absent, or the folder is missing or unreadable
 		}
-		shipped, err := Read(name)
+		shipped, err := read(name)
 		if err != nil {
 			continue // the embedded set always holds its own names
 		}
@@ -93,10 +123,18 @@ func UpdateConfigs(dir string) ConfigUpdate {
 		cur, err := os.ReadFile(p) //nolint:gosec // a fixed template name in the Fusion folder
 		if err != nil {
 			u.Failed = append(u.Failed, ConfigFailure{Name: name, Stage: StageRead, Err: err})
+			if h, ok := written[name]; ok {
+				next[name] = h
+			}
 			continue
 		}
 		if bytes.Equal(cur, shipped) {
+			next[name] = digest(shipped)
 			continue
+		}
+		unedited := written[name] == digest(cur)
+		if h, ok := written[name]; ok {
+			next[name] = h // kept until the file is replaced
 		}
 		if !checked {
 			writable, checked = fileutil.Writable(dir), true
@@ -105,14 +143,71 @@ func UpdateConfigs(dir string) ConfigUpdate {
 			u.Failed = append(u.Failed, ConfigFailure{Name: name, Stage: StageFolder, Err: errors.New("the folder is not writable")})
 			continue
 		}
+		if unedited {
+			if err := writeLike(p, shipped, fi); err != nil {
+				u.Failed = append(u.Failed, ConfigFailure{Name: name, Stage: StageReplace, Err: err})
+				continue
+			}
+			next[name] = digest(shipped)
+			u.Updated = append(u.Updated, name)
+			continue
+		}
 		if f := replaceConfig(p, cur, shipped, fi); f != nil {
 			f.Name = name
 			u.Failed = append(u.Failed, *f)
 			continue
 		}
+		next[name] = digest(shipped)
 		u.Replaced = append(u.Replaced, name)
 	}
+	writeWritten(dir, written, next, fileMode)
 	return u
+}
+
+// digest is data's SHA-256 in hex.
+func digest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// readWritten returns the manifest in dir, name to digest. A missing or
+// unreadable manifest, and any line that is not "<64 hex>  <plain name>",
+// records nothing.
+func readWritten(dir string) map[string]string {
+	out := map[string]string{}
+	data, err := os.ReadFile(filepath.Join(dir, WrittenManifestName)) //nolint:gosec // fixed name in the Fusion folder
+	if err != nil {
+		return out
+	}
+	for line := range strings.SplitSeq(string(data), "\n") {
+		h, name, ok := strings.Cut(line, "  ")
+		if !ok || len(h) != sha256.Size*2 || name == "" || name != filepath.Base(name) {
+			continue
+		}
+		if _, err := hex.DecodeString(h); err != nil {
+			continue
+		}
+		out[name] = h
+	}
+	return out
+}
+
+// writeWritten writes next as the manifest in dir when it differs from
+// old. A failure is logged: the next start then backs up every differing
+// file, as without a manifest.
+func writeWritten(dir string, old, next map[string]string, mode os.FileMode) {
+	if maps.Equal(old, next) || !fileutil.Writable(dir) {
+		return // nothing new, or a folder nothing could be written to
+	}
+	var b strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(next)) {
+		b.WriteString(next[name] + "  " + name + "\n")
+	}
+	if err := fileutil.WriteFileAtomic(filepath.Join(dir, WrittenManifestName), []byte(b.String()), mode); err != nil {
+		logger.WarnCF("fusion-templates", "Cannot record the Fusion templates written; the next update backs up every changed file", map[string]any{
+			"dir": dir, "error": err.Error(),
+		})
+	}
 }
 
 // replaceConfig writes old to p+BackupSuffix, checks it, then writes shipped

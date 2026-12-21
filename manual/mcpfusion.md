@@ -22,7 +22,12 @@ the version that is running. When they differ, Agency keeps the file as
 `<name>.bak` (`fusion/metar.json.bak`) and puts the shipped template in its
 place, with the file's permissions and owner. This happens whether or not
 you changed the file. Only one earlier version is kept: the next
-replacement overwrites the `.bak`. Fusion loads only `*.json` files, so a
+replacement of a file you changed overwrites the `.bak`. A file that still
+holds exactly the template Agency put there earlier is replaced without
+touching the `.bak`, so a later template update does not overwrite your
+version kept there. Agency records what it wrote in `fusion/.written` (one
+SHA-256 and name per line); without that file, or if it cannot be read,
+every differing file is backed up. Fusion loads only `*.json` files, so a
 `.bak` is never loaded. A link is never replaced, and a file with any other
 name is never touched. When the file cannot be replaced (for example, the
 folder is not writable), it is left as it is and the log says why.

@@ -102,16 +102,22 @@ func FusionUpdate() fusiontemplates.ConfigUpdate {
 
 // updateFusionConfigs replaces each regular file in fusion/ named like a
 // shipped template, and differing from it, with the template, keeping the
-// previous version as <name>.bak (fusiontemplates.UpdateConfigs). It runs
+// previous version as <name>.bak unless it is a template written there
+// earlier, unedited (fusiontemplates.UpdateConfigs). It runs
 // before the Fusion engine loads fusion/, so the engine reads the updated
 // files. Each replacement is logged at INFO; a backup or replacement that
 // fails at ERROR, any other failure at WARN; the file is then left as it is.
 func updateFusionConfigs(cfg *config.Config) {
 	dir := cfg.FusionPath()
-	u := fusiontemplates.UpdateConfigs(dir)
+	u := fusiontemplates.UpdateConfigs(dir, cfg.PermissionModes(config.AreaDefault).File)
 	for _, name := range u.Replaced {
 		logger.InfoCF("layout", "Fusion config replaced by the shipped template", map[string]any{
 			"file": name, "backup": name + fusiontemplates.BackupSuffix, "path": dir,
+		})
+	}
+	for _, name := range u.Updated {
+		logger.InfoCF("layout", "Fusion config updated to the shipped template; it held an earlier template, so its backup was left as it is", map[string]any{
+			"file": name, "path": dir,
 		})
 	}
 	for _, f := range u.Failed {
