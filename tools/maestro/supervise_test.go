@@ -289,8 +289,10 @@ func TestSupervise_Abandons(t *testing.T) {
 		reason string
 	}{
 		{name: "agent gone", agent: "bob", reason: reasonAgentGone},
-		{name: "maestro off", agent: "alice", reason: reasonNoMaestro,
-			edit: func(c *config.Config) { c.Agents.List[0].Maestro = &config.MaestroConfig{} }},
+		{
+			name: "maestro off", agent: "alice", reason: reasonNoMaestro,
+			edit: func(c *config.Config) { c.Agents.List[0].Maestro = &config.MaestroConfig{} },
+		},
 		{name: "parent interrupted", agent: "alice", parent: "task-1", reason: reasonParentStopped},
 	}
 	for _, tc := range cases {

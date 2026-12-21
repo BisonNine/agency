@@ -228,7 +228,8 @@ func Supervise(cfg *config.Config, cb resultCallbackFunc, interrupted func(agent
 // interrupted run ri, rebuilt from its target, or why it is not resumed. It
 // reads the configuration and at most one task record.
 func attach(cfg *config.Config, base string, run *runner.Runner, cb resultCallbackFunc,
-	interrupted func(agentID, taskID string, since time.Time) bool, ri runner.RunInfo) runner.Attachment {
+	interrupted func(agentID, taskID string, since time.Time) bool, ri runner.RunInfo,
+) runner.Attachment {
 	t, err := decodeTarget(ri.Target)
 	if err != nil {
 		if len(ri.Target) == 0 {
