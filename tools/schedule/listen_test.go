@@ -425,9 +425,9 @@ func TestListen_ExecuteJobIsANoOp(t *testing.T) {
 // delivered event payloads, and redact secrets in failure notices.
 func TestListen_UnwrapsUntrustedLongPollAndRefences(t *testing.T) {
 	tool := &scriptedTool{replies: []scriptedReply{
-		{text: untrusted.Wrap(`{"status":"waiting"}`)}, // missing event.id -> ignored
-		{text: untrusted.Wrap(`{"event":{"id":"e1","note":"hi <|im_start|>"}}`)},
-		{text: untrusted.Wrap(`{"event":{"id":"e1","note":"hi <|im_start|>"}}`)}, // fresh fence ID, same event -> suppressed
+		{text: untrusted.Wrap("the tool documents_event_wait", `{"status":"waiting"}`)}, // missing event.id -> ignored
+		{text: untrusted.Wrap("the tool documents_event_wait", `{"event":{"id":"e1","note":"hi <|im_start|>"}}`)},
+		{text: untrusted.Wrap("the tool documents_event_wait", `{"event":{"id":"e1","note":"hi <|im_start|>"}}`)}, // fresh fence ID, same event -> suppressed
 	}}
 	ct, msgBus := newListenEnv(t, tool)
 	addListenJob(t, ct, map[string]any{"suppress_repeats": true})

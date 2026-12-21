@@ -19,6 +19,7 @@ import (
 	"go.bison9.com/agent/toolkit/untrusted"
 
 	"go.bison9.com/agency/cron"
+	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/internal/dotpath"
 	"go.bison9.com/agency/internal/secretredact"
 	"go.bison9.com/agency/logger"
@@ -165,7 +166,7 @@ func (t *CronTool) runWatch(ctx context.Context, job *cron.CronJob) watchOutcome
 				Changed: true,
 				Message: fmt.Sprintf(
 					"Watch %q has failed %d times in a row calling %q and cannot tell whether anything changed. Last error:\n%s",
-					job.Name, failures, w.Tool, untrusted.Wrap(redacted)),
+					job.Name, failures, w.Tool, untrusted.Wrap(global.SourceTool(w.Tool), redacted)),
 			}
 		}
 		return watchOutcome{}
@@ -206,7 +207,7 @@ func (t *CronTool) runWatch(ctx context.Context, job *cron.CronJob) watchOutcome
 
 	return watchOutcome{
 		Changed: true,
-		Message: fmt.Sprintf("%s\n\nWatched fields now read:\n%s", job.Payload.Message, untrusted.Wrap(snap.describe())),
+		Message: fmt.Sprintf("%s\n\nWatched fields now read:\n%s", job.Payload.Message, untrusted.Wrap(global.SourceTool(w.Tool), snap.describe())),
 	}
 }
 

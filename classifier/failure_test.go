@@ -66,7 +66,7 @@ func (e *env) runFailures() []ActivityEntry {
 const (
 	wantFailureSummary = "Classifier inbox-priority: the run failed (source mail_list: the tool failed)."
 	wantFailureAdvice  = wantFailureSummary + " This looks like a problem with mail_list itself (credentials or an outage); check it before changing the classifier."
-	wantFailureDetail  = "\n<<untrusted>>the mailbox is unreachable<</untrusted>>"
+	wantFailureDetail  = "\n<<untrusted the tool mail_list>>\nthe mailbox is unreachable\n<</untrusted>>"
 	wantFailureNotice  = wantFailureAdvice + wantFailureDetail
 	wantMuteNotice     = wantFailureAdvice + " Further errors from this classifier won't be reported for 24 hours. " +
 		`To report them again now, call classifier_update with {"report": {"errors": true}}.` + wantFailureDetail
@@ -211,7 +211,7 @@ func TestRunStoppedByFailuresIsAFailedRun(t *testing.T) {
 	const wantErr = "stopped after 2 consecutive item failures: fetch mail_read: the tool failed"
 	const wantSummary = "Classifier inbox-priority: the run failed (" + wantErr + ")."
 	const wantAdvice = wantSummary + " This looks like a problem with mail_read itself (credentials or an outage); check it before changing the classifier."
-	const wantDetail = "\n<<untrusted>>fetch mail_read: the tool failed: 403 Forbidden<</untrusted>>"
+	const wantDetail = "\n<<untrusted the tool mail_read>>\nfetch mail_read: the tool failed: 403 Forbidden\n<</untrusted>>"
 	rec := e.run("inbox-priority")
 	if rec.Status != RunError || rec.Error != wantErr || rec.Failed != 2 {
 		t.Fatalf("run = %+v, want a failed run with %q", rec, wantErr)

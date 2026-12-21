@@ -17,6 +17,7 @@ import (
 
 	"go.bison9.com/agent/toolbox/kb"
 	"go.bison9.com/agent/toolkit"
+	"go.bison9.com/agent/toolkit/untrusted"
 	"go.bison9.com/agent/toolspec"
 
 	"go.bison9.com/agency/config"
@@ -122,8 +123,17 @@ func TestRegisterTools_Gating(t *testing.T) {
 func call(t *testing.T, tool toolkit.Tool, args map[string]any) map[string]any {
 	t.Helper()
 	res := tool.Execute(context.Background(), args)
+	text := res.ForLLM
+	// kb_get and kb_search results come as one block naming the knowledge
+	// base (the SDK wraps them); kb_put and errors are not wrapped.
+	if source, content, ok := untrusted.UnwrapSource(text); ok {
+		if source != "the knowledge base" {
+			t.Fatalf("%s: block names %q", tool.Name(), source)
+		}
+		text = content
+	}
 	var out map[string]any
-	if err := json.Unmarshal([]byte(res.ForLLM), &out); err != nil {
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
 		t.Fatalf("%s %v: result %q is not JSON: %v", tool.Name(), args, res.ForLLM, err)
 	}
 	if res.IsError {

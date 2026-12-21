@@ -134,7 +134,7 @@ func fusionWarningsText(warnings []mcpfusion.ConfigWarning) string {
 
 func prefixState(p string) string {
 	if p == "" {
-		return "default prefix"
+		return "none"
 	}
 	return "custom prefix (" + itoa(len(p)) + " characters)"
 }

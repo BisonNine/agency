@@ -16,6 +16,7 @@ import (
 
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/channels"
+	"go.bison9.com/agency/global"
 )
 
 func gateChannel(allow ...string) (*TelegramChannel, *bus.MessageBus) {
@@ -110,7 +111,7 @@ func TestGate_Forward(t *testing.T) {
 	if !found {
 		t.Fatalf("content = %q, want it labelled as forwarded", msg.Content)
 	}
-	if inner, wrapped := untrusted.Unwrap(rest); !wrapped || inner != fwd.Text {
+	if source, inner, wrapped := untrusted.UnwrapSource(rest); !wrapped || inner != fwd.Text || source != global.SourceForwardedMessage {
 		t.Errorf("content = %q, want the text fenced", msg.Content)
 	}
 

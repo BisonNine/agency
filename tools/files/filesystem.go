@@ -363,7 +363,7 @@ func (t *ReadFileTool) Execute(ctx context.Context, args map[string]any) *toolki
 	// re-read the same front chunk instead of advancing the offset.
 	content := string(data)
 	if t.isUntrustedReadPath(path) {
-		content = untrusted.Wrap(content)
+		content = untrusted.Wrap(global.SourceUntrustedFile, content)
 	}
 	return toolkit.NewResult(content +
 		byteReadStatus(path, filepath.Base(path), offset, readEnd, length, totalSize, hasMore))
@@ -447,7 +447,7 @@ func (t *ReadFileTool) readLines(file io.Reader, path string, startLine, lineCou
 		map[string]any{"path": displayPath, "start_line": startLine, "lines": emitted, "more": moreLines})
 	content := b.String()
 	if t.isUntrustedReadPath(path) {
-		content = untrusted.Wrap(content)
+		content = untrusted.Wrap(global.SourceUntrustedFile, content)
 	}
 	return toolkit.NewResult(content +
 		lineReadStatus(path, displayPath, startLine, lastLine, bytesCapped || moreLines, bytesCapped))

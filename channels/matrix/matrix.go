@@ -33,6 +33,7 @@ import (
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/channels"
 	"go.bison9.com/agency/config"
+	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/identity"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/media"
@@ -773,7 +774,7 @@ func (c *MatrixChannel) handleMessageEvent(ctx context.Context, evt *event.Event
 		return
 	}
 	if quoted != "" {
-		content = "[quoted message]\n" + untrusted.Wrap(quoted) + "\n\n" + content
+		content = "[quoted message]\n" + untrusted.Wrap(global.SourceRepliedToMessage, quoted) + "\n\n" + content
 		logger.DebugCF("matrix", "Quoted message handed on as untrusted content", map[string]any{
 			"room_id": roomID, "event_id": evt.ID.String(), "quoted_chars": len(quoted),
 		})

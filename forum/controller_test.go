@@ -121,11 +121,11 @@ func TestCtlDeltaMessages(t *testing.T) {
 
 	first := f.ctlOne("alice", "first", 1, false).Message
 	ctlContains(t, "first message", first, headingBrief, "BRIEF-PURPOSE", "BRIEF-CONSTRAINT", headingInstructions, "PRIV-ALICE",
-		headingLayer, "LAYER-first", headingInputs, dataNote, "### Source \"notes\"", "```text\nSOURCE-NOTES\n```", headingReply)
+		headingLayer, "LAYER-first", headingInputs, "### Source \"notes\"", ctlWrap(sourceDocument, "SOURCE-NOTES"), headingReply)
 	ctlLacks(t, "first message", first, "PRIV-BOB")
 
 	later := f.ctlOne("alice", "first", 2, false).Message
-	ctlContains(t, "later message", later, headingNew, ctlMark("bob", "first", 1))
+	ctlContains(t, "later message", later, headingNew, ctlWrap(sourceParticipant, ctlMark("bob", "first", 1)))
 	ctlLacks(t, "later message", later, "BRIEF-PURPOSE", "PRIV-ALICE", "LAYER-first", "SOURCE-NOTES", ctlMark("alice", "first", 1))
 
 	next := f.ctlOne("alice", "second", 1, false).Message
@@ -148,7 +148,8 @@ func TestCtlSingleShotFullContext(t *testing.T) {
 		msg := f.ctlOne("bob", "talk", round, false).Message
 		ctlContains(t, "single_shot message", msg, "BRIEF-PURPOSE", "PRIV-BOB", "LAYER-talk", "SOURCE-NOTES", ctlMark("alice", "talk", round))
 		for r := 1; r < round; r++ {
-			ctlContains(t, "single_shot message", msg, ctlMark("alice", "talk", r), ctlMark("bob", "talk", r), "You (Bob), round")
+			ctlContains(t, "single_shot message", msg, ctlWrap(sourceParticipant, ctlMark("alice", "talk", r)),
+				ctlWrap(sourceOwnReply, ctlMark("bob", "talk", r)), "You (Bob), round")
 		}
 		if round > 1 {
 			ctlContains(t, "single_shot message", msg, headingSoFar)
@@ -215,7 +216,7 @@ func TestCtlRepairSingleShot(t *testing.T) {
 	_, st := f.run()
 	ctlWant(t, "status", st, StatusCompleted)
 	repair := f.msg.all()[1].Message
-	ctlContains(t, "single_shot repair", repair, "BRIEF-PURPOSE", "LAYER-review", "SOURCE-NOTES", headingPreviousReply, "BAD-REPLY", headingRejected)
+	ctlContains(t, "single_shot repair", repair, "BRIEF-PURPOSE", "LAYER-review", "SOURCE-NOTES", headingPreviousReply, ctlWrap(sourceOwnReply, "not json BAD-REPLY"), headingRejected)
 }
 
 // Exhausting max_attempts_per_turn fails the run; nothing is published.
@@ -509,6 +510,12 @@ func TestCtlModeration(t *testing.T) {
 	alice2 := f.ctlOne("alice", "debate", 2, false).Message
 	bob2 := f.ctlOne("bob", "debate", 2, false).Message
 	ctlContains(t, "alice round 2", alice2, "GUIDANCE-1", headingDirected, "DIRECTED-ALICE")
+	// The moderator's guidance to everyone is marked as its data; a directed
+	// message, the moderator's private steer to one participant, is left as
+	// it was (a plain quote), pending the owner's decision on whether it
+	// instructs.
+	ctlContains(t, "alice round 2", alice2, "<<from "+sourceModerator+">>\n")
+	ctlLacks(t, "alice round 2", alice2, ctlWrap(sourceModerator, "DIRECTED-ALICE"))
 	ctlContains(t, "bob round 2", bob2, "GUIDANCE-1")
 	ctlLacks(t, "bob round 2", bob2, "DIRECTED-ALICE", headingDirected)
 	alice3 := f.ctlOne("alice", "debate", 3, false).Message

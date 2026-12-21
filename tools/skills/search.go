@@ -13,6 +13,7 @@ import (
 	"go.bison9.com/agent/toolkit"
 	"go.bison9.com/agent/toolkit/untrusted"
 
+	"go.bison9.com/agency/global"
 	skillspkg "go.bison9.com/agency/skills"
 )
 
@@ -77,7 +78,7 @@ func (t *FindSkillsTool) Execute(ctx context.Context, args map[string]any) *tool
 	// Check cache first.
 	if t.cache != nil {
 		if cached, hit := t.cache.Get(query); hit {
-			return toolkit.SilentResult(untrusted.Wrap(formatSearchResults(query, cached, true)))
+			return toolkit.SilentResult(untrusted.Wrap(global.SourceSkillsSearch, formatSearchResults(query, cached, true)))
 		}
 	}
 
@@ -92,7 +93,7 @@ func (t *FindSkillsTool) Execute(ctx context.Context, args map[string]any) *tool
 		t.cache.Put(query, results)
 	}
 
-	return toolkit.SilentResult(untrusted.Wrap(formatSearchResults(query, results, false)))
+	return toolkit.SilentResult(untrusted.Wrap(global.SourceSkillsSearch, formatSearchResults(query, results, false)))
 }
 
 func formatSearchResults(query string, results []skillspkg.SearchResult, cached bool) string {

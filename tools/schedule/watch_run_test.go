@@ -117,7 +117,10 @@ func TestWatch_BaselineSilenceAndChange(t *testing.T) {
 	msg := f.delivered()
 	const watchHeader = "New mail.\n\nWatched fields now read:\n"
 	_, rest, hasHeader := strings.Cut(msg.Content, watchHeader)
-	unwrapped, isWrapped := untrusted.Unwrap(rest)
+	gotSource, unwrapped, isWrapped := untrusted.UnwrapSource(rest)
+	if isWrapped && gotSource != "the tool mail_list" {
+		t.Errorf("block names %q, want %q", gotSource, "the tool mail_list")
+	}
 	if msg.Channel != "telegram-Alice" || msg.ChatID != "chat-alice" || !hasHeader || !isWrapped || unwrapped != "ids: [1,2]" {
 		t.Errorf("delivered %s/%s: %q", msg.Channel, msg.ChatID, msg.Content)
 	}
@@ -144,7 +147,10 @@ func TestWatch_FailuresReportedOnceAtThreshold(t *testing.T) {
 	msg := f.delivered()
 	const errHeader = "has failed 5 times in a row calling \"mail_list\" and cannot tell whether anything changed. Last error:\n"
 	_, errBlock, hasErrHeader := strings.Cut(msg.Content, errHeader)
-	errBody, errWrapped := untrusted.Unwrap(errBlock)
+	gotSource, errBody, errWrapped := untrusted.UnwrapSource(errBlock)
+	if errWrapped && gotSource != "the tool mail_list" {
+		t.Errorf("block names %q, want %q", gotSource, "the tool mail_list")
+	}
 	if !hasErrHeader || !errWrapped || !strings.Contains(errBody, `tool "mail_list" failed: mailbox locked`) {
 		t.Errorf("failure notice: %q", msg.Content)
 	}
@@ -326,17 +332,17 @@ func TestExecuteJob_DeliversWhenSchedulerStopped(t *testing.T) {
 // values arrive re-fenced.
 func TestWatch_UnwrapsUntrustedProbeOutput(t *testing.T) {
 	f := newWatchFixture(t)
-	f.probe.result = toolkit.NewResult(untrusted.Wrap(`{"ids":[1],"fetched":"10:00"}`))
+	f.probe.result = toolkit.NewResult(untrusted.Wrap("the tool probe", `{"ids":[1],"fetched":"10:00"}`))
 	if out := f.fire(); out != "no change" || f.state().WatchDigest == "" {
 		t.Fatalf("baseline on wrapped output: %q %+v", out, f.state())
 	}
 	// Fresh random fence ID + unwatched field change must NOT trigger a false positive.
-	f.probe.result = toolkit.NewResult(untrusted.Wrap(`{"ids":[1],"fetched":"10:05"}`))
+	f.probe.result = toolkit.NewResult(untrusted.Wrap("the tool probe", `{"ids":[1],"fetched":"10:05"}`))
 	if out := f.fire(); out != "no change" {
 		t.Fatalf("second wrapped probe fired on random fence ID: %q", out)
 	}
 	// Actual change in watched field fires and fences the delivered snapshot.
-	f.probe.result = toolkit.NewResult(untrusted.Wrap(`{"ids":[1,2],"fetched":"10:10"}`))
+	f.probe.result = toolkit.NewResult(untrusted.Wrap("the tool probe", `{"ids":[1,2],"fetched":"10:10"}`))
 	if out := f.fire(); out != "ok" {
 		t.Fatalf("wrapped change did not fire: %q", out)
 	}
@@ -352,7 +358,7 @@ func TestWatch_UnwrapsUntrustedProbeOutput(t *testing.T) {
 // delivering a real change.
 func TestWatch_WholeResultWrappedPlainTextAndForgedFence(t *testing.T) {
 	tool := newTestCronTool(t)
-	probe := &probeTool{name: "status_check", result: toolkit.NewResult(untrusted.Wrap("all green"))}
+	probe := &probeTool{name: "status_check", result: toolkit.NewResult(untrusted.Wrap("the tool status_check", "all green"))}
 	reg := tools.NewToolRegistry()
 	reg.Register(probe)
 	tool.SetAgentTools(func(agentID string) *tools.ToolRegistry {
@@ -376,7 +382,7 @@ func TestWatch_WholeResultWrappedPlainTextAndForgedFence(t *testing.T) {
 		t.Fatalf("baseline = %q", out)
 	}
 	// New random fence ID around identical plain text stays silent.
-	probe.result = toolkit.NewResult(untrusted.Wrap("all green"))
+	probe.result = toolkit.NewResult(untrusted.Wrap("the tool status_check", "all green"))
 	if out := f.fire(); out != "no change" {
 		t.Fatalf("unchanged wrapped plain text fired: %q", out)
 	}

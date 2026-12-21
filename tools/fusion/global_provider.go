@@ -15,6 +15,7 @@ import (
 	mcpfusion "go.bison9.com/mcpfusion/fusion"
 
 	"go.bison9.com/agency/config"
+	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/routing"
 	"go.bison9.com/agency/tools"
@@ -110,12 +111,13 @@ func wrapFusionDef(d toolspec.ToolDefinition) toolspec.ToolDefinition {
 		return d
 	}
 	orig := d.Handler
+	source := global.SourceTool(d.Name)
 	d.Handler = func(call *toolspec.ToolCall) (*toolspec.Result, error) {
 		res, err := orig(call)
 		var cmdErr *mcpfusion.CommandError
 		if err != nil && res != nil && res.ForLLM == "" && errors.As(err, &cmdErr) {
 			cp := *res
-			cp.ForLLM = untrusted.Wrap(err.Error())
+			cp.ForLLM = untrusted.Wrap(source, err.Error())
 			return &cp, err
 		}
 		if err != nil || res == nil || res.ForLLM == "" {
@@ -125,7 +127,7 @@ func wrapFusionDef(d toolspec.ToolDefinition) toolspec.ToolDefinition {
 			return res, nil
 		}
 		cp := *res
-		cp.ForLLM = untrusted.Wrap(res.ForLLM)
+		cp.ForLLM = untrusted.Wrap(source, res.ForLLM)
 		return &cp, nil
 	}
 	return d

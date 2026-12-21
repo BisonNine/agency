@@ -267,7 +267,9 @@ func (l *testLogger) warnings(sub string) int {
 
 // fakeWrap is the tests' Host.WrapUntrusted: the text between visible
 // markers.
-func fakeWrap(s string) string { return "<<untrusted>>" + s + "<</untrusted>>" }
+func fakeWrap(source, s string) string {
+	return "<<untrusted " + source + ">>\n" + s + "\n<</untrusted>>"
+}
 
 // env is a service over fakes with one scope, alice's.
 type env struct {

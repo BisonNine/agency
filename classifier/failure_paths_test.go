@@ -38,14 +38,14 @@ func TestToolsPassSourceFailuresThrough(t *testing.T) {
 		{"rerun", map[string]any{"id": "inbox-priority", "item_id": "m1"}},
 	} {
 		res := call(t, defs, tc.tool, tc.args)
-		if want := "source mail_list: the tool failed.\n" + fakeWrap(reason); !res.IsError || res.ForLLM != want {
+		if want := "source mail_list: the tool failed.\n" + fakeWrap("the tool mail_list", reason); !res.IsError || res.ForLLM != want {
 			t.Errorf("%s %v = %q, want %q", tc.tool, tc.args, res.ForLLM, want)
 		}
 	}
 	e.tools.set("mail_list", func(map[string]any) (string, error) { return "Hello, not JSON", nil })
 	res := call(t, defs, "test", map[string]any{"id": "inbox-priority"})
 	if want := "source mail_list: the result is not JSON.\n" +
-		fakeWrap(`invalid character 'H' looking for beginning of value; it returned "Hello, not JSON"`); !res.IsError || res.ForLLM != want {
+		fakeWrap("the tool mail_list", `invalid character 'H' looking for beginning of value; it returned "Hello, not JSON"`); !res.IsError || res.ForLLM != want {
 		t.Errorf("test on a source that is not JSON = %q, want %q", res.ForLLM, want)
 	}
 }
@@ -65,7 +65,7 @@ func TestSourceNotJSONQuotesTheResult(t *testing.T) {
 		t.Fatalf("run error = %q, want %q", rec.Error, want)
 	}
 	const summary = "Classifier inbox-priority: the run failed (source mail_list: the result is not JSON)."
-	e.expectNotices("first", []string{summary + " " + failureAdvice + "\n" + fakeWrap(detail)}, []string{summary})
+	e.expectNotices("first", []string{summary + " " + failureAdvice + "\n" + fakeWrap("the tool mail_list", detail)}, []string{summary})
 }
 
 // An item left unclassified keeps both replies of the model on its activity
@@ -487,7 +487,7 @@ func TestNoticeAdviceFitsTheCause(t *testing.T) {
 			"source error", func(e *env) { e.failingSource("503 Service Unavailable") },
 			"Classifier inbox-priority: the run failed (source mail_list: the tool failed). " +
 				"This looks like a problem with mail_list itself (credentials or an outage); check it before changing the classifier.\n" +
-				fakeWrap("503 Service Unavailable"),
+				fakeWrap("the tool mail_list", "503 Service Unavailable"),
 		},
 		{
 			"source missing", func(e *env) { e.tools.remove("mail_list") },
@@ -509,7 +509,7 @@ func TestNoticeAdviceFitsTheCause(t *testing.T) {
 			e.model.setReply(func(string, string) (string, error) { return "", errors.New("model cheap: 500 Internal Server Error") })
 		}, "Classifier inbox-priority: the run failed (stopped after 5 consecutive item failures: model cheap: the call failed). " +
 			"This looks like a problem with model cheap itself (credentials or an outage); check it before changing the classifier.\n" +
-			fakeWrap("model cheap: the call failed: 500 Internal Server Error")},
+			fakeWrap("the model cheap", "model cheap: the call failed: 500 Internal Server Error")},
 		{"definition", func(e *env) {
 			e.tools.set("mail_list", func(map[string]any) (string, error) { return `{"items":[]}`, nil })
 		}, `Classifier inbox-priority: the run failed (source mail_list returned no list at source.items "messages"). ` + failureAdvice},
@@ -738,7 +738,7 @@ func TestUntrustedTextIsAlwaysWrapped(t *testing.T) {
 	outside := func(s string) string {
 		var b strings.Builder
 		for {
-			i := strings.Index(s, "<<untrusted>>")
+			i := strings.Index(s, "<<untrusted ")
 			if i < 0 {
 				b.WriteString(s)
 				return b.String()

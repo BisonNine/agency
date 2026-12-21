@@ -637,10 +637,10 @@ func TestSvcToolLifecycle(t *testing.T) {
 	if res.Transcript != "forums/"+id+"/runs/1/transcript.md" {
 		t.Errorf("results with a transcript = %+v", res)
 	}
-	st.e.svc.host.WrapUntrusted = func(s string) string { return "<<FENCED:" + s + ">>" }
+	st.e.svc.host.WrapUntrusted = func(source, s string) string { return "<<FENCED " + source + ":" + s + ">>" }
 	fenced := st.ok("results", args)
 	st.e.svc.host.WrapUntrusted = nil
-	if !strings.HasPrefix(fenced, "<<FENCED:") || !strings.HasSuffix(fenced, ">>") {
+	if !strings.HasPrefix(fenced, "<<FENCED "+sourceResults+":") || !strings.HasSuffix(fenced, ">>") {
 		t.Errorf("forum_results was not passed through Host.WrapUntrusted: %q", fenced)
 	}
 

@@ -788,14 +788,14 @@ func (m *Manager) CallTool(
 	// tool error is returned as-is so a side-effecting call is never re-run after
 	// the server may already have processed it.
 	if !isConnectionError(err) {
-		return nil, fmt.Errorf("failed to call tool: %w", err)
+		return nil, &CallError{Op: "failed to call tool", Err: err}
 	}
 
 	logger.WarnCF("mcp", "MCP tool call failed on a dropped connection; reconnecting and retrying once",
 		map[string]any{"server": serverName, "tool": toolName, "error": err.Error(), "stderr": conn.stderr.last()})
 
 	if rerr := m.reconnect(callCtx, serverName, conn.cfg); rerr != nil {
-		return nil, fmt.Errorf("failed to call tool (reconnect failed): %w", errors.Join(err, rerr))
+		return nil, &CallError{Op: "failed to call tool (reconnect failed)", Err: errors.Join(err, rerr)}
 	}
 
 	m.mu.RLock()
@@ -807,10 +807,23 @@ func (m *Manager) CallTool(
 
 	result, err = newConn.Client.CallTool(callCtx, req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to call tool (after reconnect): %w", err)
+		return nil, &CallError{Op: "failed to call tool (after reconnect)", Err: err}
 	}
 	return result, nil
 }
+
+// CallError is a tool call the MCP client or the server failed. Err's text
+// can carry the server's own words (a JSON-RPC error message, an HTTP response
+// body), so a caller that shows it to a model marks it as untrusted; Op is
+// the manager's own description of what failed.
+type CallError struct {
+	Op  string
+	Err error
+}
+
+func (e *CallError) Error() string { return e.Op + ": " + e.Err.Error() }
+
+func (e *CallError) Unwrap() error { return e.Err }
 
 // errManagerStopping is returned when a connect or reconnect is refused
 // because the manager is shutting down or closed.

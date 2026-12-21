@@ -9,6 +9,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"go.bison9.com/agent/ctxengine"
 	"go.bison9.com/agent/ctxengine/session"
 	"go.bison9.com/agent/spawnllm"
+	"go.bison9.com/agent/toolkit/untrusted"
 
 	"go.bison9.com/agency/app"
 )
@@ -161,10 +163,10 @@ func TestSingleSystemMessage(t *testing.T) {
 
 			// Summary handling
 			if tt.summary != "" {
-				if !strings.Contains(sys, "<<<CONTEXT_SUMMARY>>>") || !strings.Contains(sys, "<<<END_CONTEXT_SUMMARY>>>") {
-					t.Error("summary present but CONTEXT_SUMMARY data markers missing")
+				if !strings.Contains(sys, untrusted.Notice(ctxengine.SummarySource)+"\n<<<UNTRUSTED_CONTENT id=") {
+					t.Error("summary present but not in a block naming the summary")
 				}
-				if !strings.HasSuffix(strings.TrimSpace(sys), "<<<END_CONTEXT_SUMMARY>>>") {
+				if !regexp.MustCompile(`<<<END_UNTRUSTED_CONTENT id=[0-9a-f]{16}>>>$`).MatchString(strings.TrimSpace(sys)) {
 					t.Error("summary block must be the last part of the system message")
 				}
 				if !strings.Contains(sys, tt.summary[:20]) {

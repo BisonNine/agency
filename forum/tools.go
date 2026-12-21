@@ -427,7 +427,7 @@ func (t *toolSuite) results(call *toolspec.ToolCall) (*toolspec.Result, error) {
 		if err != nil {
 			return nil, err
 		}
-		res.ForLLM = t.svc.host.wrapUntrusted(res.ForLLM)
+		res.ForLLM = t.svc.host.wrapUntrusted(sourceResults, res.ForLLM)
 		return res, nil
 	})
 }

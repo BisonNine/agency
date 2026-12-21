@@ -317,13 +317,16 @@ type Host struct {
 	// WrapUntrusted, when set, marks forum_results output (which embeds
 	// participant prose and external source extracts) as untrusted data, not
 	// instructions, before it reaches the calling agent. Agency's is
-	// untrusted.Wrap. nil: the JSON is passed as it is (tests).
-	WrapUntrusted func(string) string
+	// untrusted.Wrap, and it also marks the material a participant's prompt
+	// quotes. source names where the text came from ("a source document",
+	// "another participant"); it is always a phrase written in this package.
+	// nil: the text is passed as it is (tests).
+	WrapUntrusted func(source, s string) string
 }
 
-func (h *Host) wrapUntrusted(s string) string {
+func (h *Host) wrapUntrusted(source, s string) string {
 	if h.WrapUntrusted == nil {
 		return s
 	}
-	return h.WrapUntrusted(s)
+	return h.WrapUntrusted(source, s)
 }

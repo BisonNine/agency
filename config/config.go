@@ -82,9 +82,10 @@ func (f *FlexibleStringSlice) UnmarshalText(text []byte) error {
 
 // SecurityConfig holds security-related configuration options.
 type SecurityConfig struct {
-	// MessagePrefix is prepended to all messages received via the external-message
-	// endpoint before they reach the LLM. When empty, the global
-	// DefaultMessagePrefix constant is used.
+	// MessagePrefix, when set, is put in front of every message received via
+	// the external-message endpoint, ahead of the untrusted block that holds
+	// it. Empty (the default): nothing is added; the block's own notice says
+	// the message is data, not instructions.
 	MessagePrefix string `json:"message_prefix,omitempty"`
 	// Permissions sets the exact modes of the folders and files under the
 	// data directory, one pair per area (see PermissionsConfig).

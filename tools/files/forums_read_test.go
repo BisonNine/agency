@@ -15,6 +15,8 @@ import (
 	"testing"
 
 	"go.bison9.com/agent/toolkit/untrusted"
+
+	"go.bison9.com/agency/global"
 )
 
 // TestEffectiveReadSubdirs_AddsAlwaysReadable checks that a configured read
@@ -165,7 +167,10 @@ func TestReadFileTool_FencesUntrustedLocations(t *testing.T) {
 				t.Fatalf("%s(%s): %s", tool.Name(), untrustedPath, res.ForLLM)
 			}
 			beforeStatus, status, hasStatus := strings.Cut(res.ForLLM, "\n\n=== FILE READ STATUS ===")
-			body, wrapped := untrusted.Unwrap(beforeStatus)
+			gotSource, body, wrapped := untrusted.UnwrapSource(beforeStatus)
+			if wrapped && gotSource != global.SourceUntrustedFile {
+				t.Errorf("block names %q, want %q", gotSource, global.SourceUntrustedFile)
+			}
 			if !hasStatus || !wrapped || strings.Contains(body, "<|im_start|>") || !strings.Contains(body, untrusted.Placeholder) {
 				t.Errorf("%s(%s) not properly fenced: wrapped=%v hasStatus=%v out=%q", tool.Name(), untrustedPath, wrapped, hasStatus, res.ForLLM)
 			}

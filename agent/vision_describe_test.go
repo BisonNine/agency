@@ -20,6 +20,7 @@ import (
 
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/config"
+	"go.bison9.com/agency/global"
 )
 
 // stubVisionClient is a fake vision side-model: it records the image Media it was
@@ -311,7 +312,10 @@ func TestDescribeToolImages_FencesFocusAndDescription(t *testing.T) {
 	}
 	const prefix = "Image(s) described for you (this model cannot view images):\n"
 	_, rest, hasPrefix := strings.Cut(got, prefix)
-	inner, wrapped := untrusted.Unwrap(rest)
+	gotSource, inner, wrapped := untrusted.UnwrapSource(rest)
+	if wrapped && gotSource != global.SourceImageDescription {
+		t.Errorf("block names %q, want %q", gotSource, global.SourceImageDescription)
+	}
 	if !hasPrefix || !wrapped {
 		t.Fatalf("returned tool-image description not fenced: %q", got)
 	}

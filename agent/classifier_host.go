@@ -30,6 +30,7 @@ import (
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/constants"
 	"go.bison9.com/agency/fileutil"
+	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/internal/audit"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/providers"
@@ -530,19 +531,19 @@ func (h *ClassifierHost) WrapActionArg(tool, where, value string) string {
 	switch tool {
 	case "agent_message":
 		if where == "args.message" {
-			return untrusted.Wrap(value)
+			return untrusted.Wrap(global.SourceClassifiedItem, value)
 		}
 	case "agent_spawn":
 		switch where {
 		case "args.task":
-			return untrusted.Wrap(value)
+			return untrusted.Wrap(global.SourceClassifiedItem, value)
 		case "args.name":
 			return untrusted.Neutralise(value)
 		}
 	case "forum_config_import", "forum_config_update":
 		switch actionArgLeafKey(where) {
 		case "topic", "prompt", "instructions", "description", "notes", "content", "context", "summary":
-			return untrusted.Wrap(value)
+			return untrusted.Wrap(global.SourceClassifiedItem, value)
 		case "name", "title":
 			return untrusted.Neutralise(value)
 		}
@@ -550,7 +551,7 @@ func (h *ClassifierHost) WrapActionArg(tool, where, value string) string {
 		if strings.HasPrefix(tool, "maestro_") {
 			switch actionArgLeafKey(where) {
 			case "prompt", "instructions", "description", "notes", "context", "entry", "message", "content", "body":
-				return untrusted.Wrap(value)
+				return untrusted.Wrap(global.SourceClassifiedItem, value)
 			case "title":
 				return untrusted.Neutralise(value)
 			}

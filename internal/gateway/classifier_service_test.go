@@ -139,7 +139,7 @@ func TestNewClassifierService(t *testing.T) {
 	}
 	err = svc.Validate(context.Background(), scope, secret, true)
 	if err == nil || strings.Contains(err.Error(), key) ||
-		!strings.HasPrefix(err.Error(), "source probe_secret: the tool failed.\n"+untrusted.Preamble) ||
+		!strings.HasPrefix(err.Error(), "source probe_secret: the tool failed.\n"+untrusted.Notice("the tool probe_secret")) ||
 		!strings.Contains(err.Error(), "401 Unauthorized") {
 		t.Errorf("Validate with a failing source = %v, want Agency's sentence, then the redacted error marked untrusted", err)
 	}

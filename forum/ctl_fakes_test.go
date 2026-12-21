@@ -309,7 +309,7 @@ func ctlLaunchRaw(t *testing.T, raw []byte, opts ...ctlOption) *ctlForum {
 	}
 	f.msg = &ctlMessenger{agents: agents}
 	f.msg.respond = func(cl ctlCall) (Reply, error) { return f.reply(cl), nil }
-	f.host = Host{Messenger: f.msg, Agents: f.agents, Notifier: nil, Logger: f.log, Clock: f.clock}
+	f.host = Host{Messenger: f.msg, Agents: f.agents, Notifier: nil, Logger: f.log, Clock: f.clock, WrapUntrusted: ctlWrap}
 	return f
 }
 
@@ -481,3 +481,7 @@ func (f *ctlForum) resume() (*forumController, Status) {
 	}
 	return f.run()
 }
+
+// ctlWrap is the controller tests' Host.WrapUntrusted: the text between
+// visible markers that name its source.
+func ctlWrap(source, s string) string { return "<<from " + source + ">>\n" + s + "\n<</from>>" }

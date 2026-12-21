@@ -370,7 +370,7 @@ func (s *Service) sourceRefusal(err error) error {
 	c := s.redactCause(causeOf(err))
 	ve := &ValidationError{Issues: []string{withPeriod(c.summary)}}
 	if c.detail != "" {
-		ve.Issues = append(ve.Issues, s.host.wrapUntrusted(c.detail))
+		ve.Issues = append(ve.Issues, s.host.wrapUntrusted(c.source(), c.detail))
 	}
 	return ve
 }
@@ -762,7 +762,7 @@ func (s *Service) TestExcluding(ctx context.Context, scope Scope, id, itemID str
 	}
 	system := d.system
 	if system == "" { // no model call: the fetch failed
-		system, _ = buildPrompt(def, in, itemData{}, "", newDelimiter())
+		system, _ = buildPrompt(def, in, itemData{}, "", newDelimiter(), s.host.wrapUntrusted)
 	}
 	res := TestResult{Decision: d.Decision, Fields: d.data.values(), SystemPrompt: system}
 	if without.exclude == nil || !answered(d) {

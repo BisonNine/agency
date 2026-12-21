@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"go.bison9.com/agent/toolkit/untrusted"
 
+	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/skills"
 )
 
@@ -47,7 +48,10 @@ func TestFindSkillsToolCacheHit(t *testing.T) {
 	})
 
 	assert.False(t, result.IsError)
-	body, wrapped := untrusted.Unwrap(result.ForLLM)
+	gotSource, body, wrapped := untrusted.UnwrapSource(result.ForLLM)
+	if wrapped && gotSource != global.SourceSkillsSearch {
+		t.Errorf("block names %q, want %q", gotSource, global.SourceSkillsSearch)
+	}
 	assert.True(t, wrapped)
 	assert.Contains(t, body, "github")
 	assert.Contains(t, body, "cached")
