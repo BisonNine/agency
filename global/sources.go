@@ -64,5 +64,10 @@ const (
 // Used for Fusion tools, watch and listen probes and classifier actions.
 func SourceTool(name string) string { return "the tool " + name }
 
+// SourceToolRemote names the remote service a tool called, for text that
+// service sent back in an error: "a remote service called by the tool
+// <name>".
+func SourceToolRemote(name string) string { return "a remote service called by the tool " + name }
+
 // SourceMCPTool names an external MCP server's tool: "the MCP tool <name>".
 func SourceMCPTool(name string) string { return "the MCP tool " + name }

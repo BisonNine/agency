@@ -22,6 +22,20 @@
   share that string, so an agent could run on a different entry from the one
   intended. They now take only a model's name or its id; anything else is
   refused before any model is called (see Changed).
+- **A remote service's words in a failed Fusion sign-in or connection now
+  reach the model marked as untrusted** (MCPFusion 0.4.22). A failed
+  `session_jwt` login or refresh, OAuth2 token or device-code request used
+  to end in "… failed with status 403: <response body>", and a failed
+  connection in net/http's text, which can quote the server's malformed
+  reply, a certificate's names or a redirect target. MCPFusion's message now
+  names only the status or a fixed description ("login request failed with
+  status 403", "network error for GET <url>: request failed: connection
+  refused"); the model gets that plain, followed by the service's text in a
+  block naming "a remote service called by the tool <name>". An MCP client
+  sees the same text. A plain API error (HTTP 4xx or 5xx on a tool's own
+  request) is unchanged: the status line only. The device-code sign-in
+  prompt (the verification URL and code) is still the tool's result, marked
+  like any other output. No shipped Fusion template changed.
 - **Untrusted content is marked one way everywhere, and every block names
   where it came from** (agent SDK 0.2.10). Content from outside reaches a
   model in a block whose first line is now "The following is from

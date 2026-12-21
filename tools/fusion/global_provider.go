@@ -105,20 +105,35 @@ func allowedDefs(defs []toolspec.ToolDefinition, a *config.AgentConfig) []toolsp
 // untrusted.Wrap markers without touching user-facing or media fields. A
 // failed command (*fusion.CommandError) comes back with an empty ForLLM and
 // the command's report, output included, in the error; that text becomes
-// the model's ForLLM, wrapped the same way, and the error is kept.
+// the model's ForLLM, wrapped the same way, and the error is kept. An error
+// that carries a remote service's text (mcpfusion.RemoteText: an
+// authentication reply's body, a transport error's cause) gives the model
+// MCPFusion's own message plain, then that text in a block naming the
+// service the tool called; the error is kept. Other errors pass through.
 func wrapFusionDef(d toolspec.ToolDefinition) toolspec.ToolDefinition {
 	if d.Handler == nil {
 		return d
 	}
 	orig := d.Handler
 	source := global.SourceTool(d.Name)
+	remoteSource := global.SourceToolRemote(d.Name)
 	d.Handler = func(call *toolspec.ToolCall) (*toolspec.Result, error) {
 		res, err := orig(call)
-		var cmdErr *mcpfusion.CommandError
-		if err != nil && res != nil && res.ForLLM == "" && errors.As(err, &cmdErr) {
-			cp := *res
-			cp.ForLLM = untrusted.Wrap(source, err.Error())
-			return &cp, err
+		if err != nil && (res == nil || res.ForLLM == "") {
+			if _, isCmd := errors.AsType[*mcpfusion.CommandError](err); isCmd && res != nil {
+				cp := *res
+				cp.ForLLM = untrusted.Wrap(source, err.Error())
+				return &cp, err
+			}
+			if remote, ok := mcpfusion.RemoteText(err); ok {
+				cp := toolspec.Result{IsError: true}
+				if res != nil {
+					cp = *res
+					cp.IsError = true
+				}
+				cp.ForLLM = err.Error() + "\n" + untrusted.Wrap(remoteSource, remote)
+				return &cp, err
+			}
 		}
 		if err != nil || res == nil || res.ForLLM == "" {
 			return res, err
