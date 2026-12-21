@@ -151,7 +151,7 @@ func (globalMaestroProvider) RegisterTools(deps toolspec.Deps) []toolspec.ToolDe
 	// they survive a restart; without that delivery (outside the agent loop)
 	// they go to the call's Notify as before.
 	var (
-		target  func(*toolspec.ToolCall) json.RawMessage
+		target  func(*toolspec.ToolCall, mmaestro.CompletionInfo) json.RawMessage
 		deliver func(mmaestro.Delivery)
 	)
 	if cd.ResultCallback != nil {

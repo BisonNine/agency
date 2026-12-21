@@ -281,12 +281,13 @@
   when the project was renamed while Agency was stopped (Agency signs what it
   keeps there, with a key in `internal/maestro-target.key`; when that key is
   missing or damaged, runs and notices are left as they are and the log says
-  how to fix it). Agents that share a workspace can act as each other through
-  its Maestro runs: an agent that can write the workspace's `maestro/` folder
-  can make a run that works, with that agent's tools, as another agent that
-  started a run in the same project, and report to that agent's chat, while
-  Agency runs. Give agents that must not act as each other separate
-  workspaces. A run that finished after a resume says
+  how to fix it). What Agency keeps with a run is signed for that one run, so
+  it cannot be copied to another. Agents that share a workspace still share
+  its Maestro projects and runs: one that can write the workspace's
+  `maestro/` folder can read, change, stop or delete the others' projects and
+  records, edit the tasks another agent's run works on (which that run then
+  does as that agent), and edit the text of a notice owed to another agent.
+  Give agents that must not act as each other separate workspaces. A run that finished after a resume says
   "Resumed <n> time(s) after an interruption." `maestro_task_status` lists
   interrupted, resuming and stopped runs under `runs`, with `state` and
   `reason`. A run's completion notice now reaches the agent even when Agency
@@ -560,7 +561,7 @@
   conversation, as a run started in a turn always has, instead of to the
   session of the token that started it. A call with no chat to answer (no
   turn) still gets no notice.
-- Updated Maestro to 0.5.16.
+- Updated Maestro to 0.5.17.
 
 ### Fixed
 

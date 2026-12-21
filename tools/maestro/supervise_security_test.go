@@ -20,6 +20,7 @@ import (
 
 	"go.bison9.com/agent/toolspec"
 	mglobal "go.bison9.com/maestro/global"
+	mmaestro "go.bison9.com/maestro/pkg/maestro"
 	"go.bison9.com/maestro/runner"
 
 	"go.bison9.com/agency/global"
@@ -103,19 +104,22 @@ func TestRecovered_NoticeNamingAnotherRun(t *testing.T) {
 
 	const victim = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 	victimPath := writeRecord(t, carolRuns, owedRecord(victim, recPath,
-		signedTarget(t, "", carolBase, "carol", "", true), payload(t, recProject, victim, recPath, "carol's result")))
+		signedTarget(t, "", carolBase, "carol", "", true, victim), payload(t, recProject, victim, recPath, "carol's result")))
 	const sibling = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 	siblingPath := writeRecord(t, h.runsDir(), owedRecord(sibling, "other",
-		targetFor(t, h.base(), "alice", ""), payload(t, recProject, sibling, "other", "real")))
+		targetFor(t, h.base(), "alice", "", sibling), payload(t, recProject, sibling, "other", "real")))
 
 	rel, err := filepath.Rel(filepath.Join(h.base(), mglobal.DefaultProjectsDir), filepath.Join(carolBase, mglobal.DefaultProjectsDir, recProject))
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeRecord(t, h.runsDir(), owedRecord("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", recPath,
-		targetFor(t, h.base(), "alice", ""), payload(t, rel, victim, recPath, "x")))
-	writeRecord(t, h.runsDir(), owedRecord("dddddddd-dddd-4ddd-8ddd-dddddddddddd", "other",
-		targetFor(t, h.base(), "alice", ""), payload(t, recProject, sibling, "other", "y")))
+	// Each forged record has a target genuinely signed for its own id, so
+	// only the binding of the payload to the record stops it.
+	const forged1, forged2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+	writeRecord(t, h.runsDir(), owedRecord(forged1, recPath,
+		targetFor(t, h.base(), "alice", "", forged1), payload(t, rel, victim, recPath, "x")))
+	writeRecord(t, h.runsDir(), owedRecord(forged2, "other",
+		targetFor(t, h.base(), "alice", "", forged2), payload(t, recProject, sibling, "other", "y")))
 
 	// Only alice's runner recovers; carol's records are not its own.
 	run := h.runnerOf(t)
@@ -165,7 +169,8 @@ func TestDeliverNotice_FailedHandoverNotSilent(t *testing.T) {
 	h := newRecoveryHarness(t)
 	dataDir := t.TempDir()
 	host := h.host(dataDir)
-	d := delivery("ffffffff-ffff-4fff-8fff-ffffffffffff", signedTarget(t, dataDir, h.base(), "alice", "", true))
+	const id = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+	d := delivery(id, signedTarget(t, dataDir, h.base(), "alice", "", true, id))
 	h.rec.fail = errors.New("bus closed")
 	host.deliverNotice(d)
 	handedNotices.mu.Lock()
@@ -199,15 +204,16 @@ func TestTargetKey_MissingIsNotForgery(t *testing.T) {
 	logs := captureLogs(t)
 	h := newRecoveryHarness(t)
 	dataDir := t.TempDir()
-	target := signedTarget(t, dataDir, h.base(), "alice", "", true)
+	const running = "12121212-1212-4121-8121-121212121212"
+	const owed = "34343434-3434-4343-8343-343434343434"
+	runningTarget := signedTarget(t, dataDir, h.base(), "alice", "", true, running)
+	target := signedTarget(t, dataDir, h.base(), "alice", "", true, owed)
 	if err := os.Remove(keyPath(dataDir)); err != nil {
 		t.Fatal(err)
 	}
 	forgetKeys(t)
 
-	const running = "12121212-1212-4121-8121-121212121212"
-	h.writeDeadRecord(running, target, 0)
-	const owed = "34343434-3434-4343-8343-343434343434"
+	h.writeDeadRecord(running, runningTarget, 0)
 	owedPath := writeRecord(t, h.runsDir(), owedRecord(owed, "other", target, payload(t, recProject, owed, "other", "done")))
 
 	run := h.runnerOf(t)
@@ -255,12 +261,13 @@ func TestTargetKey_Damaged(t *testing.T) {
 				t.Fatal(err)
 			}
 			var tg target
-			err := signTarget(dataDir, "/b", recProject, &tg)
+			run := runRef{Project: recProject, RunID: "r1"}
+			err := signTarget(dataDir, "/b", run, &tg)
 			var ke *keyError
 			if !errors.As(err, &ke) || !strings.Contains(err.Error(), keyPath(dataDir)) || !strings.Contains(err.Error(), "remove it") {
 				t.Errorf("sign: %v, want a key error naming the file and the fix", err)
 			}
-			if err := verifyTarget(dataDir, "/b", recProject, target{Nonce: "n", Tag: "t"}); !errors.As(err, &ke) {
+			if err := verifyTarget(dataDir, "/b", run, target{Nonce: "n", Tag: "t"}); !errors.As(err, &ke) {
 				t.Errorf("verify: %v, want a key error", err)
 			}
 		})
@@ -304,22 +311,20 @@ func TestTargetKey_CreatedWholeOnce(t *testing.T) {
 	}
 }
 
-// TestCompletionTarget_CanonicalProject: a target is signed for the project's
-// directory as it is listed, so a run started as "AUDIT" on a
-// case-insensitive file system (here: a differently-cased link, which Maestro
-// does not list) is recovered as "audit".
-func TestCompletionTarget_CanonicalProject(t *testing.T) {
+// TestCompletionTarget_SignsMaestrosNames: the target is signed for the run
+// Maestro names (its project as the directory is named, its id and kind),
+// not for the project argument as the caller typed it.
+func TestCompletionTarget_SignsMaestrosNames(t *testing.T) {
 	h := newRecoveryHarness(t)
-	projects := filepath.Join(h.base(), mglobal.DefaultProjectsDir)
-	if err := os.Symlink(recProject, filepath.Join(projects, "AUDIT")); err != nil {
-		t.Fatal(err)
+	const id = "78787878-7878-4878-8878-787878787878"
+	raw := completionTarget("", h.base(), "alice", h.rec.deliver)(callFor("AUDIT"),
+		mmaestro.CompletionInfo{Project: recProject, RunID: id, Kind: mglobal.RunKindDispatch})
+	tg, err := openTarget("", h.base(), runRef{Project: recProject, RunID: id}, raw)
+	if err != nil || tg.Kind != mglobal.RunKindDispatch {
+		t.Errorf("target %+v, %v; want a dispatch's target that verifies for %s", tg, err, recProject)
 	}
-	if got := canonicalProject(h.base(), "AUDIT"); got != recProject {
-		t.Fatalf("canonical project of AUDIT = %q, want %q", got, recProject)
-	}
-	raw := completionTarget("", h.base(), "alice", h.rec.deliver)(callFor("AUDIT"))
-	if _, err := openTarget("", h.base(), recProject, raw); err != nil {
-		t.Errorf("a target signed for AUDIT does not verify for %s: %v", recProject, err)
+	if _, err := openTarget("", h.base(), runRef{Project: "AUDIT", RunID: id}, raw); err == nil {
+		t.Error("the target verifies for the argument as typed")
 	}
 }
 
@@ -328,7 +333,7 @@ func TestCompletionTarget_CanonicalProject(t *testing.T) {
 func TestSupervise_ProjectRenamedWhileStopped(t *testing.T) {
 	h := newRecoveryHarness(t)
 	const id = "56565656-5656-4565-8565-565656565656"
-	h.writeDeadRecord(id, targetFor(t, h.base(), "alice", ""), 0)
+	h.writeDeadRecord(id, targetFor(t, h.base(), "alice", "", id), 0)
 	projects := filepath.Join(h.base(), mglobal.DefaultProjectsDir)
 	if err := os.Rename(filepath.Join(projects, recProject), filepath.Join(projects, "audit2")); err != nil {
 		t.Fatal(err)

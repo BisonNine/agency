@@ -112,10 +112,11 @@ the data directory) is missing or damaged, interrupted runs and their
 notices are left as they are, and the log says what to do.
 
 **Agents that share a workspace** share its Maestro projects and runs. An
-agent that can write the workspace's `maestro/` folder can make a run work
-as another agent that started a run in the same project, with that agent's
-tools, and report to that agent's chat. Give agents that must not act as
-each other separate workspaces.
+agent that can write the workspace's `maestro/` folder can read, change,
+stop or delete the others' projects and runs. It can edit the tasks another
+agent's run works on, and that run then does them as that agent, with that
+agent's tools; it can also edit the text of a notice owed to another agent.
+Give agents that must not act as each other separate workspaces.
 
 **Stopping a run.** The agent can stop a run with `maestro_task_stop`
 (project, optionally the task set's `path`). The run starts nothing new;

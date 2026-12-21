@@ -28,8 +28,9 @@ import (
 // agent's own tools can write. So nothing in a target is trusted unless it
 // carries a tag Agency made: an HMAC, under a key kept in Agency's own state
 // (<data dir>/internal), over the base directory, the project, a nonce and
-// every field of the target. A target copied to another workspace or project,
-// or changed, does not verify. Agency also notes there which notices it has
+// every field of the target, and the run's id, which Maestro gives before the
+// run starts and which is its record's file name. A target copied to another
+// record, workspace or project, or changed, does not verify. Agency also notes there which notices it has
 // handed on and which were stored (noticeMarker), so after a restart a stored
 // one is only confirmed, and one not known to be stored goes to the agent
 // again without its chat summary.
@@ -168,11 +169,20 @@ func writeTargetKey(dir, path string) error {
 	return nil
 }
 
-// targetTag is the tag of t's fields for a run of project on base.
-func targetTag(key []byte, base, project string, t target) string {
+// runRef names one run: its project as Maestro names its directory, and its
+// id, which is also its record's file name. Maestro gives both before the run
+// starts (CompletionInfo) and with every recovery (RunInfo) and notice
+// (Delivery).
+type runRef struct {
+	Project string
+	RunID   string
+}
+
+// targetTag is the tag of t's fields for run on base.
+func targetTag(key []byte, base string, run runRef, t target) string {
 	var msg []byte
 	for _, s := range []string{
-		"agency-maestro-target-v1", base, project, t.Nonce, t.Agent,
+		"agency-maestro-target-v2", base, run.Project, run.RunID, t.Kind, t.Nonce, t.Agent,
 		strconv.Itoa(t.Depth), t.Billing, t.Origin, t.Channel, t.ChatID, t.Parent,
 	} {
 		// Length-prefixed, so no two field lists give the same input.
@@ -183,8 +193,8 @@ func targetTag(key []byte, base, project string, t target) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
-// signTarget sets t's nonce and tag for a run of project on base.
-func signTarget(dataDir, base, project string, t *target) error {
+// signTarget sets t's nonce and tag for run on base.
+func signTarget(dataDir, base string, run runRef, t *target) error {
 	key, err := targetKey(dataDir, true)
 	if err != nil {
 		return err
@@ -194,13 +204,12 @@ func signTarget(dataDir, base, project string, t *target) error {
 		return err
 	}
 	t.Nonce = hex.EncodeToString(nonce)
-	t.Tag = targetTag(key, base, project, *t)
+	t.Tag = targetTag(key, base, run, *t)
 	return nil
 }
 
-// errTargetForged is a target Agency did not make for this run's workspace
-// and project.
-var errTargetForged = errors.New("its completion target was not made by this Agency for this workspace and project")
+// errTargetForged is a target Agency did not make for this run.
+var errTargetForged = errors.New("its completion target was not made by this Agency for this run")
 
 // keyHealthy reports whether dataDir's key can be read (it may be missing
 // only when there is no data directory); the error is a *keyError.
@@ -209,17 +218,17 @@ func keyHealthy(dataDir string) error {
 	return err
 }
 
-// verifyTarget reports whether t was signed for a run of project on base:
-// nil, errTargetForged, or a *keyError when it cannot tell.
-func verifyTarget(dataDir, base, project string, t target) error {
+// verifyTarget reports whether t was signed for run on base: nil,
+// errTargetForged, or a *keyError when it cannot tell.
+func verifyTarget(dataDir, base string, run runRef, t target) error {
 	key, err := targetKey(dataDir, false)
 	if err != nil {
 		return err
 	}
-	if t.Nonce == "" || t.Tag == "" {
+	if t.Nonce == "" || t.Tag == "" || run.RunID == "" {
 		return errTargetForged
 	}
-	want := targetTag(key, base, project, t)
+	want := targetTag(key, base, run, t)
 	if !hmac.Equal([]byte(want), []byte(t.Tag)) {
 		return errTargetForged
 	}

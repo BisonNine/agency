@@ -47,7 +47,7 @@ const noticeSender = "async:maestro_task_run"
 
 // Reasons a run interrupted by a restart is not resumed, shown in task_status.
 const (
-	reasonNotOurs        = "its record was not written by this Agency for this workspace and project (changed, copied, or its project renamed while it was stopped)"
+	reasonNotOurs        = "its record was not written by this Agency for this run (changed, copied from another run, or its project renamed while it was stopped)"
 	reasonUnchecked      = "who started it cannot be checked now (Agency's Maestro signing key cannot be read); tried again later"
 	reasonAgentGone      = "the agent that started it no longer exists"
 	reasonNoMaestro      = "the agent that started it no longer has Maestro"
@@ -58,10 +58,12 @@ const (
 // target is a run's completion target as Maestro keeps it: as whom the run
 // works (agent, depth, billing code, origin), where its notices go (an empty
 // channel: nowhere), the task the call that started it ran in (hook.TaskID),
-// and Agency's signature over all of it (Nonce, Tag).
+// the run's kind, and Agency's signature over all of it and the run's project
+// and id (Nonce, Tag).
 type target struct {
 	tools.ResultTarget
 	Parent string `json:"parent,omitempty"`
+	Kind   string `json:"kind"`
 	Nonce  string `json:"nonce"`
 	Tag    string `json:"tag"`
 }
@@ -78,13 +80,14 @@ type noticeHost struct {
 }
 
 // completionTarget is HostDeps.CompletionTarget for agentID's tools on base:
-// the signed target of a run started by call, always set inside the agent
-// loop (deliver set), so the run resumes as agentID after a restart. A call
+// the target of the run Maestro is about to start for call, signed for that
+// run (its project and id, run), always set inside the agent loop (deliver
+// set), so the run resumes as agentID after a restart. A call
 // with no chat to answer (no Notify, or an MCP call with no turn) gets a
 // target with no channel: its notices go nowhere, as they did. Outside the
 // agent loop it is nil, and the notices go to the call's Notify.
-func completionTarget(dataDir, base, agentID string, deliver resultDeliverFunc) func(*toolspec.ToolCall) json.RawMessage {
-	return func(call *toolspec.ToolCall) json.RawMessage {
+func completionTarget(dataDir, base, agentID string, deliver resultDeliverFunc) func(*toolspec.ToolCall, mmaestro.CompletionInfo) json.RawMessage {
+	return func(call *toolspec.ToolCall, run mmaestro.CompletionInfo) json.RawMessage {
 		if deliver == nil || call == nil {
 			return nil
 		}
@@ -92,22 +95,17 @@ func completionTarget(dataDir, base, agentID string, deliver resultDeliverFunc) 
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		project, ok := call.Args["project"].(string)
-		if !ok {
-			return nil // task_run and task_dispatch require it
-		}
 		billing, _ := tools.Billing(ctx)
 		t := target{
 			Agent: agentID, Depth: toolsagents.SpawnDepth(ctx), Billing: billing, Origin: tools.Origin(ctx),
-			Parent: hook.TaskID(ctx),
+			Parent: hook.TaskID(ctx), Kind: run.Kind,
 		}
 		if call.Notify != nil && call.Channel != "" && call.ChatID != "" {
 			t.Channel, t.ChatID = call.Channel, call.ChatID
 		}
-		project = canonicalProject(base, project)
-		if err := signTarget(dataDir, base, project, &t); err != nil {
+		if err := signTarget(dataDir, base, runRef{Project: run.Project, RunID: run.RunID}, &t); err != nil {
 			logger.WarnCF("maestro", "Maestro run target not signed; the run will not resume after a restart",
-				map[string]any{"agent": agentID, "project": project, "error": err.Error()})
+				map[string]any{"agent": agentID, "project": run.Project, "run": run.RunID, "error": err.Error()})
 			return nil
 		}
 		b, err := json.Marshal(t)
@@ -118,40 +116,10 @@ func completionTarget(dataDir, base, agentID string, deliver resultDeliverFunc) 
 	}
 }
 
-// canonicalProject is the name of project's directory under base as it is
-// listed, which is what Maestro names it when it recovers the run (it lists
-// only directories): on a case-insensitive file system "AUDIT" names the
-// directory "audit". A project that does not exist keeps its name.
-func canonicalProject(base, project string) string {
-	dir := filepath.Join(base, mglobal.DefaultProjectsDir)
-	want, err := os.Stat(filepath.Join(dir, project))
-	if err != nil || project == "" {
-		return project
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return project
-	}
-	for _, e := range entries {
-		if e.IsDir() && e.Name() == project {
-			return project
-		}
-	}
-	for _, e := range entries {
-		if !e.IsDir() || !strings.EqualFold(e.Name(), project) {
-			continue
-		}
-		if fi, err := os.Stat(filepath.Join(dir, e.Name())); err == nil && os.SameFile(fi, want) {
-			return e.Name()
-		}
-	}
-	return project
-}
-
-// openTarget reads a run's target and checks Agency signed it for a run of
-// project on base. The error is errTargetForged, or a *keyError when the key
-// cannot be read and nothing can be told.
-func openTarget(dataDir, base, project string, raw json.RawMessage) (target, error) {
+// openTarget reads a run's target and checks Agency signed it for run on
+// base. The error is errTargetForged, or a *keyError when the key cannot be
+// read and nothing can be told.
+func openTarget(dataDir, base string, run runRef, raw json.RawMessage) (target, error) {
 	var t target
 	if err := keyHealthy(dataDir); err != nil {
 		return t, err
@@ -162,7 +130,7 @@ func openTarget(dataDir, base, project string, raw json.RawMessage) (target, err
 	if err := json.Unmarshal(raw, &t); err != nil {
 		return t, errTargetForged
 	}
-	if err := verifyTarget(dataDir, base, project, t); err != nil {
+	if err := verifyTarget(dataDir, base, run, t); err != nil {
 		return t, err
 	}
 	if t.Agent == "" {
@@ -190,10 +158,9 @@ var handedNotices = struct {
 	m  map[string]bool
 }{m: map[string]bool{}}
 
-// noticeKey names a notice: base directory, project (as on disk), run id and
-// task set.
+// noticeKey names a notice: base directory, project, run id and task set.
 func noticeKey(base string, d mmaestro.Delivery) string {
-	return base + "\x00" + canonicalProject(base, d.Project) + "\x00" + d.RunID + "\x00" + d.Path
+	return base + "\x00" + d.Project + "\x00" + d.RunID + "\x00" + d.Path
 }
 
 // deliverNotice is HostDeps.Deliver: the notices of runs of this process,
@@ -208,9 +175,9 @@ func noticeKey(base string, d mmaestro.Delivery) string {
 func (h noticeHost) deliverNotice(d mmaestro.Delivery) {
 	fields := map[string]any{"project": d.Project, "run": d.RunID, "path": d.Path}
 	if d.RunID == "" {
-		// Maestro could not read its own payload: nothing identifies it, so
-		// nothing de-duplicates or confirms it.
-		h.send(d, fields, nil, false)
+		// Maestro could not read its own payload: it names no run, so its
+		// target cannot be checked, and nothing can confirm it.
+		logger.WarnCF("maestro", "Maestro completion notice names no run; not delivered", fields)
 		return
 	}
 	key := noticeKey(h.base, d)
@@ -268,7 +235,7 @@ func (h noticeHost) deliverNotice(d mmaestro.Delivery) {
 // (Maestro names ri by the record's directory and file). Any other is
 // dropped, and only (ri.Project, ri.ID, its task set) is confirmed.
 func (h noticeHost) deliverRecovered(ri runner.RunInfo, d mmaestro.Delivery) {
-	if d.Project != ri.Project || d.RunID != ri.ID || d.RunID == "" {
+	if d.Project != ri.Project || d.RunID != ri.ID {
 		logOnce("foreign\x00"+h.base+"\x00"+ri.Project+"\x00"+ri.ID+"\x00"+d.Path, func() {
 			logger.WarnCF("maestro", "Maestro completion notice in a run record names another run; not delivered",
 				map[string]any{"project": ri.Project, "run": ri.ID, "path": d.Path, "names_project": d.Project, "names_run": d.RunID})
@@ -288,7 +255,7 @@ func (h noticeHost) send(d mmaestro.Delivery, fields map[string]any, confirm fun
 			confirm()
 		}
 	}
-	t, err := openTarget(h.dataDir, h.base, canonicalProject(h.base, d.Project), d.Target)
+	t, err := openTarget(h.dataDir, h.base, runRef{Project: d.Project, RunID: d.RunID}, d.Target)
 	ke, isKeyErr := errors.AsType[*keyError](err)
 	switch {
 	case isKeyErr:
@@ -396,14 +363,14 @@ func (h noticeHost) attach(cfg *config.Config, interrupted func(taskID string, s
 		})
 		return runner.Attachment{Abandon: reason}
 	}
-	t, err := openTarget(h.dataDir, h.base, ri.Project, ri.Target)
+	t, err := openTarget(h.dataDir, h.base, runRef{Project: ri.Project, RunID: ri.ID}, ri.Target)
 	if ke, ok := errors.AsType[*keyError](err); ok {
 		logOnce("key\x00"+ke.Error(), func() {
 			logger.ErrorCF("maestro", "Maestro runs interrupted by a restart are left as they are", map[string]any{"error": ke.Error()})
 		})
 		return h.hold(ri)
 	}
-	if err != nil {
+	if err != nil || t.Kind != ri.Kind {
 		return abandon(reasonNotOurs)
 	}
 	if cfg == nil || cfg.AgentByID(t.Agent) == nil {
