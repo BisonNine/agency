@@ -127,7 +127,7 @@
     },
     {
       "name": "xAI",
-      "protocol": "openai-chat",
+      "protocol": "openai-responses",
       "base_url": "https://api.x.ai/v1"
     }
   ],

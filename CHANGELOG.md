@@ -314,6 +314,12 @@
 
 ### Changed
 
+- **The default xAI provider uses the Responses protocol.** A fresh install
+  now creates the `xAI` provider with `protocol` `openai-responses`
+  (it was `openai-chat`), which xAI recommends over its deprecated chat
+  completions endpoint and which carries a Grok model's reasoning from one
+  turn to the next. An existing configuration is not changed; to move it,
+  set the provider's `protocol` to `openai-responses`.
 - **`request_timeout` is now the most time without data for API models,
   and every API chat call streams** (agent SDK 0.2.12). For models on the
   `openai-chat`, `openai-responses`, `azure`, `anthropic` and

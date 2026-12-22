@@ -28,7 +28,7 @@ To keep a key out of `config.json`, write a reference in the `api_key` field ins
 | Anthropic | `anthropic` | `https://api.anthropic.com/v1` | Claude Sonnet 5.5, Claude Opus 5.5, Claude Fable 5.1 | |
 | Google API | `openai-chat` | `https://generativelanguage.googleapis.com/v1beta/openai` | Gemini 3.8 Flash | |
 | DeepSeek | `openai-chat` | `https://api.deepseek.com/v1` | DeepSeek Flash | Require Reasoning Content |
-| xAI | `openai-chat` | `https://api.x.ai/v1` | Grok 4.7, Grok 4.7 High, Grok 4.7 Medium, Grok 4.7 None | Reasoning effort per model |
+| xAI | `openai-responses` | `https://api.x.ai/v1` | Grok 4.7, Grok 4.7 High, Grok 4.7 Medium, Grok 4.7 None | Reasoning effort per model |
 | Mistral | `openai-chat` | `https://api.mistral.ai/v1` | Mistral Small | |
 | Qwen | `openai-chat` | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | Qwen Plus | |
 | Moonshot | `openai-chat` | `https://api.moonshot.ai/v1` | none | |
