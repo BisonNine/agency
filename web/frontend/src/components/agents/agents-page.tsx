@@ -349,6 +349,12 @@ export function AgentsPage() {
   // Cognitive memory is on unless set to false.
   const handleToggleCogmem = (index: number) =>
     toggleFlag(index, "cogmem", (a) => ({ ...a, cogmem: a.cogmem === false }))
+  // Voice replies to devices are on unless set to false.
+  const handleToggleVoiceReplies = (index: number) =>
+    toggleFlag(index, "voicereplies", (a) => ({
+      ...a,
+      voice_replies: a.voice_replies === false,
+    }))
 
   // Set the given binding (by its index in the full bindings array) as the
   // agent's default channel, clearing default on the agent's other bindings.
@@ -631,6 +637,8 @@ export function AgentsPage() {
                       onCCv3Change={() => handleToggleCCv3(i)}
                       cogmem={agent.cogmem !== false}
                       onCogmemChange={() => handleToggleCogmem(i)}
+                      voiceReplies={agent.voice_replies !== false}
+                      onVoiceRepliesChange={() => handleToggleVoiceReplies(i)}
                       allowedFolders={e.allowedFolders}
                       ignoredFolders={(ignoredFolders ?? []).filter((f) =>
                         sameAgentId(f.agent, agent.id),

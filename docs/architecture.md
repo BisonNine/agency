@@ -1378,13 +1378,17 @@ Hard-won learnings (don't relearn these):
   `streamToolNarration` (`stream_coalescer.go`, default on) is the off switch. spawnllm HTTP
   providers stream via SSE; CLI providers return the whole reply (no deltas).
 - **Voice replies (opt-in per client).** A client that puts `reply-audio` in its connect
-  `caps` gets hello-ok `replyAudio` (available only with `channels.device.reply_audio.model`
-  set and usable, `config/device_reply_audio.go`), recorded as `liveConn.replyAudio`; no other
-  client's frames change. For such a client `emitReplyFor` marks a run's `chat` final
-  `audio:true` and then starts an `audioStream` (`reply_audio.go`): the whole reply, Markdown
-  stripped (`speakable.go`), is synthesized through the `ReplySpeaker` that
-  `internal/gateway` injects (`deviceReplySpeaker` → `AgentLoop.SpeakReply`, billed to the
-  replying agent), resampled to 16 kHz mono (`resample.go`) and sent as `audio` events of
+  `caps` gets hello-ok `replyAudio`: available when Text to speech has a usable model
+  (`Config.VoiceReplyProblem`) and, for a `node` client, its agent (`deviceAgentFor`) has
+  voice replies on (`Config.VoiceRepliesOn`: `agents.list[].voice_replies`, absent on, never
+  a human agent; `config/device_reply_audio.go`); recorded as `liveConn.replyAudio`; no other
+  client's frames change. For such a client `emitReplyFor` checks the replying agent's
+  switch, marks a run's `chat` final `audio:true` and then starts an `audioStream`
+  (`reply_audio.go`): the whole reply, Markdown stripped (`speakable.go`), is synthesized
+  through the `ReplySpeaker` that `internal/gateway` injects (`deviceReplySpeaker` →
+  `AgentLoop.SpeakReply`: down the agent's `tts` purpose list in the catalogue, falling back
+  as a `kind:"tts"` spawn with no model does, a non-PCM answer counting as a failure; billed
+  to the replying agent, no speech grant needed), resampled to 16 kHz mono (`resample.go`) and sent as `audio` events of
   8000 PCM bytes without a frame `seq`. One stream at a time per connection
   (at most `maxAudioStreams` held, each waiting on its `prev`'s `done`). Pacing keeps it at most 1 s ahead of
   the connection's `audioPlayhead`, and the writer has a one-chunk audio slot written only

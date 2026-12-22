@@ -109,21 +109,44 @@ func taskModelGrant(a *config.AgentConfig) string {
 // spawnTool is the tool an agent calls task models with.
 const spawnTool = "agent_spawn"
 
-// replyAudioRow is the device voice replies row: off (no model set), on
-// with its model and length limit, or marked when the model can't speak.
+// replyAudioRow is the device voice replies row: off with why when Text to
+// speech has no model, marked naming each model and why when none of them
+// can be used, else on with the models in fallback order and the length
+// limit, naming the agents that have voice replies switched off.
 func replyAudioRow(cfg *config.Config) assessRow {
-	dev := cfg.Channels.Device
-	value := dev.ReplyAudioModel()
-	if value == "" {
-		return assessRow{false, itemReplyAudio, "Off: no speech model is set for device voice replies."}
+	names := cfg.TaskModels.ModelsFor(config.TaskUseTTS)
+	if len(names) == 0 {
+		return assessRow{false, itemReplyAudio, "Off: no " + config.TaskUseTTS.Label() + " model is set on the Task models page."}
 	}
-	name := cfg.ReplyAudioModelName(value)
-	if problem := cfg.ReplyAudioProblem(); problem != "" {
-		return assessRow{true, itemReplyAudio, "Unavailable: model " + name + " (" + problem + ")."}
+	var usable []string
+	var unusable []voice.UnusableModel
+	for _, name := range names {
+		if p := cfg.TaskModelProblem(name, config.TaskUseTTS); p != "" {
+			unusable = append(unusable, voice.UnusableModel{Model: name, Reason: p})
+		} else {
+			usable = append(usable, name)
+		}
+	}
+	if len(usable) == 0 {
+		return assessRow{true, itemReplyAudio, noUsableModel(unusable)}
+	}
+	models := "model " + usable[0]
+	if len(usable) > 1 {
+		models = "models " + strings.Join(usable, ", ") + " in that order"
 	}
 	limit := "no length limit"
-	if s := dev.ReplyAudioMaxSeconds(); s > 0 {
+	if s := cfg.Channels.Device.ReplyAudioMaxSeconds(); s > 0 {
 		limit = "up to " + strconv.Itoa(s) + " seconds a reply"
 	}
-	return assessRow{false, itemReplyAudio, "On for devices that ask: model " + name + ", " + limit + "."}
+	var off []string
+	for _, a := range enabledAgents(cfg) {
+		if !a.VoiceRepliesOn() && !cfg.IsHumanAgent(a.ID) {
+			off = append(off, a.ID)
+		}
+	}
+	status := "On for devices that ask: " + models + ", " + limit
+	if len(off) > 0 {
+		status += "; off for " + strings.Join(agentNames(cfg, off), ", ")
+	}
+	return assessRow{false, itemReplyAudio, status + "."}
 }

@@ -52,6 +52,9 @@ export interface AgentEntry {
   /** The ccv3 suite: the card-library tool. */
   ccv3?: boolean
   cogmem?: boolean
+  /** voice_replies: the agent's replies are spoken to devices that ask for
+   *  audio. On unless false. */
+  voice_replies?: boolean
   /** allowed_folders: real folders the file tools may use. */
   allowed_folders?: AllowedFolderEntry[]
   /** The per-agent `knowledge` block: the switch and the shared knowledge
@@ -577,6 +580,7 @@ export function parseAgent(value: unknown): AgentEntry {
     character_card: asString(r.character_card) || undefined,
     ccv3: r.ccv3 === true,
     cogmem: r.cogmem !== false,
+    voice_replies: r.voice_replies !== false,
     allowed_folders: asArray(r.allowed_folders).map((f) => {
       const fr = asRecord(f)
       return {
@@ -875,6 +879,7 @@ const AGENT_PAGE_KEYS = [
   "character_card",
   "ccv3",
   "cogmem",
+  "voice_replies",
   "mcp_tools",
   "deny_tools",
   "allowed_folders",
@@ -961,6 +966,7 @@ export function agentPayload(a: AgentEntry): Record<string, unknown> {
     ...(a.character_card ? { character_card: a.character_card } : {}),
     ...(a.ccv3 ? { ccv3: true } : {}),
     ...(a.cogmem === false ? { cogmem: false } : {}),
+    ...(a.voice_replies === false ? { voice_replies: false } : {}),
     // Always sent (like tools/allowed_folders) so clearing the box persists; the
     // backend drops an empty slice on save (omitempty).
     mcp_tools: a.mcp_tools ?? [],

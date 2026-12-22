@@ -119,14 +119,20 @@
   `sampleRate`, base64 `data`, `final`, and `error` on a stream that ends
   without its audio) of at most 8000 bytes of 16 kHz mono PCM each, paced to
   playing speed, one reply's audio at a time; `chat.abort` and `/cancel` stop
-  them, and a run they stopped is never spoken. New keys under
-  `channels.device`: `reply_audio.model` (a model in **Text to speech** on
-  the Task models page; empty, the default, keeps voice replies off),
-  `reply_audio.voice` (empty uses the model's default voice) and
-  `reply_audio.max_seconds` (default 120, `0` for no limit). Each spoken
-  reply is billed to the agent that replied. Check up shows a **Device voice
-  replies** row. A device that does not ask sees no change. See
-  `docs/device-protocol.md`, "Voice replies".
+  them, and a run they stopped is never spoken. Voice replies are on
+  whenever **Text to speech** on the Task models page has a usable model: a
+  reply is spoken with the first model in that list that works, in order,
+  each with its own voice, as an `agent_spawn` speech call that names no
+  model. A new switch on each agent's card, **Voice replies to devices**
+  (`voice_replies` on the agent's `agents.list` entry; absent means on),
+  turns them off for that agent, whose replies then go as text only; it is
+  separate from the agent's **Speech (TTS)** task-model permission, which
+  voice replies do not need. A human agent's replies are never spoken. New
+  key `channels.device.reply_audio.max_seconds` (default 120, `0` for no
+  limit) caps the length of one spoken reply. Each spoken reply is billed
+  to the agent that replied. Check up shows a **Device voice replies** row
+  naming the models and any agent with the switch off. A device that does
+  not ask sees no change. See `docs/device-protocol.md`, "Voice replies".
 - **Every model has an id, and `agent_spawn` accepts it.** Each entry in
   `models` in `config.json` gets a new key, `id`: six lowercase hexadecimal
   characters, such as `3fa9c1`, unique in the file. Agency assigns it

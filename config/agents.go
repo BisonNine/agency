@@ -114,6 +114,11 @@ type AgentConfig struct {
 	// TaskModels grants the agent task models of each kind through
 	// agent_spawn's kind argument. Absent = all off.
 	TaskModels *AgentTaskModels `json:"task_models,omitempty"`
+	// VoiceReplies speaks the agent's replies to the devices that ask for
+	// audio, with the Text to speech list (device_reply_audio.go). Optional
+	// so the default is ON: nil or true speaks them, false sends text only.
+	// Independent of TaskModels.TTS, which is about agent_spawn.
+	VoiceReplies *bool `json:"voice_replies,omitempty"`
 
 	// CharacterCard names a card in the character-card library
 	// (<AGENCY_HOME>/cards/<id>.json, Config.CardsPath) that is rendered into

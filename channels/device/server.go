@@ -65,8 +65,7 @@ type ServerOptions struct {
 	AutoApprove   bool     // dev/LAN: auto-approve fresh pending pairings
 	AllowOrigins  []string // WS Origin allowlist; empty allows all
 	LogMessages   bool     // log full inbound/outbound message content (logging.log_message_content)
-	// ReplyAudio is channels.device.reply_audio (voice replies); a zero
-	// Model is off.
+	// ReplyAudio is channels.device.reply_audio (voice replies).
 	ReplyAudio ReplyAudioOptions
 }
 
@@ -1068,9 +1067,16 @@ func (s *Server) buildHelloOk(ctx context.Context, connID string, paired *Paired
 		},
 	}
 	// Only a client that asked for voice replies hears about them: every
-	// other client's hello-ok is unchanged.
+	// other client's hello-ok is unchanged. A node client has no agent
+	// picker, so its turns go to deviceAgentFor's agent, whose switch
+	// decides; an operator client may pick an agent for each message, so
+	// for it the switch is applied to each reply alone.
 	if p != nil && slices.Contains(p.Caps, gatewayproto.CapReplyAudio) {
-		hello.ReplyAudio = s.replyAudioAnswer()
+		var agentID string
+		if role == gatewayproto.RoleNode {
+			agentID, _ = s.deviceAgentFor(paired.DeviceID, paired) //nolint:errcheck // no agent: decided per reply
+		}
+		hello.ReplyAudio = s.replyAudioAnswer(agentID)
 		if hello.ReplyAudio.Available {
 			hello.Features.Events = append(slices.Clone(s.events), gatewayproto.EventAudio)
 		}
@@ -1416,7 +1422,7 @@ func (s *Server) handleAgentCommand(ctx context.Context, lc *liveConn, runID, ar
 		s.emitChatReply(lc, runID, s.replyScopeKey(ctx, lc), "No assistants are configured.")
 		return
 	}
-	current, err := s.deviceAgentFor(lc, dev)
+	current, err := s.deviceAgentFor(lc.deviceID, dev)
 	if err != nil || len(agents) == 0 {
 		s.emitChatReply(lc, runID, s.replyScopeKey(ctx, lc), "No assistants are available on this device.")
 		return
@@ -1438,7 +1444,7 @@ func (s *Server) handleAgentCommand(ctx context.Context, lc *liveConn, runID, ar
 		}
 		reset.AgentID = ""
 		name := "the default assistant"
-		if id, err := s.deviceAgentFor(lc, &reset); err == nil {
+		if id, err := s.deviceAgentFor(lc.deviceID, &reset); err == nil {
 			name = agentNameFor(agents, id)
 		}
 		s.emitChatReply(lc, runID, s.replyScopeKey(ctx, lc),
@@ -1617,7 +1623,7 @@ func (s *Server) sessionScopeKeyFor(ctx context.Context, lc *liveConn, requested
 		}
 		return routing.BuildAgentMainSessionKey(agentID), nil
 	}
-	agentID, err = s.deviceAgentFor(lc, dev)
+	agentID, err = s.deviceAgentFor(lc.deviceID, dev)
 	if err != nil {
 		return "", err
 	}
@@ -1651,8 +1657,8 @@ func (s *Server) pairedRecord(ctx context.Context, lc *liveConn) (*PairedDevice,
 // to the default would reach an agent outside the set. A stale or disallowed
 // assignment is skipped with a WARN once: the loop drops a turn preresolved
 // to a missing agent, so honouring it would leave the device unanswered. dev
-// may be nil (no record).
-func (s *Server) deviceAgentFor(lc *liveConn, dev *PairedDevice) (string, error) {
+// may be nil (no record). deviceID names the device in the WARNs.
+func (s *Server) deviceAgentFor(deviceID string, dev *PairedDevice) (string, error) {
 	defaultID := "main"
 	if s.querier != nil {
 		if d := s.querier.DefaultAgentID(); d != "" {
@@ -1678,13 +1684,13 @@ func (s *Server) deviceAgentFor(lc *liveConn, dev *PairedDevice) (string, error)
 		agentID, found = s.allowedFallback(*dev)
 	}
 	if assignedReason != "" {
-		s.warnOnce(lc.deviceID+"|"+dev.AgentID+"|"+assignedReason, assignedReason+"; using another agent", map[string]any{
-			"deviceId": lc.deviceID, "device": dev.DisplayName, "assignedAgent": dev.AgentID, "agent": agentID,
+		s.warnOnce(deviceID+"|"+dev.AgentID+"|"+assignedReason, assignedReason+"; using another agent", map[string]any{
+			"deviceId": deviceID, "device": dev.DisplayName, "assignedAgent": dev.AgentID, "agent": agentID,
 		})
 	}
 	if !found {
-		s.warnOnce(lc.deviceID+"|no allowed agent", "no allowed agent runs; refusing the device's turns", map[string]any{
-			"deviceId": lc.deviceID, "device": dev.DisplayName, "allowedAgents": dev.AllowedAgents,
+		s.warnOnce(deviceID+"|no allowed agent", "no allowed agent runs; refusing the device's turns", map[string]any{
+			"deviceId": deviceID, "device": dev.DisplayName, "allowedAgents": dev.AllowedAgents,
 		})
 		return "", errNoAllowedAgent
 	}
@@ -1778,7 +1784,7 @@ func (s *Server) handleAgentsList(ctx context.Context, lc *liveConn, req gateway
 		// defaultId is always one of the listed agents: an agent outside
 		// them (none runs, or a human agent assigned) leaves both empty.
 		defaultID, mainKey = "", ""
-		if id, err := s.deviceAgentFor(lc, dev); err == nil {
+		if id, err := s.deviceAgentFor(lc.deviceID, dev); err == nil {
 			for _, a := range agents {
 				if config.SameAgentID(a.ID, id) {
 					defaultID, mainKey = a.ID, routing.BuildAgentMainSessionKey(a.ID)
@@ -2019,7 +2025,7 @@ func (s *Server) emitChatReply(lc *liveConn, runID, sessionKey, content string) 
 //
 // A client that asked for voice replies gets the final reply of an agent's
 // run spoken, after the chat final, which says so (audio: true). Only then:
-// a /cancel's reply, a device command's, a failed turn's, a reply with
+// the reply of an agent with voice replies off, a /cancel's reply, a device command's, a failed turn's, a reply with
 // nothing to say and that of a run the client asked to stop are not
 // spoken, and no other client's frames change. Ending the run, deciding
 // whether it is spoken, registering its stream and queuing its events
@@ -2068,7 +2074,8 @@ func (s *Server) emitReplyFor(lc *liveConn, runID, sessionKey, content string, m
 	if spoken != "" && !run.cancel && !run.unspoken {
 		// The scope is the agent's resolved main session; its agent may be
 		// one whose id is "main", which AgentIDFromSessionKey reads as none.
-		if parsed := routing.ParseAgentSessionKey(run.scope); parsed != nil {
+		// An agent with voice replies off answers in text only.
+		if parsed := routing.ParseAgentSessionKey(run.scope); parsed != nil && s.speaker.VoiceRepliesOn(parsed.AgentID) {
 			agentID = parsed.AgentID
 			voice = lc.openAudioLocked(run.id, run.scope)
 		}

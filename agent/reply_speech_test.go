@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"go.bison9.com/agent/modelspec"
+
+	"go.bison9.com/agency/config"
 )
 
 // pcmFormat asks each speech API for raw PCM in its own terms.
@@ -27,46 +29,98 @@ func TestPCMFormat(t *testing.T) {
 	}
 }
 
-// SpeakReply returns raw PCM with its rate from a model that gives it, by
-// name; refuses audio in another form and a model not in Text to
-// speech; and needs no speech permission of the agent (Bob has none).
-func TestSpeakReply(t *testing.T) {
+// SpeakReply goes down the Text to speech list as a speech call naming no
+// model does: tts-1 (first, with its tts_defaults voice) answers MP3, which
+// is refused, so gemini-tts (second) speaks. Bob, who has no speech grant,
+// is served the same.
+func TestSpeakReply_FallsBackDownTheList(t *testing.T) {
 	e := newTaskHostEnv(t)
 	e.sync()
 	ctx := context.Background()
-
-	sp, err := e.al.SpeakReply(ctx, "bob", "agent:bob:main", "gemini-tts", "", "Hello Bob")
-	if err != nil || sp.SampleRate != 16000 || !slices.Equal(sp.PCM, []byte{1, 0, 2, 0}) {
-		t.Fatalf("gemini: %+v, %v", sp, err)
+	for _, agentID := range []string{"alice", "bob"} {
+		before := len(e.vendor.calls())
+		sp, err := e.al.SpeakReply(ctx, agentID, "agent:"+agentID+":main", "Hello")
+		if err != nil || sp.SampleRate != 16000 || !slices.Equal(sp.PCM, []byte{1, 0, 2, 0}) {
+			t.Fatalf("%s: %+v, %v; want gemini-tts's PCM", agentID, sp, err)
+		}
+		calls := e.vendor.calls()[before:]
+		if len(calls) != 2 || calls[0] != "/v1/audio/speech" || !strings.Contains(calls[1], ":generateContent") {
+			t.Errorf("%s: calls = %v, want tts-1 then gemini-tts", agentID, calls)
+		}
+		bodies := e.vendor.bodiesSince(before)
+		if !strings.Contains(bodies[0], `"response_format":"pcm"`) || !strings.Contains(bodies[0], `"voice":"alloy"`) {
+			t.Errorf("%s: tts-1 body = %s, want pcm and its tts_defaults voice", agentID, bodies[0])
+		}
 	}
+}
 
-	sp, err = e.al.SpeakReply(ctx, "alice", "agent:alice:main", "eleven", "", "Hi")
+// A model that fails outright hands on to the next too; ElevenLabs is
+// asked for pcm_16000 with its tts_defaults voice.
+func TestSpeakReply_FailureHandsOn(t *testing.T) {
+	e := newTaskHostEnv(t, func(c *config.Config) {
+		c.TaskModels.TTSModels = []config.TTSTaskModel{
+			{Model: "gemini-tts"},
+			{Model: "eleven", TTSDefaults: &config.TTSDefaults{Voice: "v1"}},
+		}
+	})
+	e.vendor.mu.Lock()
+	e.vendor.fail[":generateContent"] = 500
+	e.vendor.mu.Unlock()
+	e.sync()
+	sp, err := e.al.SpeakReply(context.Background(), "alice", "agent:alice:main", "Hi")
 	if err != nil || sp.SampleRate != 16000 || !slices.Equal(sp.PCM, []byte{9, 0, 8, 0, 7, 0}) {
-		t.Fatalf("eleven: %+v, %v", sp, err)
+		t.Fatalf("SpeakReply = %+v, %v; want eleven's PCM", sp, err)
 	}
 	if calls := e.vendor.calls(); calls[len(calls)-1] != "/v1/text-to-speech/v1" {
-		t.Errorf("eleven path = %v", calls)
+		t.Errorf("calls = %v, want eleven with voice v1 last", calls)
 	}
+}
 
-	// The OpenAI-style model is asked for pcm with the call's voice; the
-	// fake answers MP3, which is refused.
-	_, err = e.al.SpeakReply(ctx, "alice", "agent:alice:main", "tts-1", "nova", "Hi")
-	if err == nil || !strings.Contains(err.Error(), "the model returned MP3 audio, not raw PCM") {
-		t.Errorf("mp3 = %v, want refused", err)
+// With every model failing the last one's error is returned; with no model
+// in the list none is called. ReplyAudioProblem says so from the
+// configuration.
+func TestSpeakReply_NoModelSpeaks(t *testing.T) {
+	e := newTaskHostEnv(t, func(c *config.Config) {
+		c.TaskModels.TTSModels = []config.TTSTaskModel{{Model: "tts-1", TTSDefaults: &config.TTSDefaults{Voice: "alloy"}}}
+	})
+	e.sync()
+	ctx := context.Background()
+	if _, err := e.al.SpeakReply(ctx, "alice", "agent:alice:main", "Hi"); err == nil ||
+		err.Error() != "the model returned MP3 audio, not raw PCM" {
+		t.Errorf("only an MP3 model = %v", err)
 	}
-	if body := e.vendor.lastBody(); !strings.Contains(body, `"response_format":"pcm"`) || !strings.Contains(body, `"voice":"nova"`) {
-		t.Errorf("speech body = %s, want pcm and the voice", body)
+	if got := e.al.ReplyAudioProblem(); got != "" {
+		t.Errorf("ReplyAudioProblem with tts-1 = %q", got)
 	}
+	e.cfg.TaskModels.TTSModels = nil
+	e.sync()
+	before := len(e.vendor.calls())
+	if _, err := e.al.SpeakReply(ctx, "alice", "agent:alice:main", "Hi"); err == nil ||
+		!strings.HasPrefix(err.Error(), "no model in Text to speech was called") {
+		t.Errorf("empty list = %v", err)
+	}
+	if calls := e.vendor.calls()[before:]; len(calls) != 0 {
+		t.Errorf("empty list called %v", calls)
+	}
+	if got := e.al.ReplyAudioProblem(); got != "no model in Text to speech" {
+		t.Errorf("ReplyAudioProblem with an empty list = %q", got)
+	}
+}
 
-	if _, err = e.al.SpeakReply(ctx, "alice", "agent:alice:main", "chat-a", "", "Hi"); err == nil ||
-		err.Error() != "not in Text to speech on the Task models page" {
-		t.Errorf("chat model = %v", err)
+// VoiceRepliesOn follows the agent's voice_replies (absent: on) from the
+// current configuration, not its speech grant.
+func TestVoiceRepliesOn(t *testing.T) {
+	e := newTaskHostEnv(t)
+	if !e.al.VoiceRepliesOn("alice") || !e.al.VoiceRepliesOn("bob") {
+		t.Error("absent voice_replies is off")
 	}
-	if got := e.al.ReplyAudioProblem("chat-a"); got != "not in Text to speech on the Task models page" {
-		t.Errorf("ReplyAudioProblem(chat-a) = %q", got)
+	e.cfg.AgentByID("alice").VoiceReplies = new(false)
+	e.cfg.AgentByID("bob").VoiceReplies = new(true)
+	if e.al.VoiceRepliesOn("alice") || !e.al.VoiceRepliesOn("bob") {
+		t.Errorf("alice (off) %v, bob (on) %v", e.al.VoiceRepliesOn("alice"), e.al.VoiceRepliesOn("bob"))
 	}
-	if got := e.al.ReplyAudioProblem("eleven"); got != "" {
-		t.Errorf("ReplyAudioProblem(eleven) = %q", got)
+	if !e.cfg.AgentByID("alice").TaskModels.TTS || e.cfg.AgentByID("bob").TaskModels != nil {
+		t.Error("the speech grants changed")
 	}
 }
 
@@ -116,25 +170,41 @@ func TestEncodedAudio(t *testing.T) {
 // type is refused; audio declared PCM is never sniffed (Gemini's L16 that
 // starts like two MPEG frames is accepted).
 func TestSpeakReply_RefusesEncodedAudio(t *testing.T) {
-	e := newTaskHostEnv(t)
+	only := func(model, voice string) func(*config.Config) {
+		return func(c *config.Config) {
+			c.TaskModels.TTSModels = []config.TTSTaskModel{{Model: model, TTSDefaults: &config.TTSDefaults{Voice: voice}}}
+		}
+	}
+	e := newTaskHostEnv(t, only("eleven", "v1"))
 	e.vendor.mu.Lock()
 	e.vendor.elevenAudio = []byte("ID3\x04\x00\x00fake-mp3")
 	e.vendor.mu.Unlock()
 	e.sync()
-	_, err := e.al.SpeakReply(context.Background(), "alice", "agent:alice:main", "eleven", "", "Hi")
+	_, err := e.al.SpeakReply(context.Background(), "alice", "agent:alice:main", "Hi")
 	if err == nil || !strings.Contains(err.Error(), "the model returned MP3 audio, not raw PCM") {
 		t.Errorf("SpeakReply = %v, want refused as MP3", err)
 	}
 	e.vendor.mu.Lock()
 	e.vendor.elevenAudio = mp3Frames()
-	e.vendor.geminiAudio = mp3Frames()
 	e.vendor.mu.Unlock()
-	if _, err = e.al.SpeakReply(context.Background(), "alice", "agent:alice:main", "eleven", "", "Hi"); err == nil ||
+	if _, err = e.al.SpeakReply(context.Background(), "alice", "agent:alice:main", "Hi"); err == nil ||
 		!strings.Contains(err.Error(), "MP3") {
 		t.Errorf("undeclared MPEG frames = %v, want refused as MP3", err)
 	}
-	sp, err := e.al.SpeakReply(context.Background(), "alice", "agent:alice:main", "gemini-tts", "", "Hi")
+	g := newTaskHostEnv(t, only("gemini-tts", "Kore"))
+	g.vendor.mu.Lock()
+	g.vendor.geminiAudio = mp3Frames()
+	g.vendor.mu.Unlock()
+	g.sync()
+	sp, err := g.al.SpeakReply(context.Background(), "alice", "agent:alice:main", "Hi")
 	if err != nil || len(sp.PCM) != len(mp3Frames()) {
 		t.Errorf("declared PCM = %v, %v; want accepted unsniffed", sp, err)
 	}
+}
+
+// bodiesSince is the request bodies the vendor received from call n on.
+func (v *vendorServer) bodiesSince(n int) []string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return append([]string(nil), v.bodies[n:]...)
 }

@@ -94,9 +94,7 @@ func NewDeviceChannel(cfg config.DeviceChannelConfig, dataDir string, logMessage
 		AutoApprove:   cfg.AutoApprove,
 		AllowOrigins:  cfg.AllowOrigins,
 		LogMessages:   logMessages,
-		ReplyAudio: ReplyAudioOptions{
-			Model: cfg.ReplyAudioModel(), Voice: cfg.ReplyAudioVoice(), MaxSeconds: cfg.ReplyAudioMaxSeconds(),
-		},
+		ReplyAudio:    ReplyAudioOptions{MaxSeconds: cfg.ReplyAudioMaxSeconds()},
 	})
 	host := cfg.Host
 	if host == "" {

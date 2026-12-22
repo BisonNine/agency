@@ -101,6 +101,7 @@
           "tts": true,
           "stt": true
         },
+        "voice_replies": true,
         "character_card": "x",
         "cogmem": true,
         "share_common": true,
@@ -503,8 +504,6 @@
         "x"
       ],
       "reply_audio": {
-        "model": "x",
-        "voice": "x",
         "max_seconds": 1
       }
     }

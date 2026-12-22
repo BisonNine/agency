@@ -17,10 +17,11 @@ import (
 )
 
 // Voice replies (docs/device-protocol.md, "Voice replies"): a client that
-// declares gatewayproto.CapReplyAudio in its connect caps, on a channel
-// with channels.device.reply_audio.model set, gets the final reply of each
-// of its runs spoken, after the run's chat final event, as audio events of
-// at most audioChunkBytes of PCM each.
+// declares gatewayproto.CapReplyAudio in its connect caps, while Text to
+// speech on the Task models page has a usable model, gets the final reply of
+// each of its runs spoken, after the run's chat final event, as audio events
+// of at most audioChunkBytes of PCM each, unless the replying agent has
+// voice replies off (its replies then go as text only).
 const (
 	replyAudioRate     = 16000
 	replyAudioChannels = 1
@@ -50,10 +51,8 @@ const (
 )
 
 // ReplyAudioOptions is channels.device.reply_audio as the server uses it:
-// Model "" turns voice replies off; MaxSeconds 0 is no limit.
+// MaxSeconds 0 is no limit.
 type ReplyAudioOptions struct {
-	Model      string
-	Voice      string
 	MaxSeconds int
 }
 
@@ -69,13 +68,16 @@ type SpokenAudio struct {
 // outside the package (the agent loop has the models), injected with
 // SetReplySpeaker.
 type ReplySpeaker interface {
-	// ReplyAudioProblem says why model (a model name or id) can't speak
-	// replies now; "" when it can.
-	ReplyAudioProblem(model string) string
-	// SpeakReply speaks text with model and voice (empty: the model's
-	// default) for agentID's reply in session sessionKey, billed to that
-	// agent. ctx ends it.
-	SpeakReply(ctx context.Context, agentID, sessionKey, model, voice, text string) (SpokenAudio, error)
+	// ReplyAudioProblem says why no reply can be spoken now (Text to speech
+	// has no usable model); "" when replies can be.
+	ReplyAudioProblem() string
+	// VoiceRepliesOn reports whether agentID's replies are spoken to the
+	// clients that ask for audio.
+	VoiceRepliesOn(agentID string) bool
+	// SpeakReply speaks text for agentID's reply in session sessionKey with
+	// the first model of Text to speech that works, billed to that agent.
+	// ctx ends it.
+	SpeakReply(ctx context.Context, agentID, sessionKey, text string) (SpokenAudio, error)
 }
 
 // SetReplySpeaker installs the speaker voice replies are made with; without
@@ -83,17 +85,21 @@ type ReplySpeaker interface {
 func (s *Server) SetReplySpeaker(sp ReplySpeaker) { s.speaker = sp }
 
 // replyAudioAnswer is hello-ok's answer to a client that declared
-// CapReplyAudio: available, in the one format sent, when a model is
-// configured and usable now.
-func (s *Server) replyAudioAnswer() *gatewayproto.HelloReplyAudio {
-	model := s.opts.ReplyAudio.Model
-	if model == "" || s.speaker == nil {
+// CapReplyAudio: available, in the one format sent, when Text to speech has
+// a usable model now and agentID, the agent the client's turns go to, has
+// voice replies on. agentID "" (not known at connect) leaves the agent's
+// switch to be applied to each reply.
+func (s *Server) replyAudioAnswer(agentID string) *gatewayproto.HelloReplyAudio {
+	if s.speaker == nil {
 		return &gatewayproto.HelloReplyAudio{}
 	}
-	if problem := s.speaker.ReplyAudioProblem(model); problem != "" {
-		s.warnOnce("reply audio|"+model+"|"+problem, "device voice replies are off: the model can't speak", map[string]any{
-			"model": model, "reason": problem,
+	if problem := s.speaker.ReplyAudioProblem(); problem != "" {
+		s.warnOnce("reply audio|"+problem, "device voice replies are off: no model can speak", map[string]any{
+			"reason": problem,
 		})
+		return &gatewayproto.HelloReplyAudio{}
+	}
+	if agentID != "" && !s.speaker.VoiceRepliesOn(agentID) {
 		return &gatewayproto.HelloReplyAudio{}
 	}
 	return &gatewayproto.HelloReplyAudio{
@@ -337,7 +343,7 @@ func (s *Server) speakReply(lc *liveConn, st *audioStream, agentID, text string)
 		}
 	}()
 	opts := s.opts.ReplyAudio
-	fields := map[string]any{"deviceId": lc.deviceID, "runId": st.runID, "agent": agentID, "model": opts.Model}
+	fields := map[string]any{"deviceId": lc.deviceID, "runId": st.runID, "agent": agentID}
 	fail := func(code, reason string) {
 		fields["code"], fields["error"] = code, reason
 		logger.WarnCF("device", "Voice reply not spoken", fields)
@@ -348,11 +354,11 @@ func (s *Server) speakReply(lc *liveConn, st *audioStream, agentID, text string)
 			lc.cw.send(gatewayproto.NewEvent(gatewayproto.EventAudio, *t, nil))
 		}
 	}
-	if problem := s.speaker.ReplyAudioProblem(opts.Model); problem != "" {
+	if problem := s.speaker.ReplyAudioProblem(); problem != "" {
 		fail(audioErrUnavailable, problem)
 		return
 	}
-	spoken, err := s.speaker.SpeakReply(st.ctx, agentID, st.scope, opts.Model, opts.Voice, fitSpeech(text, opts.MaxSeconds))
+	spoken, err := s.speaker.SpeakReply(st.ctx, agentID, st.scope, fitSpeech(text, opts.MaxSeconds))
 	if st.ctx.Err() != nil {
 		return
 	}

@@ -6,63 +6,119 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
-	"slices"
+	"os"
 	"strings"
 	"testing"
 
 	"go.bison9.com/agent/modelspec"
 )
 
-// Absent, the section is off with the defaults; max_seconds 0 is no limit.
-func TestDeviceReplyAudioAccessors(t *testing.T) {
+// Absent, max_seconds is its default; 0 is no limit.
+func TestDeviceReplyAudioMaxSeconds(t *testing.T) {
 	var d DeviceChannelConfig
-	if d.ReplyAudioModel() != "" || d.ReplyAudioVoice() != "" || d.ReplyAudioMaxSeconds() != DefaultReplyAudioMaxSeconds {
-		t.Errorf("absent: model %q voice %q max %d", d.ReplyAudioModel(), d.ReplyAudioVoice(), d.ReplyAudioMaxSeconds())
+	if d.ReplyAudioMaxSeconds() != DefaultReplyAudioMaxSeconds || DefaultReplyAudioMaxSeconds != 120 {
+		t.Errorf("absent: max %d, default %d; want 120", d.ReplyAudioMaxSeconds(), DefaultReplyAudioMaxSeconds)
 	}
-	if DefaultReplyAudioMaxSeconds != 120 {
-		t.Errorf("default max_seconds = %d, want 120", DefaultReplyAudioMaxSeconds)
-	}
-	d.ReplyAudio = &DeviceReplyAudioConfig{Model: " tts ", Voice: " nova ", MaxSeconds: new(0)}
-	if d.ReplyAudioModel() != "tts" || d.ReplyAudioVoice() != "nova" || d.ReplyAudioMaxSeconds() != 0 {
-		t.Errorf("set: model %q voice %q max %d", d.ReplyAudioModel(), d.ReplyAudioVoice(), d.ReplyAudioMaxSeconds())
+	d.ReplyAudio = &DeviceReplyAudioConfig{MaxSeconds: new(0)}
+	if d.ReplyAudioMaxSeconds() != 0 {
+		t.Errorf("set to 0: max %d", d.ReplyAudioMaxSeconds())
 	}
 }
 
-// replyAudioTestConfig has a speech model "tts" (in Text to speech) and a
-// chat model "m" that is not.
+// replyAudioTestConfig has a speech model "tts", a disabled one "tts-off"
+// and a CLI model "cc", whose provider can't speak.
 func replyAudioTestConfig() *Config {
 	cfg := taskModelsTestConfig()
 	cfg.Models = append(cfg.Models,
 		modelspec.Model{ModelName: "tts", Model: "gpt-4o-mini-tts", Provider: "openai", Enabled: true},
 		modelspec.Model{ModelName: "tts-off", Model: "tts-1", Provider: "openai", Enabled: false},
 	)
-	cfg.TaskModels.TTSModels = []TTSTaskModel{{Model: "tts"}, {Model: "tts-off"}, {Model: "cc"}}
-	cfg.assignModelIDs(nil)
 	return cfg
 }
 
-func TestReplyAudioProblem(t *testing.T) {
-	cfg := replyAudioTestConfig()
-	id := cfg.Models[slices.IndexFunc(cfg.Models, func(m modelspec.Model) bool { return m.ModelName == "tts" })].ID
-	for _, c := range []struct{ value, want string }{
-		{"", ""},
-		{"tts", ""},
-		{id, ""},
-		{"m", "not in Text to speech on the Task models page"},
-		{"nope", "not in Text to speech on the Task models page"},
-		{"tts-off", "disabled on the Models page"},
+// Voice replies need one usable model in Text to speech, in any position.
+func TestVoiceReplyProblem(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		tts  []TTSTaskModel
+		want string
+	}{
+		{"empty", nil, "no model in Text to speech"},
+		{"blank entry only", []TTSTaskModel{{Model: " "}}, "no model in Text to speech"},
+		{"none usable", []TTSTaskModel{{Model: "tts-off"}, {Model: "cc"}, {Model: "ghost"}}, "no usable model in Text to speech"},
+		{"usable first", []TTSTaskModel{{Model: "tts"}}, ""},
+		{"usable second", []TTSTaskModel{{Model: "tts-off"}, {Model: "tts"}}, ""},
 	} {
-		cfg.Channels.Device.ReplyAudio = &DeviceReplyAudioConfig{Model: c.value}
-		if got := cfg.ReplyAudioProblem(); got != c.want {
-			t.Errorf("ReplyAudioProblem(%q) = %q, want %q", c.value, got, c.want)
+		cfg := replyAudioTestConfig()
+		cfg.TaskModels.TTSModels = c.tts
+		if got := cfg.VoiceReplyProblem(); got != c.want {
+			t.Errorf("%s: VoiceReplyProblem = %q, want %q", c.name, got, c.want)
 		}
 	}
-	if got := cfg.ReplyAudioModelName(id); got != "tts" {
-		t.Errorf("ReplyAudioModelName(id) = %q, want tts", got)
+}
+
+// voice_replies is on unless false; a human agent's replies are never
+// spoken; the speech grant plays no part.
+func TestVoiceRepliesOn(t *testing.T) {
+	var none *AgentConfig
+	if !none.VoiceRepliesOn() {
+		t.Error("an agent with no entry is off")
 	}
-	if got := cfg.ReplyAudioModelProblem(" "); got != "no model is set" {
-		t.Errorf("ReplyAudioModelProblem(blank) = %q", got)
+	cfg := replyAudioTestConfig()
+	cfg.Providers = append(cfg.Providers, modelspec.Provider{Name: "People", Protocol: HumanProtocol})
+	cfg.Models = append(cfg.Models, modelspec.Model{ModelName: "Bob (human)", Model: "bob", Provider: "People", Enabled: true})
+	cfg.Agents.List = []AgentConfig{
+		{ID: "alice", Name: "Alice", Default: true},
+		{ID: "alice-on", VoiceReplies: new(true)},
+		{ID: "alice-off", VoiceReplies: new(false), TaskModels: &AgentTaskModels{TTS: true}},
+		{ID: "bob", Name: "Bob", Models: []string{"Bob (human)"}},
+	}
+	for id, want := range map[string]bool{"alice": true, "ALICE": true, "alice-on": true, "alice-off": false, "bob": false, "unlisted": true} {
+		if got := cfg.VoiceRepliesOn(id); got != want {
+			t.Errorf("VoiceRepliesOn(%s) = %v, want %v", id, got, want)
+		}
+	}
+}
+
+// voice_replies survives a save and a load: absent stays absent, true and
+// false are kept.
+func TestStore_VoiceRepliesRoundTrip(t *testing.T) {
+	s := newTestStore(t)
+	if err := s.Update(func(c *Config) error {
+		c.Agents.List = append(c.Agents.List, AgentConfig{ID: "alice", VoiceReplies: new(false)}, AgentConfig{ID: "bob", VoiceReplies: new(true)})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(s.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Agents struct {
+			List []map[string]any `json:"list"`
+		} `json:"agents"`
+	}
+	if err = json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"main": nil, "alice": false, "bob": true}
+	for _, a := range doc.Agents.List {
+		id, _ := a["id"].(string) //nolint:errcheck // a missing id fails below
+		if got, ok := a["voice_replies"]; got != want[id] || ok != (want[id] != nil) {
+			t.Errorf("%s: voice_replies in the file = %v (present %v), want %v", id, got, ok, want[id])
+		}
+	}
+	loaded, err := LoadConfig(s.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, on := range map[string]bool{"main": true, "alice": false, "bob": true} {
+		if got := loaded.VoiceRepliesOn(id); got != on {
+			t.Errorf("after load VoiceRepliesOn(%s) = %v, want %v", id, got, on)
+		}
 	}
 }
 
@@ -91,73 +147,48 @@ func TestStore_ReplyAudioMaxSecondsValidated(t *testing.T) {
 	}
 }
 
-// A save that points voice replies at a model that can't speak is refused;
-// a usable one is accepted; a problem already there does not block an
-// unrelated save.
-func TestStore_ReplyAudioModelRefused(t *testing.T) {
+// A config.json that still has the removed reply_audio.model and .voice
+// loads (they are reported as unknown keys, as any key the schema lacks),
+// keeping max_seconds; a save does not write them back.
+func TestLoad_RemovedReplyAudioKeys(t *testing.T) {
 	s := newTestStore(t)
-	if err := s.Update(func(c *Config) error {
-		c.Models = append(c.Models, modelspec.Model{ModelName: "tts", Model: "tts-1", Provider: "openai", Enabled: true})
-		c.TaskModels.TTSModels = []TTSTaskModel{{Model: "tts"}}
-		return nil
-	}); err != nil {
+	raw, err := os.ReadFile(s.Path())
+	if err != nil {
 		t.Fatal(err)
 	}
-	err := s.Update(func(c *Config) error {
-		c.Channels.Device.ReplyAudio = &DeviceReplyAudioConfig{Model: "m"}
-		return nil
-	})
-	if err == nil || !strings.Contains(err.Error(), "Device voice replies can't use model m: not in Text to speech on the Task models page.") {
-		t.Errorf("Update with a chat model = %v", err)
+	var doc map[string]any
+	if err = json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
 	}
-	if err = s.Update(func(c *Config) error {
-		c.Channels.Device.ReplyAudio = &DeviceReplyAudioConfig{Model: "tts"}
-		return nil
-	}); err != nil {
-		t.Fatalf("a usable model was refused: %v", err)
+	channels, _ := doc["channels"].(map[string]any) //nolint:errcheck // checked below
+	dev, _ := channels["device"].(map[string]any)   //nolint:errcheck // checked below
+	if dev == nil {
+		t.Fatalf("no channels.device in %s", raw)
 	}
-	// Taking the model out of Text to speech makes the problem: refused.
-	err = s.Update(func(c *Config) error {
-		c.TaskModels.TTSModels = nil
-		return nil
-	})
-	if err == nil || !strings.Contains(err.Error(), "Device voice replies can't use model tts") {
-		t.Errorf("removing the model from Text to speech = %v, want refused", err)
+	dev["reply_audio"] = map[string]any{"model": "tts-1", "voice": "alloy", "max_seconds": 30}
+	if raw, err = json.Marshal(doc); err != nil {
+		t.Fatal(err)
 	}
-	// A model that does not exist is refused as a dangling reference.
-	if err := s.Update(func(c *Config) error {
-		c.Channels.Device.ReplyAudio.Model = "ghost"
-		return nil
-	}); err == nil || !strings.Contains(err.Error(), "channels.device.reply_audio.model") {
-		t.Errorf("a missing model = %v, want refused naming the key", err)
+	if got := unknownConfigKeys(doc); len(got) != 2 || got[0] != "channels.device.reply_audio.model" || got[1] != "channels.device.reply_audio.voice" {
+		t.Errorf("unknown keys = %v, want the two removed ones", got)
 	}
-}
-
-// reply_audio.model is a model reference: listed, followed by a rename and
-// blanked when its model is gone; an id is left alone.
-func TestReplyAudioModelReference(t *testing.T) {
-	cfg := replyAudioTestConfig()
-	cfg.Channels.Device.ReplyAudio = &DeviceReplyAudioConfig{Model: "tts", Voice: "nova"}
-	if got := cfg.ModelReferences("tts"); !slices.Contains(got, "channels.device.reply_audio.model") {
-		t.Fatalf("ModelReferences(tts) = %v", got)
+	if err = os.WriteFile(s.Path(), raw, 0o600); err != nil {
+		t.Fatal(err)
 	}
-	cfg.RenameModelReferences("tts", "speech")
-	if got := cfg.Channels.Device.ReplyAudio.Model; got != "speech" {
-		t.Errorf("after rename model = %q, want speech", got)
+	cfg, err := LoadConfig(s.Path())
+	if err != nil {
+		t.Fatalf("load with the removed keys: %v", err)
 	}
-	cfg.Channels.Device.ReplyAudio.Model = "ghost"
-	removed := cfg.PruneDanglingModelReferences()
-	if !slices.ContainsFunc(removed, func(r DanglingModelReference) bool {
-		return r.Site == "channels.device.reply_audio.model" && r.Alias == "ghost"
-	}) {
-		t.Errorf("prune removed %v, want the reply_audio model", removed)
+	if got := cfg.Channels.Device.ReplyAudioMaxSeconds(); got != 30 {
+		t.Errorf("max_seconds = %d, want 30", got)
 	}
-	if got := cfg.Channels.Device.ReplyAudio; got.Model != "" || got.Voice != "nova" {
-		t.Errorf("after prune = %+v, want the model blank, the voice kept", got)
+	if err = SaveConfig(s.Path(), cfg); err != nil {
+		t.Fatal(err)
 	}
-	id := cfg.Models[0].ID
-	cfg.Channels.Device.ReplyAudio.Model = id
-	if errs, _ := cfg.ValidateModelReferences(); len(errs) != 0 {
-		t.Errorf("a model id is reported dangling: %v", errs)
+	if raw, err = os.ReadFile(s.Path()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"voice": "alloy"`) || strings.Contains(string(raw), `"model": "tts-1"`) {
+		t.Errorf("a save wrote the removed keys back: %s", raw)
 	}
 }

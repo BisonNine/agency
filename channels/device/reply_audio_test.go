@@ -29,7 +29,7 @@ import (
 
 // speakCall is one SpeakReply call a fakeSpeaker saw.
 type speakCall struct {
-	agentID, sessionKey, model, voice, text string
+	agentID, sessionKey, text string
 }
 
 // fakeSpeaker stands in for the agent loop's speech: it returns audio (or
@@ -38,6 +38,7 @@ type speakCall struct {
 type fakeSpeaker struct {
 	mu        sync.Mutex
 	problem   string
+	off       map[string]bool // agents with voice replies off
 	audio     SpokenAudio
 	err       error
 	hold      chan struct{}
@@ -49,10 +50,26 @@ func newFakeSpeaker(audio SpokenAudio) *fakeSpeaker {
 	return &fakeSpeaker{audio: audio, cancelled: make(chan struct{}, 8)}
 }
 
-func (f *fakeSpeaker) ReplyAudioProblem(string) string {
+func (f *fakeSpeaker) ReplyAudioProblem() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.problem
+}
+
+func (f *fakeSpeaker) VoiceRepliesOn(agentID string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return !f.off[agentID]
+}
+
+// setOff switches agentID's voice replies off (or back on).
+func (f *fakeSpeaker) setOff(agentID string, off bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.off == nil {
+		f.off = map[string]bool{}
+	}
+	f.off[agentID] = off
 }
 
 func (f *fakeSpeaker) setProblem(p string) {
@@ -61,9 +78,9 @@ func (f *fakeSpeaker) setProblem(p string) {
 	f.mu.Unlock()
 }
 
-func (f *fakeSpeaker) SpeakReply(ctx context.Context, agentID, sessionKey, model, voice, text string) (SpokenAudio, error) {
+func (f *fakeSpeaker) SpeakReply(ctx context.Context, agentID, sessionKey, text string) (SpokenAudio, error) {
 	f.mu.Lock()
-	f.calls = append(f.calls, speakCall{agentID, sessionKey, model, voice, text})
+	f.calls = append(f.calls, speakCall{agentID, sessionKey, text})
 	hold, audio, err := f.hold, f.audio, f.err
 	f.mu.Unlock()
 	if hold != nil {
@@ -89,11 +106,8 @@ func audioTone(seconds float64) SpokenAudio {
 	return SpokenAudio{PCM: tonePCM(24000, 440, 0.5, seconds), SampleRate: 24000, Channels: 1}
 }
 
-const testReplyModel = "voice-model"
-
-// audioServer is a device server with voice replies configured (model set,
-// speaker installed) on a fake clock, or plain (neither) when speaker is
-// nil.
+// audioServer is a device server with voice replies (a speaker installed)
+// on a fake clock, or plain (none) when speaker is nil.
 type audioServer struct {
 	srv     *Server
 	wsURL   string
@@ -103,10 +117,7 @@ type audioServer struct {
 
 func newAudioServer(t *testing.T, speaker *fakeSpeaker, maxSeconds int) *audioServer {
 	t.Helper()
-	opts := ServerOptions{ServerVersion: "test-1", AutoApprove: true}
-	if speaker != nil {
-		opts.ReplyAudio = ReplyAudioOptions{Model: testReplyModel, Voice: "alloy", MaxSeconds: maxSeconds}
-	}
+	opts := ServerOptions{ServerVersion: "test-1", AutoApprove: true, ReplyAudio: ReplyAudioOptions{MaxSeconds: maxSeconds}}
 	srv, _, wsURL := newTestServer(t, opts)
 	if speaker != nil {
 		srv.SetReplySpeaker(speaker)
@@ -381,8 +392,9 @@ func helloReplyAudio(t *testing.T, payload json.RawMessage) (*gatewayproto.Hello
 }
 
 // A client that declares reply-audio is told whether it gets voice replies:
-// available in pcm_s16le, 16 kHz, mono when a model is set and usable;
-// unavailable otherwise, and then its turns carry no audio at all.
+// available in pcm_s16le, 16 kHz, mono when Text to speech has a usable
+// model and the agent its turns go to has voice replies on; unavailable
+// otherwise, and then its turns carry no audio at all.
 func TestReplyAudio_ConnectAnswer(t *testing.T) {
 	a := newAudioServer(t, newFakeSpeaker(audioTone(1)), 0)
 	_, _, payload := a.connect(t, "camera", gatewayproto.CapReplyAudio)
@@ -403,10 +415,12 @@ func TestReplyAudio_ConnectAnswer(t *testing.T) {
 	}
 
 	unavailable := map[string]*audioServer{
-		"no model":       newAudioServer(t, nil, 0),
-		"model unusable": newAudioServer(t, newFakeSpeaker(audioTone(1)), 0),
+		"no speaker":      newAudioServer(t, nil, 0),
+		"no usable model": newAudioServer(t, newFakeSpeaker(audioTone(1)), 0),
+		"agent off":       newAudioServer(t, newFakeSpeaker(audioTone(1)), 0),
 	}
-	unavailable["model unusable"].speaker.setProblem("not in Text to speech on the Task models page")
+	unavailable["no usable model"].speaker.setProblem("no model in Text to speech")
+	unavailable["agent off"].speaker.setOff("main", true)
 	for name, s := range unavailable {
 		em, conn, payload := s.connect(t, gatewayproto.CapReplyAudio)
 		ra, events := helloReplyAudio(t, payload)
@@ -426,6 +440,58 @@ func TestReplyAudio_ConnectAnswer(t *testing.T) {
 			t.Errorf("%s: chat final carries audio: %s", name, final.raw)
 		}
 		noFrameWithin(t, conn, 300*time.Millisecond)
+	}
+}
+
+// An agent with voice replies off answers in text only: its chat final
+// carries no audio key and nothing is synthesized. The switch is read for
+// each reply, so turning it back on speaks the next one. An operator client
+// (which may pick its agent per message) is offered voice replies whatever
+// the device's agent's switch, which then applies to each reply.
+func TestReplyAudio_AgentSwitch(t *testing.T) {
+	for _, role := range []string{gatewayproto.RoleNode, gatewayproto.RoleOperator} {
+		t.Run(role, func(t *testing.T) {
+			a := newAudioServer(t, newFakeSpeaker(audioTone(1)), 0)
+			a.srv.clock = burstClock{clock.Real}
+			if role == gatewayproto.RoleOperator {
+				a.speaker.setOff("main", true)
+			}
+			em := newEmulator(t)
+			em.caps, em.role = []string{gatewayproto.CapReplyAudio}, role
+			conn, resp := em.open(t, a.wsURL, "")
+			t.Cleanup(func() {
+				if err := conn.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+					t.Errorf("close: %v", err)
+				}
+			})
+			if !resp.OK {
+				t.Fatalf("connect refused: %+v", resp.Error)
+			}
+			if ra, _ := helloReplyAudio(t, resp.Payload); ra == nil || !ra.Available {
+				t.Fatalf("replyAudio = %+v, want available", ra)
+			}
+			a.speaker.setOff("main", true)
+			a.send(t, em, conn, "s1", "r1", "hi")
+			a.reply(t, em, "r1", "Hello there.")
+			if _, _, has := readTextOfRun(t, conn, "r1").chatState(t); has {
+				t.Error("a reply of an agent with voice replies off announced audio")
+			}
+			noFrameWithin(t, conn, 200*time.Millisecond)
+			if calls := a.speaker.callList(); len(calls) != 0 {
+				t.Errorf("speaker called: %+v", calls)
+			}
+
+			a.speaker.setOff("main", false)
+			a.send(t, em, conn, "s2", "r2", "hi")
+			a.reply(t, em, "r2", "Hello again.")
+			if _, audio, _ := readTextOfRun(t, conn, "r2").chatState(t); !audio {
+				t.Fatal("the reply after the switch was turned on did not announce audio")
+			}
+			decodeChunks(t, conn, "r2", 1, 4, true)
+			if calls := a.speaker.callList(); len(calls) != 1 || calls[0].text != "Hello again." {
+				t.Errorf("speaker calls = %+v", calls)
+			}
+		})
 	}
 }
 
@@ -513,7 +579,7 @@ func TestReplyAudio_StreamsPacedAfterText(t *testing.T) {
 		t.Fatalf("speaker calls = %+v", calls)
 	}
 	c := calls[0]
-	if c.agentID != "main" || c.sessionKey != "agent:main:main" || c.model != testReplyModel || c.voice != "alloy" ||
+	if c.agentID != "main" || c.sessionKey != "agent:main:main" ||
 		c.text != "Hello\nHi there, see the docs." {
 		t.Errorf("speaker call = %+v", c)
 	}
@@ -970,7 +1036,7 @@ type slotHarness struct {
 func newSlotHarness(t *testing.T, audio SpokenAudio) *slotHarness {
 	t.Helper()
 	server, client := wsPair(t)
-	srv := &Server{opts: ServerOptions{ReplyAudio: ReplyAudioOptions{Model: testReplyModel}}, clock: clock.NewFake(time.Unix(1_800_000_000, 0))}
+	srv := &Server{clock: clock.NewFake(time.Unix(1_800_000_000, 0))}
 	srv.SetReplySpeaker(newFakeSpeaker(audio))
 	lc := &liveConn{cw: newConnWriter(server), replyAudio: true}
 	t.Cleanup(func() {

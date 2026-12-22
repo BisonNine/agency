@@ -80,6 +80,8 @@
     "ccv3Hint": "Lets the agent create, edit and delete cards in the library.",
     "cogmem": "Cognitive memory",
     "cogmemHint": "The cognitive-memory suite: durable memory tools plus automatic prompt injection and consolidation. All-or-nothing — on by default. Turn off for agents that should run statelessly.",
+    "voiceReplies": "Voice replies to devices",
+    "voiceRepliesHint": "Speak replies to devices that ask for audio, using the first working model in the Text to speech list.",
     "channels": "Default Channel",
     "channelsNone": "No channels bound to this agent yet. Add a binding on the Bindings page.",
     "channelsDefault": "default (cron output goes here)",

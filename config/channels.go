@@ -314,8 +314,8 @@ type DeviceChannelConfig struct {
 	TLS          bool                `json:"tls"`
 	AllowOrigins []string            `json:"allow_origins,omitempty"`
 	AllowFrom    FlexibleStringSlice `json:"allow_from"             env:"AGENCY_CHANNELS_DEVICE_ALLOW_FROM"`
-	// ReplyAudio speaks the agent's replies to the devices that ask for it
-	// (device_reply_audio.go). Absent, or without a model, it is off.
+	// ReplyAudio is the length limit of the voice replies spoken to the
+	// devices that ask for them (device_reply_audio.go).
 	ReplyAudio *DeviceReplyAudioConfig `json:"reply_audio,omitempty"`
 }
 

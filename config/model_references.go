@@ -43,13 +43,6 @@ func (c *Config) modelRefSites() []modelRef {
 			sites = append(sites, modelRef{where: "task_models." + string(use) + "[" + *name + "]", scalar: name, role: "a task model"})
 		}
 	}
-	// A reply_audio model given by its id names no model_name: it follows
-	// the model through a rename by itself, so it is no site.
-	if ra := c.Channels.Device.ReplyAudio; ra != nil {
-		if _, byID := c.ModelNameByID(ra.Model); !byID {
-			sites = append(sites, modelRef{where: replyAudioModelSite, scalar: &ra.Model, role: "a text-to-speech model"})
-		}
-	}
 	for i := range c.Agents.List {
 		a := &c.Agents.List[i]
 		sites = append(sites,

@@ -15,7 +15,8 @@ The device channel runs its **own** HTTP listener, separate from the WebUI/admin
 can be exposed to the network without exposing the unauthenticated WebUI.
 
 - Config: `channels.device` — `enabled`, `host`, `port`, `token`, `allowed_cidrs`,
-  `external_url`, `auto_approve`, `allow_origins`, `reply_audio` (see *Voice replies*).
+  `external_url`, `auto_approve`, `allow_origins`, `reply_audio.max_seconds` (see *Voice
+  replies*).
 - Default port: `18791` (`DefaultDevicePort`). The test instance uses `8078`.
 - `allowed_cidrs` empty ⇒ any client IP (loopback always allowed); the listener is itself
   authenticated, so the allowlist is optional defense-in-depth.
@@ -326,9 +327,10 @@ forgotten once 16 newer runs were started on the connection.
 ## Voice replies
 
 A handheld device that plays audio itself can have each reply spoken by the server, as
-raw PCM sent in small `audio` events after the reply text. It is off unless the operator
-sets `channels.device.reply_audio.model`, and only a client that asks for it sees any of
-it. Implementation: `channels/device/reply_audio.go` (streams, pacing), `resample.go`,
+raw PCM sent in small `audio` events after the reply text. It is on whenever **Text to
+speech** on the Task models page has a usable model, for every agent whose `voice_replies`
+(on its `agents.list` entry; absent is on) is not `false`, and only a client that asks for
+it sees any of it. Implementation: `channels/device/reply_audio.go` (streams, pacing), `resample.go`,
 `speakable.go`; the synthesis is `AgentLoop.SpeakReply` (`agent/reply_speech.go`).
 
 ### Declaring it
@@ -345,23 +347,30 @@ Unknown caps are ignored, so declaring it is safe toward a server that does not 
 
 ### The answer in hello-ok
 
-Only a client that declared the cap gets a `replyAudio` field in hello-ok. When
-`channels.device.reply_audio.model` is set and the model can be used now:
+Only a client that declared the cap gets a `replyAudio` field in hello-ok. When **Text to
+speech** has a model that can be used now, and the agent the client's turns go to has
+voice replies on:
 
 ```jsonc
 "replyAudio":{"available":true,"format":"pcm_s16le","sampleRate":16000,"channels":1}
 ```
 
-and that client's `features.events` also lists `"audio"`. Otherwise (no model set, or the
-model cannot be used):
+and that client's `features.events` also lists `"audio"`. Otherwise (no usable model, or
+that agent has voice replies off):
 
 ```jsonc
 "replyAudio":{"available":false}
 ```
 
+The agent is known at connect only for a `node` client, which has no agent picker: it is
+the device's assigned agent, else the default (see *Agent selection*). An `operator`
+client may pick an agent for each message, so its answer depends on the models alone.
+
 `available` is decided once, at connect: a client told `false` gets no audio on that
-connection, even if the operator sets a model later (a change to `channels.device`
-rebuilds the channel and closes the connection anyway). Every other client's hello-ok is
+connection, even if the operator adds a model or switches the agent's voice replies on
+later; it learns of them when it reconnects. A client told `true` still gets text only
+for the reply of an agent whose voice replies are off when it replies (its `chat` final
+has no `audio` key), whichever agent that is. Every other client's hello-ok is
 byte-for-byte what it was before this feature; a test asserts it.
 
 ### Order: text first, then audio
@@ -498,8 +507,8 @@ synthesis fails or returns nothing usable, the stream ends with one event:
     "data":"","final":true,"error":"tts_failed" } }
 ```
 
-`seq` is the next number of the stream. The `error` is `"tts_unavailable"` instead when the
-model can no longer be used (it became unusable after the client connected). It is always
+`seq` is the next number of the stream. The `error` is `"tts_unavailable"` instead when
+**Text to speech** has no usable model any more (it changed after the client connected). It is always
 one of these fixed codes (`tts_failed`, `tts_unavailable`, `interrupted`), never the
 provider's text; the real error is logged for the operator (`Voice reply not spoken`). No
 alert is raised.
@@ -507,7 +516,8 @@ alert is raised.
 ### What is spoken
 
 Only the run's final reply is spoken, never streamed partial text or progress messages.
-These get no `"audio": true` and no `audio` event: the reply to `/cancel`, device commands
+These get no `"audio": true` and no `audio` event: the reply of an agent with voice replies
+off (and of a human agent, which is never spoken), the reply to `/cancel`, device commands
 (`/agent`, `/help`), a failed turn (error outcome), and a reply with nothing left to say
 once its markup is removed.
 
@@ -529,11 +539,13 @@ the limit. The stream then ends normally, with `final:true` on its last chunk an
 
 ### Synthesis
 
-The whole reply is synthesized, then chunked; synthesis is not streamed. It uses the
-configured model from **Text to speech** on the Task models page, through the same path as
-`agent_spawn` kind `tts`, asking the provider for raw PCM (OpenAI-style `pcm`, ElevenLabs
-`pcm_16000`; Gemini returns PCM). A model that returns another format fails with
-`tts_failed`. Audio the provider itself declares as raw PCM (`audio/L16`, as Gemini
+The whole reply is synthesized, then chunked; synthesis is not streamed. It goes down
+**Text to speech** on the Task models page in order, as `agent_spawn` kind `tts` does when
+the call names no model: a model in cooldown is skipped, each model speaks with the voice
+set for it there (`tts_defaults.voice`), and a model that fails hands on to the next. Each
+is asked for raw PCM (OpenAI-style `pcm`, ElevenLabs `pcm_16000`; Gemini returns PCM); a
+model that returns another format counts as failed and hands on too. When every model
+fails the stream ends with `tts_failed`. Audio the provider itself declares as raw PCM (`audio/L16`, as Gemini
 sends) is taken as it is. Other audio is checked, because a provider that ignores the
 format asked for and names no media type would otherwise play as noise: audio that starts
 with a WAV (`RIFF`), MP3 (`ID3`), Ogg (`OggS`) or FLAC (`fLaC`) signature, or with two
@@ -542,7 +554,7 @@ like an MPEG sync word (such as -1) is not. Synthesis starts
 only once the run's `chat` final has been queued: a reply for a connection that is closing
 is not synthesized. The call is billed to the agent that replied (its session's billing code),
 its cost counted, logged as a `Task model call` and audited like other task-model calls.
-The agent does not need `agent_spawn`'s speech permission: the operator chose the model.
+The agent does not need `agent_spawn`'s speech permission.
 
 ## Agent selection & session scope
 

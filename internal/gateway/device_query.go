@@ -109,15 +109,21 @@ func injectDeviceAgentQuerier(ch channels.Channel, al *agent.AgentLoop) {
 // ReplySpeaker: voice replies are spoken through the task-model speech path.
 type deviceReplySpeaker struct{ al *agent.AgentLoop }
 
-// ReplyAudioProblem says why model can't speak replies now; "" when it can.
-func (sp deviceReplySpeaker) ReplyAudioProblem(model string) string {
-	return sp.al.ReplyAudioProblem(model)
+// ReplyAudioProblem says why no reply can be spoken now; "" when replies
+// can be.
+func (sp deviceReplySpeaker) ReplyAudioProblem() string {
+	return sp.al.ReplyAudioProblem()
+}
+
+// VoiceRepliesOn reports whether agentID's replies are spoken.
+func (sp deviceReplySpeaker) VoiceRepliesOn(agentID string) bool {
+	return sp.al.VoiceRepliesOn(agentID)
 }
 
 // SpeakReply speaks text for agentID's reply, billed to it. The audio is
 // mono.
-func (sp deviceReplySpeaker) SpeakReply(ctx context.Context, agentID, sessionKey, model, voice, text string) (device.SpokenAudio, error) {
-	r, err := sp.al.SpeakReply(ctx, agentID, sessionKey, model, voice, text)
+func (sp deviceReplySpeaker) SpeakReply(ctx context.Context, agentID, sessionKey, text string) (device.SpokenAudio, error) {
+	r, err := sp.al.SpeakReply(ctx, agentID, sessionKey, text)
 	if err != nil {
 		return device.SpokenAudio{}, err
 	}

@@ -527,6 +527,53 @@ describe("agentsPayload", () => {
     expect(kept.agents.list[0].ccv3).toBe(true)
   })
 
+  it("toggling Voice replies to devices on Alice writes voice_replies false, and on again omits it", () => {
+    const toggle = (cfg: ReturnType<typeof parseAgentsConfig>) =>
+      // As handleToggleVoiceReplies applies it: only Alice's switch flips.
+      (
+        agentsPayload({
+          ...cfg,
+          list: (cfg.list ?? []).map((a) =>
+            a.id === "alice"
+              ? { ...a, voice_replies: a.voice_replies === false }
+              : a,
+          ),
+        }) as { agents: { list: Record<string, unknown>[] } }
+      ).agents.list
+
+    // Absent reads as on.
+    const cfg = parseAgentsConfig(loaded)
+    expect(cfg.list?.map((a) => a.voice_replies)).toEqual([true, true])
+    const off = Object.fromEntries(toggle(cfg).map((a) => [a.id, a]))
+    expect(off.alice.voice_replies).toBe(false)
+    expect(off.bob).not.toHaveProperty("voice_replies")
+    for (const id of ["alice", "bob"]) {
+      expect(off[id]).toMatchObject(unedited(id))
+    }
+
+    // Loaded off, the switch reads it; a save that does not touch it keeps
+    // it; turning it on removes the key.
+    const withOff = structuredClone(loaded)
+    Object.assign(withOff.agents.list[0], { voice_replies: false })
+    const cfgOff = parseAgentsConfig(withOff)
+    expect(cfgOff.list?.[0].voice_replies).toBe(false)
+    const kept = agentsPayload(cfgOff) as {
+      agents: { list: Record<string, unknown>[] }
+    }
+    expect(kept.agents.list[0].voice_replies).toBe(false)
+    const on = Object.fromEntries(toggle(cfgOff).map((a) => [a.id, a]))
+    expect(on.alice).not.toHaveProperty("voice_replies")
+    expect(on.alice).toMatchObject(unedited("alice"))
+
+    // An explicit true loads as on and is saved as absent (the default).
+    const withOn = structuredClone(loaded)
+    Object.assign(withOn.agents.list[0], { voice_replies: true })
+    const saved = agentsPayload(parseAgentsConfig(withOn)) as {
+      agents: { list: Record<string, unknown>[] }
+    }
+    expect(saved.agents.list[0]).not.toHaveProperty("voice_replies")
+  })
+
   it("toggling Allow classifiers writes the agent's first model, and off drops the block", () => {
     const toggle = (cfg: ReturnType<typeof parseAgentsConfig>, id: string) =>
       // As handleToggleClassifiers applies it.

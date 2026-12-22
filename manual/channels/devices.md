@@ -137,34 +137,48 @@ A handheld device that plays sound itself can have the agent's replies spoken
 by Agency: the reply text arrives as always, and then the same reply as audio.
 Only devices that ask for it get audio; nothing changes for any other device,
 including the Rabbit R1 and the Android app, which speak replies themselves.
-Voice replies are off by default.
+Voice replies are on whenever **Text to speech** has a model that can be
+used, for every agent unless you turn them off for it.
 
 ### Turn them on
 
-1. Add a speech model to **Text to speech** on the
-   [Task models](../providers/task-models.md) page, if there is none yet.
-2. In `config.json`, under `channels.device`, set `reply_audio.model` to that
-   model's name (or its 6-character id). There is no WebUI field for it yet.
+Add a speech model to **Text to speech** on the
+[Task models](../providers/task-models.md) page, if there is none yet, and
+give it a **Voice** (OpenAI-style and ElevenLabs models need one; a Gemini
+model picks its own when none is set). That is all.
+
+A reply is spoken with the first model in that list that works, in list
+order, each with its own **Voice**, exactly as an agent's own speech call
+that names no model: a model that fails, or that cannot give raw audio,
+hands on to the next. A model added to or removed from the list is used at
+once for the next reply; a device that connected while the list had no
+usable model gets voice replies once it reconnects.
+
+### Turn them off for an agent
+
+On the agent's card on the Agents page, switch off **Voice replies to
+devices**. That agent's replies then reach devices as text only. In
+`config.json` it is `"voice_replies": false` on the agent's entry under
+`agents.list`; absent means on. This switch is separate from the agent's
+**Speech (TTS)** task-model permission, which is about the agent calling
+speech itself through `agent_spawn`; voice replies need no such permission.
+A [human agent](../agents/human-agents.md)'s replies are never spoken.
+
+### Length limit
+
+| Key | Default | Meaning |
+|---|---|---|
+| `channels.device.reply_audio.max_seconds` | `120` | The longest a spoken reply may be, in seconds; `0` means no limit. A longer reply is spoken up to the last sentence that fits. A negative value is refused. |
 
 ```json
 "channels": {
   "device": {
-    "reply_audio": { "model": "tts-1", "voice": "alloy", "max_seconds": 120 }
+    "reply_audio": { "max_seconds": 120 }
   }
 }
 ```
 
-| Key | Default | Meaning |
-|---|---|---|
-| `channels.device.reply_audio.model` | empty (off) | The text-to-speech model, by name or id. It must be in **Text to speech** on the Task models page. Empty or absent turns voice replies off. |
-| `channels.device.reply_audio.voice` | empty | The voice to speak with. Empty uses the voice set for that model on the Task models page. |
-| `channels.device.reply_audio.max_seconds` | `120` | The longest a spoken reply may be, in seconds; `0` means no limit. A longer reply is spoken up to the last sentence that fits. A negative value is refused. |
-
-A save that would leave voice replies with a model that cannot speak (not in
-**Text to speech**, disabled, or on a provider that is missing or cannot do
-speech) is refused, naming the problem. Renaming the model on the **Models**
-page updates this setting with it. Changing any of these keys restarts the
-device channel, so connected devices reconnect.
+Changing it restarts the device channel, so connected devices reconnect.
 
 ### What is spoken
 
@@ -189,15 +203,19 @@ alert is raised.
 Each spoken reply is one call to the speech model, billed to the agent that
 replied, under its conversation's [billing code](../admin/billing.md), and
 shown in the logs and the audit log like other task-model calls. The agent
-does not need permission to use speech itself: you chose the model.
+does not need permission to use speech itself.
 
 ### Check up
 
 While the device listener is enabled, the [Check up](../admin/checkup.md) page
-shows a **Device voice replies** row: "Off: channels.device.reply_audio.model
-is not set.", "On for devices that ask: model tts-1, up to 120 seconds a
-reply.", or, marked for action, "Unavailable: model tts-1 (…)." with the
-problem in parentheses. Click the item to open the Task models page.
+shows a **Device voice replies** row: "Off: no Text to speech model is set on
+the Task models page.", or "On for devices that ask: model tts-1, up to 120
+seconds a reply." (with several models, all of them in the order they are
+tried), followed by "off for Alice" naming any agent with voice replies
+switched off. When the list has models but none can be used, the row is
+marked for action and names each with why, for example "No usable model:
+tts-1 (disabled on the Models page)." Click the item to open the Task models
+page.
 
 ## Encryption
 

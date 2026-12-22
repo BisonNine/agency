@@ -207,6 +207,38 @@ describe("AgentCard ignored allowed folders", () => {
   })
 })
 
+describe("AgentCard voice replies", () => {
+  it("shows the switch on by default, with its hint, and reports a flip", () => {
+    const onToggle = vi.fn()
+    renderCard({ onVoiceRepliesChange: onToggle })
+    const sw = screen.getByRole("switch", { name: "Voice replies to devices" })
+    expect(sw.getAttribute("aria-checked")).toBe("true")
+    expect(
+      screen.getByText(
+        "Speak replies to devices that ask for audio, using the first working model in the Text to speech list.",
+      ),
+    ).toBeTruthy()
+    fireEvent.click(sw)
+    expect(onToggle).toHaveBeenCalledWith(false)
+  })
+
+  it("shows the switch off when voice_replies is false", () => {
+    renderCard({ voiceReplies: false, onVoiceRepliesChange: vi.fn() })
+    expect(
+      screen
+        .getByRole("switch", { name: "Voice replies to devices" })
+        .getAttribute("aria-checked"),
+    ).toBe("false")
+  })
+
+  it("is not shown for a human agent", () => {
+    renderCard({ human: true, onVoiceRepliesChange: vi.fn() })
+    expect(
+      screen.queryByRole("switch", { name: "Voice replies to devices" }),
+    ).toBeNull()
+  })
+})
+
 describe("AgentCard knowledge bases", () => {
   const shared = [
     { name: "pentesting", path: "/opt/okf/pentesting" },

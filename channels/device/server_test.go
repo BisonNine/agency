@@ -36,6 +36,8 @@ type emulator struct {
 	priv ed25519.PrivateKey
 	// caps are the connect caps it declares (none by default).
 	caps []string
+	// role is the role it connects in; "" is node.
+	role string
 	// dialer, when set, dials instead of websocket.DefaultDialer.
 	dialer *websocket.Dialer
 }
@@ -94,11 +96,15 @@ func (e *emulator) openWith(t *testing.T, wsURL, sharedToken string, header http
 		t.Fatalf("unexpected challenge: %+v", ch)
 	}
 
+	role := e.role
+	if role == "" {
+		role = gatewayproto.RoleNode
+	}
 	signedAt := time.Now().UnixMilli()
 	b64 := func(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 	in := gatewayproto.DeviceAuthInput{
 		DeviceID: e.deviceID(), ClientID: "rabbit-r1", ClientMode: gatewayproto.ModeNode,
-		Role: gatewayproto.RoleNode, SignedAtMs: signedAt, Token: sharedToken,
+		Role: role, SignedAtMs: signedAt, Token: sharedToken,
 		Nonce: ch.Payload.Nonce, Platform: "rabbit", DeviceFamily: "r1",
 	}
 	sig := b64(ed25519.Sign(e.priv, []byte(gatewayproto.BuildDeviceAuthPayloadV3(in))))
@@ -106,7 +112,7 @@ func (e *emulator) openWith(t *testing.T, wsURL, sharedToken string, header http
 	params := gatewayproto.ConnectParams{
 		MinProtocol: 4, MaxProtocol: 4,
 		Client: gatewayproto.ClientInfo{ID: "rabbit-r1", Version: "1.0", Platform: "rabbit", DeviceFamily: "r1", Mode: gatewayproto.ModeNode},
-		Role:   gatewayproto.RoleNode,
+		Role:   role,
 		Caps:   e.caps,
 		Device: &gatewayproto.DeviceIdentity{ID: e.deviceID(), PublicKey: b64(e.pub), Signature: sig, SignedAt: signedAt, Nonce: ch.Payload.Nonce},
 	}

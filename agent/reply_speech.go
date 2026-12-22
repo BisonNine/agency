@@ -18,9 +18,9 @@ import (
 	"go.bison9.com/agent/models"
 	"go.bison9.com/agent/modelspec"
 
+	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/internal/audit"
 	"go.bison9.com/agency/logger"
-	"go.bison9.com/agency/providers"
 	toolsagents "go.bison9.com/agency/tools/agents"
 )
 
@@ -31,94 +31,108 @@ type ReplySpeech struct {
 	SampleRate int
 }
 
-// ReplyAudioProblem says why model (channels.device.reply_audio.model: a
-// model name or id) can't speak device voice replies now, from the current
-// configuration; "" when it can.
-func (al *AgentLoop) ReplyAudioProblem(model string) string {
+// ReplyAudioProblem says why no device voice reply can be spoken now, from
+// the current configuration: "" when Text to speech has a usable model.
+func (al *AgentLoop) ReplyAudioProblem() string {
 	cfg := al.GetConfig()
 	if cfg == nil {
 		return errLoopNotReady.Error()
 	}
-	return cfg.ReplyAudioModelProblem(model)
+	return cfg.VoiceReplyProblem()
 }
 
-// SpeakReply speaks a device reply's text with model (a name or id in Text
-// to speech on the Task models page) and voice (empty: the model's
-// tts_defaults voice), as agent_spawn's speech calls are made: one call on
-// the model's chain (a model in cooldown is not called), billed to agentID
-// under the billing code and origin of its session sessionKey, its cost
-// counted, logged and audited as a task-model call. The model is asked for
-// raw PCM in its API's terms; audio in any other form is refused.
-func (al *AgentLoop) SpeakReply(ctx context.Context, agentID, sessionKey, model, voiceName, text string) (*ReplySpeech, error) {
+// VoiceRepliesOn reports whether agentID's replies are spoken to the
+// devices that ask for audio (config.Config.VoiceRepliesOn), from the
+// current configuration.
+func (al *AgentLoop) VoiceRepliesOn(agentID string) bool {
+	cfg := al.GetConfig()
+	return cfg != nil && cfg.VoiceRepliesOn(agentID)
+}
+
+// SpeakReply speaks a device reply's text as an agent_spawn speech call that
+// names no model is made: down agentID's Text to speech list in order (a
+// model in cooldown is not called), each model with its tts_defaults voice,
+// until one answers with raw PCM; a model that fails, or answers in any
+// other form, hands on to the next. Each call is billed to agentID under the
+// billing code and origin of its session sessionKey, its cost counted,
+// logged and audited as a device voice reply. The model is asked for raw
+// PCM in its API's terms. agentID needs no speech grant of its own.
+func (al *AgentLoop) SpeakReply(ctx context.Context, agentID, sessionKey, text string) (*ReplySpeech, error) {
 	cfg := al.GetConfig()
 	if cfg == nil {
 		return nil, errLoopNotReady
 	}
-	if problem := cfg.ReplyAudioModelProblem(model); problem != "" {
-		return nil, errors.New(problem)
-	}
-	name := cfg.ReplyAudioModelName(model)
 	id := al.replyIdentity(ctx, agentID, sessionKey)
 	h := &taskModelHost{al: al, id: id}
-	req := toolsagents.TaskModelRequest{Kind: toolsagents.TaskKindTTS, Prompt: text, Voice: voiceName}
-	chain := providers.ModelSet(al.catalog, name).Begin(models.Chat)
+	chain := al.catalog.Set(agentID).Begin(taskPurpose(config.TaskUseTTS))
 
-	start := al.clk().Now()
-	var out *callOutput
-	var callErr error
+	var out *ReplySpeech
+	var lastErr error
 	_, _, doErr := chain.Do(ctx, func(ctx context.Context, c models.Candidate) error {
-		req.Format = pcmFormat(c.ProviderSpec.Protocol)
+		req := toolsagents.TaskModelRequest{Kind: toolsagents.TaskKindTTS, Prompt: text, Format: pcmFormat(c.ProviderSpec.Protocol)}
+		start := al.clk().Now()
 		o, err := h.call(ctx, cfg, chain, agentID, id, c.Name, &c.Spec, &c.ProviderSpec, req, nil)
 		if o != nil && o.cost != nil {
 			al.recordSpend(*o.cost)
 		}
+		var sp *ReplySpeech
+		if err == nil {
+			sp, err = replyPCM(o)
+		}
+		if err != nil && ctx.Err() != nil {
+			return ctx.Err()
+		}
+		fields := map[string]any{
+			"agent_id": agentID, "kind": toolsagents.TaskKindTTS, "use": "device voice reply", "model": c.Name,
+			"duration_ms": al.clk().Since(start).Milliseconds(),
+		}
 		if err != nil {
-			callErr = err
+			msg := redactSecrets(err.Error())
+			fields["outcome"], fields["error"] = "error", msg
+			logger.InfoCF("agent", "Task model call", fields)
+			h.audit(agentID, toolsagents.TaskKindTTS, c.Name, audit.OutcomeError, "device voice reply: "+msg)
+			lastErr = errors.New(msg)
 			return err
 		}
-		out = o
+		fields["outcome"], fields["usage"] = "ok", usageText(o.usage, nil)
+		if o.cost != nil {
+			fields["cost_usd"] = *o.cost
+		}
+		logger.InfoCF("agent", "Task model call", fields)
+		h.audit(agentID, toolsagents.TaskKindTTS, c.Name, audit.OutcomeOK,
+			fmt.Sprintf("device voice reply: %d characters, %s of audio", len([]rune(text)), pcmDuration(len(sp.PCM), sp.SampleRate)))
+		out = sp
 		return nil
 	}, models.WithClassify(taskVerdict))
-	fields := map[string]any{
-		"agent_id": agentID, "kind": toolsagents.TaskKindTTS, "use": "device voice reply", "model": name,
-		"duration_ms": al.clk().Since(start).Milliseconds(),
-	}
 
-	var err error
 	switch {
 	case doErr == nil:
-		kind, rate := audioKind(out.audioType, out.format)
-		var enc string
-		if !declaresPCM(out.audioType) {
-			// Sniffed only when the provider did not say it is PCM.
-			enc = encodedAudio(out.audio)
-		}
-		if kind == "pcm" && enc == "" {
-			pcm := out.audio[:len(out.audio)&^1]
-			fields["outcome"], fields["usage"] = "ok", usageText(out.usage, nil)
-			if out.cost != nil {
-				fields["cost_usd"] = *out.cost
-			}
-			logger.InfoCF("agent", "Task model call", fields)
-			h.audit(agentID, toolsagents.TaskKindTTS, name, audit.OutcomeOK,
-				fmt.Sprintf("device voice reply: %d characters, %s of audio", len([]rune(text)), pcmDuration(len(pcm), rate)))
-			return &ReplySpeech{PCM: pcm, SampleRate: rate}, nil
-		}
-		if enc == "" {
-			enc = orUnknownType(out.audioType)
-		}
-		err = fmt.Errorf("the model returned %s audio, not raw PCM", enc)
+		return out, nil
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
-	case callErr != nil:
-		err = errors.New(redactSecrets(callErr.Error()))
+	case lastErr != nil:
+		return nil, lastErr
 	default:
-		err = fmt.Errorf("model %s was not called: %w", name, doErr)
+		return nil, fmt.Errorf("no model in %s was called: %w", config.TaskUseTTS.Label(), doErr)
 	}
-	fields["outcome"], fields["error"] = "error", err.Error()
-	logger.InfoCF("agent", "Task model call", fields)
-	h.audit(agentID, toolsagents.TaskKindTTS, name, audit.OutcomeError, "device voice reply: "+err.Error())
-	return nil, err
+}
+
+// replyPCM is the speech a call returned as raw PCM with its rate, or why
+// it is refused: audio in any other form would be played as noise.
+func replyPCM(o *callOutput) (*ReplySpeech, error) {
+	kind, rate := audioKind(o.audioType, o.format)
+	var enc string
+	if !declaresPCM(o.audioType) {
+		// Sniffed only when the provider did not say it is PCM.
+		enc = encodedAudio(o.audio)
+	}
+	if kind == "pcm" && enc == "" {
+		return &ReplySpeech{PCM: o.audio[:len(o.audio)&^1], SampleRate: rate}, nil
+	}
+	if enc == "" {
+		enc = orUnknownType(o.audioType)
+	}
+	return nil, fmt.Errorf("the model returned %s audio, not raw PCM", enc)
 }
 
 // replyIdentity is who a device voice reply is billed to: the agent that
