@@ -314,6 +314,22 @@
 
 ### Changed
 
+- **`request_timeout` is now the most time without data for API models,
+  and every API chat call streams** (agent SDK 0.2.12). For models on the
+  `openai-chat`, `openai-responses`, `azure`, `anthropic` and
+  `anthropic-messages` protocols, a model's `request_timeout` (else
+  `agents.defaults.request_timeout`) now bounds the wait for the reply to
+  start and each pause while it arrives, not the whole call. A slow
+  reasoning model that keeps sending is no longer cut off with "context
+  deadline exceeded"; one that sends nothing for that long fails with "no
+  data from the model for 300 seconds" and falls back as a timeout did. This
+  holds for agent turns and for `agent_spawn` text calls (and image calls
+  made through chat). Every chat call to those providers now asks to stream,
+  whether or not its text is shown as it arrives; the reply is the same. An
+  endpoint that rejects `stream_options` can drop it with the model's
+  `drop_params`. CLI models, speech, transcription and the Images API keep
+  `request_timeout` as a limit on the whole call, and
+  `agents.defaults.turn_timeout` still bounds a whole turn.
 - **BREAKING: `make install` no longer builds.** Run `make build` first, as
   yourself, then `make install` (or `sudo make install` for a system
   service). With nothing built, either one stops and says so. The build needs

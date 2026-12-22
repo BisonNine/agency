@@ -50,6 +50,12 @@ type vendorServer struct {
 	// elevenAudio and geminiAudio, when set, are what ElevenLabs and
 	// Gemini speech answer.
 	elevenAudio, geminiAudio []byte
+	// gap, when set, spaces the pieces of a streamed chat reply and the
+	// bytes of OpenAI speech by it; a streamed chat reply to a request
+	// naming stall is held open after its first piece until the client
+	// gives up.
+	gap   time.Duration
+	stall string
 }
 
 func (v *vendorServer) handle(w http.ResponseWriter, r *http.Request) {
@@ -68,7 +74,8 @@ func (v *vendorServer) handle(w http.ResponseWriter, r *http.Request) {
 			status = s
 		}
 	}
-	text := v.chatText
+	text, gap := v.chatText, v.gap
+	stall := v.stall != "" && strings.Contains(body, v.stall)
 	v.mu.Unlock()
 	if status != 0 {
 		http.Error(w, `{"error":{"message":"refused"}}`, status)
@@ -84,9 +91,14 @@ func (v *vendorServer) handle(w http.ResponseWriter, r *http.Request) {
 				"url": "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes),
 			}}}
 		}
+		usage := map[string]any{"prompt_tokens": 3, "completion_tokens": 5, "total_tokens": 8}
+		if strings.Contains(body, `"stream":true`) {
+			streamChat(w, r, text, msg["images"], usage, gap, stall)
+			return
+		}
 		encodeOrFail(w, enc, map[string]any{
 			"choices": []any{map[string]any{"message": msg, "finish_reason": "stop"}},
-			"usage":   map[string]any{"prompt_tokens": 3, "completion_tokens": 5, "total_tokens": 8},
+			"usage":   usage,
 		})
 	case strings.HasSuffix(r.URL.Path, "/images/generations") && strings.Contains(body, "empty-image"):
 		encodeOrFail(w, enc, map[string]any{"data": []any{}})
@@ -94,8 +106,23 @@ func (v *vendorServer) handle(w http.ResponseWriter, r *http.Request) {
 		encodeOrFail(w, enc, map[string]any{"data": []any{map[string]any{"b64_json": base64.StdEncoding.EncodeToString(pngBytes)}}})
 	case strings.HasSuffix(r.URL.Path, "/audio/speech"):
 		w.Header().Set("Content-Type", "audio/mpeg")
-		if _, err := w.Write([]byte("ID3fake-mp3")); err != nil {
+		if gap == 0 {
+			if _, err := w.Write([]byte("ID3fake-mp3")); err != nil {
+				return
+			}
 			return
+		}
+		rc := http.NewResponseController(w)
+		for _, b := range []byte("ID3fake-mp3") {
+			if !sleepOrGone(r, gap) {
+				return
+			}
+			if _, err := w.Write([]byte{b}); err != nil {
+				return
+			}
+			if err := rc.Flush(); err != nil {
+				return
+			}
 		}
 	case strings.HasSuffix(r.URL.Path, "/audio/transcriptions"):
 		encodeOrFail(w, enc, map[string]any{"text": "hello from the audio"})
@@ -125,6 +152,65 @@ func (v *vendorServer) handle(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		http.NotFound(w, r)
+	}
+}
+
+// streamChat answers a chat request that asked to stream with SSE chunks:
+// text a word at a time, then images (when not nil), the finish reason and
+// usage, each after gap. With stall it sends the first chunk and then waits
+// for the client to give up.
+func streamChat(w http.ResponseWriter, r *http.Request, text string, images any, usage map[string]any, gap time.Duration, stall bool) {
+	var chunks []map[string]any
+	for i, word := range strings.SplitAfter(text, " ") {
+		delta := map[string]any{"content": word}
+		if i == 0 {
+			delta["role"] = "assistant"
+		}
+		chunks = append(chunks, map[string]any{"choices": []any{map[string]any{"delta": delta}}})
+	}
+	if images != nil {
+		chunks = append(chunks, map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"images": images}}}})
+	}
+	chunks = append(chunks,
+		map[string]any{"choices": []any{map[string]any{"delta": map[string]any{}, "finish_reason": "stop"}}},
+		map[string]any{"choices": []any{}, "usage": usage})
+	w.Header().Set("Content-Type", "text/event-stream")
+	rc := http.NewResponseController(w)
+	for i, c := range chunks {
+		if i > 0 && !sleepOrGone(r, gap) {
+			return
+		}
+		data, err := json.Marshal(c)
+		if err != nil {
+			return
+		}
+		if _, err := w.Write([]byte("data: " + string(data) + "\n\n")); err != nil {
+			return
+		}
+		if err := rc.Flush(); err != nil {
+			return
+		}
+		if stall {
+			<-r.Context().Done()
+			return
+		}
+	}
+	if _, err := w.Write([]byte("data: [DONE]\n\n")); err != nil {
+		return
+	}
+}
+
+// sleepOrGone waits d, or less when the client goes away; it reports
+// whether the client is still there.
+func sleepOrGone(r *http.Request, d time.Duration) bool {
+	if d <= 0 {
+		return true
+	}
+	select {
+	case <-time.After(d):
+		return true
+	case <-r.Context().Done():
+		return false
 	}
 }
 
@@ -1038,4 +1124,95 @@ func TestTranscriberSwapDuringTranscription(t *testing.T) {
 		}
 	}
 	<-done
+}
+
+// withRequestTimeout sets the request_timeout of the named models to one
+// second, the shortest a config can give.
+func withRequestTimeout(names ...string) func(*config.Config) {
+	return func(cfg *config.Config) {
+		for i := range cfg.Models {
+			if slices.Contains(names, cfg.Models[i].ModelName) {
+				cfg.Models[i].RequestTimeout = 1
+			}
+		}
+	}
+}
+
+// A text call on an API model streams, and its request_timeout is the most
+// time without data: a reply that takes longer in all than the timeout,
+// while its pieces keep coming, is not cut off.
+func TestTaskModelHost_TextCallOutlastsRequestTimeout(t *testing.T) {
+	e := newTaskHostEnv(t, withRequestTimeout("chat-a"))
+	e.vendor.chatText = "one two three four five"
+	e.vendor.gap = 250 * time.Millisecond // six gaps: 1.5s in all
+	start := time.Now()
+	res, err := e.run(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Model: "chat-a", Prompt: "write"})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed < time.Second {
+		t.Fatalf("the reply took %s, not longer than the request timeout", elapsed)
+	}
+	if res.Model != "chat-a" || res.Text != "one two three four five" || len(res.Attempts) != 0 {
+		t.Fatalf("result = %+v", res)
+	}
+	if !strings.Contains(e.vendor.lastBody(), `"stream":true`) {
+		t.Errorf("request %s did not ask to stream", e.vendor.lastBody())
+	}
+}
+
+// A text call whose reply stops arriving for request_timeout fails as a
+// timeout, in plain words, and the next model answers.
+func TestTaskModelHost_TextCallStallsPastRequestTimeout(t *testing.T) {
+	e := newTaskHostEnv(t, withRequestTimeout("chat-a"))
+	e.vendor.stall = "chat-a-wire"
+	start := time.Now()
+	res, err := e.run(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Prompt: "write"})
+	if err != nil || res.Model != "chat-b" {
+		t.Fatalf("Run = %+v, %v; want chat-b after chat-a", res, err)
+	}
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Fatalf("the stalled call returned after %s", elapsed)
+	}
+	if res == nil || len(res.Attempts) != 1 || res.Attempts[0].Error == "" ||
+		!strings.Contains(res.Attempts[0].Error, "no data from the model for 1 second") {
+		t.Fatalf("result = %+v, want the attempt's idle timeout", res)
+	}
+}
+
+// Speech keeps request_timeout as a limit on the whole call: audio that
+// trickles in past it is cut off though no gap reaches it.
+func TestTaskModelHost_SpeechKeepsTotalLimit(t *testing.T) {
+	e := newTaskHostEnv(t, withRequestTimeout("tts-1"))
+	e.vendor.gap = 150 * time.Millisecond // eleven bytes: 1.65s in all
+	res, err := e.run(t, "alice", toolsagents.TaskModelRequest{Kind: "tts", Model: "tts-1", Prompt: "say"})
+	if err == nil {
+		t.Fatalf("Run = %+v, want a failure", res)
+	}
+	if res == nil || len(res.Attempts) != 1 || !strings.Contains(res.Attempts[0].Error, "deadline exceeded") {
+		t.Fatalf("result = %+v, want the attempt's deadline", res)
+	}
+}
+
+func TestChatIdleTimed(t *testing.T) {
+	e := newTaskHostEnv(t)
+	api := &modelspec.Provider{Protocol: "openai-chat"}
+	cli := &modelspec.Provider{Protocol: "claude-cli"}
+	for _, tc := range []struct {
+		kind, alias string
+		prov        *modelspec.Provider
+		want        bool
+	}{
+		{"text", "chat-a", api, true},
+		{"text", "chat-a", &modelspec.Provider{Protocol: "anthropic"}, true},
+		{"text", "chat-a", cli, false},
+		{"image", "chat-a", api, true},  // image by chat
+		{"image", "imgapi", api, false}, // the Images API
+		{"tts", "tts-1", api, false},
+		{"stt", "whisper", api, false},
+	} {
+		if got := chatIdleTimed(e.cfg, tc.kind, tc.alias, tc.prov); got != tc.want {
+			t.Errorf("chatIdleTimed(%s, %s, %s) = %v, want %v", tc.kind, tc.alias, tc.prov.Protocol, got, tc.want)
+		}
+	}
 }

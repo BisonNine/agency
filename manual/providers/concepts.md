@@ -122,13 +122,15 @@ Some endpoints call the output limit `max_completion_tokens`. Agency sends that 
 
 ## Request timeout
 
-The request timeout is how long Agency waits for one model call.
+The request timeout is how long Agency waits for a model.
 
 1. **Request Timeout (s)** on the model (`request_timeout`), if set.
 2. Otherwise **Request timeout (s)** on the System page (`agents.defaults.request_timeout`), 300 seconds by default.
 3. If that is 0, a built-in 120 seconds.
 
-The CLI models are created with 3600 seconds, because a CLI runs a whole job of its own in one call.
+For API models (OpenAI-compatible, OpenAI Responses, Azure and Anthropic providers), Agency streams every reply, and the request timeout is the most time without any data from the model: the wait for the reply to start, and each pause while it arrives. A slow model that keeps sending can take longer in all; one that sends nothing for that long fails with "no data from the model for 300 seconds" (with your timeout), and the next model is tried.
+
+For CLI models, and for speech, transcription and image generation through the Images API, the request timeout is a limit on the whole call. The CLI models are created with 3600 seconds, because a CLI runs a whole job of its own in one call.
 
 Every turn is also bounded by **Turn timeout (s)** on the System page (`agents.defaults.turn_timeout`, 900 seconds by default), which covers all model calls and tools of the turn. It applies to CLI models too: a CLI job that should run longer than 15 minutes needs a longer turn timeout. A call that times out counts as a failure and the next model is tried. A model whose request timeout is longer than the turn timeout shows a note at its **Request Timeout (s)** field, with a link to the turn timeout.
 

@@ -130,9 +130,10 @@ func (c *streamChannel) recorded() (deltas, edits []string) {
 
 var _ channels.StreamCapable = (*streamChannel)(nil)
 
-// A provider request asks for streaming only when the turn streams: on a
-// channel that streams partial text, not on one that does not.
-func TestLoopStart_ProviderRequestStreamsOnlyForAStreamingChannel(t *testing.T) {
+// Every provider request streams, so that request_timeout is a limit on
+// time without data; only a channel that streams partial text gets the text
+// as it arrives.
+func TestLoopStart_ProviderRequestStreamsTextOnlyToAStreamingChannel(t *testing.T) {
 	t.Cleanup(logger.RedirectForTest(&safeBufLoop{}))
 	var mu sync.Mutex
 	var streamFlags []any
@@ -187,8 +188,8 @@ func TestLoopStart_ProviderRequestStreamsOnlyForAStreamingChannel(t *testing.T) 
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if !slices.Equal(streamFlags, []any{true, nil}) {
-		t.Fatalf("stream flags sent = %v, want [true <nil>] (streaming channel, then plain)", streamFlags)
+	if !slices.Equal(streamFlags, []any{true, true}) {
+		t.Fatalf("stream flags sent = %v, want [true true] (streaming channel, then plain)", streamFlags)
 	}
 	if deltas, _ := streaming.recorded(); strings.Join(deltas, "") != "Hi Alice" {
 		t.Fatalf("streamed %q", deltas)

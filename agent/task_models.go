@@ -628,7 +628,10 @@ type callOutput struct {
 func (h *taskModelHost) call(ctx context.Context, cfg *config.Config, chain *models.Chain, agentID string, id accounting.Identity, alias string, mc *modelspec.Model,
 	prov *modelspec.Provider, req toolsagents.TaskModelRequest, inputs []taskInput,
 ) (*callOutput, error) {
-	callCtx, cancel := context.WithTimeout(ctx, attemptTimeout(cfg, mc))
+	callCtx, cancel := ctx, context.CancelFunc(func() {})
+	if !chatIdleTimed(cfg, req.Kind, alias, prov) {
+		callCtx, cancel = context.WithTimeout(ctx, attemptTimeout(cfg, mc))
+	}
 	defer cancel()
 	switch req.Kind {
 	case toolsagents.TaskKindTTS:
@@ -644,6 +647,23 @@ func (h *taskModelHost) call(ctx context.Context, cfg *config.Config, chain *mod
 	default:
 		return h.chat(callCtx, cfg, chain, agentID, id, alias, mc, prov, req, inputs, false)
 	}
+}
+
+// chatIdleTimed reports whether a call of kind on model alias is a chat
+// call that streams, whose request_timeout the client already applies as
+// the most time without data (models.IdleTimedChat): such a call gets no
+// total limit here, so a reply still arriving is not cut off. Speech,
+// transcription, the Images API and CLI models keep attemptTimeout.
+func chatIdleTimed(cfg *config.Config, kind, alias string, prov *modelspec.Provider) bool {
+	switch kind {
+	case toolsagents.TaskKindTTS, toolsagents.TaskKindSTT:
+		return false
+	case toolsagents.TaskKindImage:
+		if entry, _ := cfg.TaskModels.Entry(config.TaskUseImage, alias); entry.EffectiveImageAPI() == config.ImageAPIImages {
+			return false
+		}
+	}
+	return models.IdleTimedChat(prov.Protocol)
 }
 
 // attemptTimeout is how long one model call of a task may take: the
