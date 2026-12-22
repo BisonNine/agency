@@ -788,6 +788,11 @@ func (h *taskModelHost) speak(ctx context.Context, id accounting.Identity, cfg *
 	}
 	sp, err := backend.Synthesize(ctx, id, &speech.SynthesizeRequest{Model: mc.Model, Text: req.Prompt, Voice: voiceName, Format: format})
 	if err != nil {
+		if voiceName == "" && config.SpeechNeedsVoice(prov.Protocol) {
+			// The backend refused the call for want of a voice: say where one goes.
+			err = fmt.Errorf("%w: pass voice in agent_spawn, or set Voice on %s in %s on the Task models page",
+				err, alias, config.TaskUseTTS.Label())
+		}
 		return nil, err
 	}
 	out := &callOutput{audio: sp.Audio, audioType: sp.ContentType, format: format, usage: sp.Usage, cost: sp.CostUSD}

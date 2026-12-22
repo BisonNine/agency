@@ -53,7 +53,9 @@ func (al *AgentLoop) VoiceRepliesOn(agentID string) bool {
 // names no model is made: down agentID's Text to speech list in order (a
 // model in cooldown is not called), each model with its tts_defaults voice,
 // until one answers with raw PCM; a model that fails, or answers in any
-// other form, hands on to the next. Each call is billed to agentID under the
+// other form, hands on to the next. A model whose entry sets no voice on a
+// provider that needs one (config.TaskModelsConfig.TTSVoiceMissing) is
+// skipped without a call. Each call is billed to agentID under the
 // billing code and origin of its session sessionKey, its cost counted,
 // logged and audited as a device voice reply. The model is asked for raw
 // PCM in its API's terms. agentID needs no speech grant of its own.
@@ -69,6 +71,10 @@ func (al *AgentLoop) SpeakReply(ctx context.Context, agentID, sessionKey, text s
 	var out *ReplySpeech
 	var lastErr error
 	_, _, doErr := chain.Do(ctx, func(ctx context.Context, c models.Candidate) error {
+		if cfg.TaskModels.TTSVoiceMissing(c.Name, c.ProviderSpec.Protocol) {
+			lastErr = errors.New(c.Name + ": " + config.TTSNoVoiceProblem)
+			return lastErr
+		}
 		req := toolsagents.TaskModelRequest{Kind: toolsagents.TaskKindTTS, Prompt: text, Format: pcmFormat(c.ProviderSpec.Protocol)}
 		start := al.clk().Now()
 		o, err := h.call(ctx, cfg, chain, agentID, id, c.Name, &c.Spec, &c.ProviderSpec, req, nil)

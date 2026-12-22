@@ -6,6 +6,7 @@
 package report
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -26,11 +27,23 @@ const taskModelsLink = "/task-models"
 
 // taskModelsTable is one row per list, in page order: its models in
 // fallback order and those whose provider cannot serve the use (known from
-// the protocol), highlighted.
+// the protocol), highlighted. In Text to speech, an entry that sets no voice
+// on a provider that needs one is named there too, with why.
 func taskModelsTable(cfg *config.Config) Table {
 	t := Table{Caption: "Task models", Columns: []string{"List", "Models", "Provider cannot serve"}}
 	for _, use := range config.TaskUses {
 		bad := cfg.TaskModelsUnsupported(use)
+		if use == config.TaskUseTTS {
+			bad = nil
+			for _, name := range cfg.TaskModels.ModelsFor(use) {
+				switch p := cfg.TaskModelProblem(name, use); {
+				case p == config.TTSNoVoiceProblem:
+					bad = append(bad, name+" ("+p+")")
+				case slices.Contains(cfg.TaskModelsUnsupported(use), name):
+					bad = append(bad, name)
+				}
+			}
+		}
 		if len(bad) > 0 {
 			t.Highlight = append(t.Highlight, len(t.Rows))
 		}

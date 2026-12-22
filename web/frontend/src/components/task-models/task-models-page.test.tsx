@@ -62,15 +62,16 @@ function newClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } })
 }
 
-// mockFetch answers GET with the configured block and records every PUT body.
-function mockFetch() {
+// mockFetch answers GET with data (the configured block by default) and
+// records every PUT body.
+function mockFetch(data: TaskModelsResponse = configured) {
   const puts: unknown[] = []
   const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.method === "PUT") {
       puts.push(JSON.parse(String(init.body)))
       return { ok: true, json: async () => ({ status: "ok" }) }
     }
-    return { ok: true, json: async () => structuredClone(configured) }
+    return { ok: true, json: async () => structuredClone(data) }
   })
   vi.stubGlobal("fetch", fetchMock)
   return { fetchMock, puts }
@@ -301,6 +302,91 @@ describe("TaskModelsPage", () => {
     )
     await waitFor(() => expect(puts.length).toBe(1), { timeout: 3000 })
     expect(puts[0]).toMatchObject({ echo_transcription: true, stt: [] })
+  })
+})
+
+// withVoiceModels is the configured block with "speech", whose provider
+// needs a voice, and "gemini", whose provider does not.
+function withVoiceModels(tts: TaskModelsResponse["task_models"]["tts"] = []) {
+  const data = structuredClone(configured)
+  data.task_models.tts = tts
+  data.models.push(
+    {
+      name: "speech",
+      enabled: true,
+      support: { tts: "yes" },
+      needs_voice: true,
+    },
+    { name: "gemini", enabled: true, support: { tts: "yes" } },
+  )
+  return data
+}
+
+const voiceNeeded = "This provider needs a voice. Enter one of its voice names."
+
+describe("TaskModelsPage voice for Text to speech", () => {
+  it("requires a voice where the provider needs one, and saves once it is entered", async () => {
+    const { puts } = mockFetch(withVoiceModels())
+    renderPage(newClient())
+    await screen.findByTestId("task-list-tts")
+    fireEvent.change(screen.getByLabelText("Model to add to Text to speech"), {
+      target: { value: "speech" },
+    })
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add model to Text to speech" }),
+    )
+    const voice = (await screen.findByLabelText(
+      "Voice for speech",
+    )) as HTMLInputElement
+    expect(voice.placeholder).toBe("Required for this provider")
+    expect(
+      screen.getByTestId("task-model-voice-needed-speech").textContent,
+    ).toBe(voiceNeeded)
+    await new Promise((r) => setTimeout(r, 800))
+    expect(puts).toEqual([])
+
+    fireEvent.change(voice, { target: { value: "alloy" } })
+    expect(screen.queryByTestId("task-model-voice-needed-speech")).toBeNull()
+    await waitFor(() => expect(puts.length).toBe(1), { timeout: 3000 })
+    expect((puts[0] as { tts: unknown }).tts).toEqual([
+      { model: "speech", tts_defaults: { voice: "alloy" } },
+    ])
+  })
+
+  it("leaves the voice optional where the provider needs none", async () => {
+    const { puts } = mockFetch(withVoiceModels())
+    renderPage(newClient())
+    await screen.findByTestId("task-list-tts")
+    fireEvent.change(screen.getByLabelText("Model to add to Text to speech"), {
+      target: { value: "gemini" },
+    })
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add model to Text to speech" }),
+    )
+    const voice = (await screen.findByLabelText(
+      "Voice for gemini",
+    )) as HTMLInputElement
+    expect(voice.placeholder).toBe("The model's default")
+    expect(screen.queryByText(voiceNeeded)).toBeNull()
+    await waitFor(() => expect(puts.length).toBe(1), { timeout: 3000 })
+    expect((puts[0] as { tts: unknown }).tts).toEqual([{ model: "gemini" }])
+  })
+
+  it("still saves other edits when an entry was saved without its voice, and says it needs one", async () => {
+    const { puts } = mockFetch(withVoiceModels([{ model: "speech" }]))
+    renderPage(newClient())
+    await screen.findByTestId("task-list-tts")
+    expect(
+      screen.getByTestId("task-model-voice-needed-speech").textContent,
+    ).toBe(voiceNeeded)
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove whisper from Transcription" }),
+    )
+    await waitFor(() => expect(puts.length).toBe(1), { timeout: 3000 })
+    expect(puts[0]).toMatchObject({
+      tts: [{ model: "speech" }],
+      stt: [{ model: "sonnet" }],
+    })
   })
 })
 

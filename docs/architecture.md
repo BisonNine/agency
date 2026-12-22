@@ -770,6 +770,14 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   protocol (openai-chat/-responses → `speech.NewOpenAI`, OpenRouter's JSON
   body chosen by host; `gemini` → `NewGemini`; `elevenlabs` →
   `NewElevenLabs`); the usability rules (base_url, api_key) live there only.
+  Which of those backends need a voice is `config.SpeechNeedsVoice(protocol)`
+  (OpenAI-style and ElevenLabs yes, Gemini no), the one place it is decided;
+  `voice.TestSpeechNeedsVoice_MatchesBackends` calls every backend
+  `SpeechBackend` returns with an empty voice (refused locally, before any
+  request) so the two cannot drift. A `tts` entry with no voice on such a
+  provider is a `TaskModelProblem` (`TTSNoVoiceProblem`), skipped by
+  `SpeakReply`, and refused by the store only when a save brings it about
+  (`newTTSVoiceProblems`); `GET /api/task-models` sends it as `needs_voice`.
   `gemini` and `elevenlabs` are provider protocols for task models only
   (`modelspec.TaskOnlyProtocol`: base_url optional, api_key required, no chat
   client in the model catalogue). Built-in uses read their list in order:

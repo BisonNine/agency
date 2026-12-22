@@ -129,6 +129,16 @@ func TestHandleGetTaskModels(t *testing.T) {
 	if byName["off"].Enabled || len(byName["off"].Support) != 0 {
 		t.Errorf("disabled model = %+v, want not enabled and no support judged", byName["off"])
 	}
+	// needs_voice: an OpenAI-style provider's speech needs a voice; any
+	// entry of the name counts, as the store judges it.
+	for name, want := range map[string]bool{"custom-default": true, "sonnet": false, "cc": false, "mixed": true, "off": true} {
+		if got := byName[name].NeedsVoice; got != want {
+			t.Errorf("%s needs_voice = %v, want %v", name, got, want)
+		}
+	}
+	if !strings.Contains(rec.Body.String(), `"needs_voice":true`) || strings.Contains(rec.Body.String(), `"needs_voice":false`) {
+		t.Errorf("needs_voice not sent only when true: %s", rec.Body.String())
+	}
 }
 
 // PUT replaces the block through the store and reloads; the store's refusals
@@ -189,6 +199,10 @@ func TestHandleUpdateTaskModels(t *testing.T) {
 		{"tts_defaults on stt", `{"stt":[{"model":"cc","tts_defaults":{"voice":"v"}}]}`, "Invalid task models"},
 		{"bad image_api", `{"image":[{"model":"cc","image_api":"dalle"}],"classify":[{"model":"custom-default"}]}`, `image_api must be \"chat\" or \"images\"`},
 		{"classifier model removed", `{"classify":[{"model":"cc"}]}`, "Agent Main cannot use model custom-default for its classifiers; pick a model in Classification."},
+		{
+			"tts without a needed voice", `{"tts":[{"model":"custom-default","tts_defaults":{"voice":" ","format":"pcm"}}],"classify":[{"model":"custom-default"}]}`,
+			"Model custom-default in Text to speech: this provider needs a voice. Enter one of its voice names.",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := serveTaskModels(mux, http.MethodPut, tc.body)

@@ -542,7 +542,9 @@ the limit. The stream then ends normally, with `final:true` on its last chunk an
 The whole reply is synthesized, then chunked; synthesis is not streamed. It goes down
 **Text to speech** on the Task models page in order, as `agent_spawn` kind `tts` does when
 the call names no model: a model in cooldown is skipped, each model speaks with the voice
-set for it there (`tts_defaults.voice`), and a model that fails hands on to the next. Each
+set for it there (`tts_defaults.voice`), a model with no voice whose provider needs one
+(OpenAI-style, ElevenLabs) is skipped and does not count as usable for `replyAudio`, and a
+model that fails hands on to the next. Each
 is asked for raw PCM (OpenAI-style `pcm`, ElevenLabs `pcm_16000`; Gemini returns PCM); a
 model that returns another format counts as failed and hands on too. When every model
 fails the stream ends with `tts_failed`. Audio the provider itself declares as raw PCM (`audio/L16`, as Gemini

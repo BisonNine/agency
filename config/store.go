@@ -156,6 +156,9 @@ func (s *Store) Update(fn func(cfg *Config) error) error {
 	refusals = append(refusals, newCardsOnHumanAgents(s.cur, next)...)
 	// And a classifier model the agent cannot use (classifiers.go).
 	refusals = append(refusals, newClassifierModelProblems(s.cur, next)...)
+	// And a Text to speech entry with no voice on a provider that needs one
+	// (task_models.go).
+	refusals = append(refusals, newTTSVoiceProblems(s.cur, next)...)
 
 	resolved, err := resolveConfigSecrets(next)
 	if err != nil {

@@ -1216,3 +1216,26 @@ func TestChatIdleTimed(t *testing.T) {
 		}
 	}
 }
+
+// A speech call naming no voice, on a model whose entry sets none and whose
+// provider needs one, fails as the backend refuses it, saying where a voice
+// goes; with the call's own voice it speaks. Gemini needs none.
+func TestTaskModelHost_SpeechWithoutNeededVoice(t *testing.T) {
+	e := newTaskHostEnv(t, func(c *config.Config) {
+		c.TaskModels.TTSModels = []config.TTSTaskModel{{Model: "tts-1"}, {Model: "gemini-tts"}}
+	})
+	res, err := e.run(t, "alice", toolsagents.TaskModelRequest{Kind: "tts", Model: "tts-1", Prompt: "Hello Bob"})
+	if err == nil || len(res.Attempts) != 1 || !strings.HasSuffix(res.Attempts[0].Error,
+		"voice is required: pass voice in agent_spawn, or set Voice on tts-1 in Text to speech on the Task models page") {
+		t.Errorf("no voice = %+v, %v", res, err)
+	}
+	if _, err = e.run(t, "alice", toolsagents.TaskModelRequest{Kind: "tts", Model: "tts-1", Prompt: "Hello Bob", Voice: "nova"}); err != nil {
+		t.Errorf("with the call's voice: %v", err)
+	}
+	if body := e.vendor.lastBody(); !strings.Contains(body, `"voice":"nova"`) {
+		t.Errorf("speech body = %s, want the call's voice", body)
+	}
+	if _, err = e.run(t, "alice", toolsagents.TaskModelRequest{Kind: "tts", Model: "gemini-tts", Prompt: "Hello"}); err != nil {
+		t.Errorf("gemini without a voice: %v", err)
+	}
+}

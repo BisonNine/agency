@@ -208,3 +208,41 @@ func (v *vendorServer) bodiesSince(n int) []string {
 	defer v.mu.Unlock()
 	return append([]string(nil), v.bodies[n:]...)
 }
+
+// A model whose entry sets no voice on a provider that needs one is skipped
+// without a call: tts-1 (OpenAI-style, no voice) is passed over for
+// gemini-tts, which needs none. With only such models, nothing is called,
+// the reply fails saying why, and ReplyAudioProblem (what hello-ok answers
+// replyAudio from) is set.
+func TestSpeakReply_SkipsEntryWithoutNeededVoice(t *testing.T) {
+	e := newTaskHostEnv(t, func(c *config.Config) {
+		c.TaskModels.TTSModels = []config.TTSTaskModel{{Model: "tts-1"}, {Model: "gemini-tts"}}
+	})
+	e.sync()
+	ctx := context.Background()
+	before := len(e.vendor.calls())
+	sp, err := e.al.SpeakReply(ctx, "alice", "agent:alice:main", "Hello")
+	if err != nil || sp.SampleRate != 16000 {
+		t.Fatalf("SpeakReply = %+v, %v; want gemini-tts's PCM", sp, err)
+	}
+	if calls := e.vendor.calls()[before:]; len(calls) != 1 || !strings.Contains(calls[0], ":generateContent") {
+		t.Errorf("calls = %v, want gemini-tts only", calls)
+	}
+	if got := e.al.ReplyAudioProblem(); got != "" {
+		t.Errorf("ReplyAudioProblem with gemini-tts usable = %q", got)
+	}
+
+	e.cfg.TaskModels.TTSModels = []config.TTSTaskModel{{Model: "tts-1"}, {Model: "eleven", TTSDefaults: &config.TTSDefaults{Format: "pcm_16000"}}}
+	e.sync()
+	before = len(e.vendor.calls())
+	if _, err = e.al.SpeakReply(ctx, "alice", "agent:alice:main", "Hello"); err == nil ||
+		err.Error() != "eleven: no voice is set, and this provider needs one" {
+		t.Errorf("SpeakReply with no usable model = %v", err)
+	}
+	if calls := e.vendor.calls()[before:]; len(calls) != 0 {
+		t.Errorf("models without a voice were called: %v", calls)
+	}
+	if got := e.al.ReplyAudioProblem(); got != "no usable model in Text to speech" {
+		t.Errorf("ReplyAudioProblem = %q, want no usable model", got)
+	}
+}

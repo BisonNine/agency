@@ -15,7 +15,7 @@ order: the top model is tried first, and when it fails the next one is.
 |---|---|---|
 | **Generate text** | `text` | Writes text from a prompt: writes, translates or summarises for an agent. See [Agents using task models](#agents-using-task-models). |
 | **Generate images** | `image` | Makes or edits images from a prompt, for an agent. Each row has **Images through** (`image_api`): **Chat (image output)** (`chat`, the default: a chat call that returns images, as Gemini image models do) or **Images API** (`images`: OpenAI-style `/images/generations` and `/images/edits`; OpenRouter's `/images`, which can't edit). |
-| **Text to speech** | `tts` | Speaks text aloud, for an agent. Each row has **Voice** and **Format**, the defaults a speech call uses (`tts_defaults`). |
+| **Text to speech** | `tts` | Speaks text aloud, for an agent. Each row has **Voice** and **Format**, the defaults a speech call uses (`tts_defaults`). OpenAI-style and ElevenLabs models need a **Voice**; see [Choosing a voice](#choosing-a-voice). |
 | **Transcription** | `stt` | Turns incoming voice messages and audio into text, and transcribes audio for an agent. See [Voice messages and transcription](../channels/voice.md). While it is empty, voice messages are not transcribed. |
 | **Describe images** | `vision` | Describes images in text for an agent whose model can't see them. See [Describe images](#describe-images). While it is empty, images are not described. |
 | **Classification** | `classify` | The models an agent's **Classifier model** can be. See [Classifiers](../agents/classifiers.md). While it is empty, classifiers can't run. |
@@ -167,7 +167,24 @@ Each row of **Text to speech** has a **Voice** field and a **Format** field.
 saved as that entry's `tts_defaults`. An agent can ask for another voice or
 format on a single call (`voice` and `format` in `agent_spawn`).
 
-The voice must be one the model offers, and each model has its own set:
+Whether **Voice** may be left blank depends on the provider:
+
+- **OpenAI-style providers** (protocol `openai-chat` or `openai-responses`:
+  OpenAI, OpenRouter, xAI and others) and **ElevenLabs** need a voice. The
+  field's placeholder says "Required for this provider", and the page does
+  not save the entry until a voice is entered ("This provider needs a
+  voice. Enter one of its voice names."). A save through the API is refused
+  the same way. A model without one can still speak for an agent that names
+  a `voice` in `agent_spawn`, but not for [device voice
+  replies](../channels/devices.md#voice-replies), and Check up says so.
+- **Gemini** (protocol `gemini`, Google's own API) needs none: left blank,
+  the model picks its own voice. A Gemini model reached through OpenRouter is
+  on an OpenAI-style provider, so it needs one.
+
+The voice must be a name that exists on that model, and each model has its
+own set. `alloy`, used in the examples on this page, is one of OpenAI's
+voices (for `tts-1` and `gpt-4o-mini-tts`); it means nothing to another
+vendor's model. Some examples:
 
 | Model | Example voices |
 |---|---|
@@ -320,7 +337,9 @@ in the list and why, when the list has models but none can be used (disabled,
 not on the Models page, a provider that can't serve it or lacks its key). A
 disabled transcription model raises no alert. The full report has a **Task
 models** table: one row per list with its models in order and the ones whose
-provider can't serve it.
+provider can't serve it. In **Text to speech** that column also names a model
+that has no voice where its provider needs one, for example "tts-1 (no voice
+is set, and this provider needs one)".
 
 ## Related pages
 

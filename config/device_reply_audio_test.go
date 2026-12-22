@@ -28,12 +28,15 @@ func TestDeviceReplyAudioMaxSeconds(t *testing.T) {
 }
 
 // replyAudioTestConfig has a speech model "tts", a disabled one "tts-off"
-// and a CLI model "cc", whose provider can't speak.
+// (both OpenAI-style, which need a voice), a Gemini one "gemini-tts", which
+// needs none, and a CLI model "cc", whose provider can't speak.
 func replyAudioTestConfig() *Config {
 	cfg := taskModelsTestConfig()
+	cfg.Providers = append(cfg.Providers, modelspec.Provider{Name: "google", Protocol: modelspec.GeminiProtocol, APIKey: "gk-test-0123456789"})
 	cfg.Models = append(cfg.Models,
 		modelspec.Model{ModelName: "tts", Model: "gpt-4o-mini-tts", Provider: "openai", Enabled: true},
 		modelspec.Model{ModelName: "tts-off", Model: "tts-1", Provider: "openai", Enabled: false},
+		modelspec.Model{ModelName: "gemini-tts", Model: "gemini-tts", Provider: "google", Enabled: true},
 	)
 	return cfg
 }
@@ -48,8 +51,10 @@ func TestVoiceReplyProblem(t *testing.T) {
 		{"empty", nil, "no model in Text to speech"},
 		{"blank entry only", []TTSTaskModel{{Model: " "}}, "no model in Text to speech"},
 		{"none usable", []TTSTaskModel{{Model: "tts-off"}, {Model: "cc"}, {Model: "ghost"}}, "no usable model in Text to speech"},
-		{"usable first", []TTSTaskModel{{Model: "tts"}}, ""},
-		{"usable second", []TTSTaskModel{{Model: "tts-off"}, {Model: "tts"}}, ""},
+		{"usable first", []TTSTaskModel{{Model: "tts", TTSDefaults: &TTSDefaults{Voice: "alloy"}}}, ""},
+		{"usable second", []TTSTaskModel{{Model: "tts-off"}, {Model: "tts", TTSDefaults: &TTSDefaults{Voice: "alloy"}}}, ""},
+		{"no voice where one is needed", []TTSTaskModel{{Model: "tts", TTSDefaults: &TTSDefaults{Format: "pcm"}}}, "no usable model in Text to speech"},
+		{"gemini needs no voice", []TTSTaskModel{{Model: "tts"}, {Model: "gemini-tts"}}, ""},
 	} {
 		cfg := replyAudioTestConfig()
 		cfg.TaskModels.TTSModels = c.tts

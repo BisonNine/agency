@@ -150,7 +150,9 @@ model picks its own when none is set). That is all.
 A reply is spoken with the first model in that list that works, in list
 order, each with its own **Voice**, exactly as an agent's own speech call
 that names no model: a model that fails, or that cannot give raw audio,
-hands on to the next. A model added to or removed from the list is used at
+hands on to the next. A model with no **Voice** whose provider needs one is
+passed over without being called; when no other model can be used, voice
+replies are off. A model added to or removed from the list is used at
 once for the next reply; a device that connected while the list had no
 usable model gets voice replies once it reconnects.
 
@@ -214,7 +216,8 @@ seconds a reply." (with several models, all of them in the order they are
 tried), followed by "off for Alice" naming any agent with voice replies
 switched off. When the list has models but none can be used, the row is
 marked for action and names each with why, for example "No usable model:
-tts-1 (disabled on the Models page)." Click the item to open the Task models
+tts-1 (disabled on the Models page)." or "No usable model: tts-1 (no voice
+is set, and this provider needs one)." Click the item to open the Task models
 page.
 
 ## Encryption

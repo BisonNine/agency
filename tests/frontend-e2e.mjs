@@ -1875,7 +1875,9 @@ if (useGroup("U", "Task models page — six lists: add, reorder, list settings, 
         // only takes a speech model.
         const kind = grants.find((k) => want[k] && A && (k !== "stt" || isSpeech(enabled.find((o) => o.name === A))))
         if (kind) {
-          r = await tmPut({ ...s, [kind]: [{ model: A }] })
+          // A Text to speech entry carries a voice: A's provider may need one.
+          const entry = kind === "tts" ? { model: A, tts_defaults: { voice: "alloy" } } : { model: A }
+          r = await tmPut({ ...s, [kind]: [entry] })
           assert(r.status === 200, `adding ${A} to ${kind} = ${r.status}`)
           ;({ close, page } = await open("/agents"))
           await select(page)

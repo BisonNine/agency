@@ -422,3 +422,59 @@ func TestTranscribe_OGAVoiceNoteToOpenRouter(t *testing.T) {
 		t.Errorf("input_audio = %v, want format ogg", body["input_audio"])
 	}
 }
+
+// config.SpeechNeedsVoice says, by protocol, which speech backends need a
+// voice. It must match the backends SpeechBackend really chooses: each one,
+// for every protocol, is asked to speak with no voice; a backend that needs
+// one refuses before sending anything, one that does not sends the request.
+// A protocol with no speech backend needs no voice.
+func TestSpeechNeedsVoice_MatchesBackends(t *testing.T) {
+	var mu sync.Mutex
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		hits++
+		mu.Unlock()
+		http.Error(w, "test server", http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	sent := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return hits
+	}
+	backends := 0
+	for _, protocol := range modelspec.Protocols() {
+		p := modelspec.Provider{Name: "p", Protocol: protocol, BaseURL: srv.URL, APIKey: "k"}
+		backend, problem := SpeechBackendWith(&p, speech.WithHTTPClient(srv.Client()))
+		if problem != "" {
+			if config.SpeechNeedsVoice(protocol) {
+				t.Errorf("%s has no speech backend (%s) but SpeechNeedsVoice says it needs a voice", protocol, problem)
+			}
+			continue
+		}
+		backends++
+		before := sent()
+		_, err := backend.Synthesize(t.Context(), testIdentity, &speech.SynthesizeRequest{Model: "m", Text: "Hello Bob"})
+		refused := sent() == before
+		if err == nil {
+			t.Fatalf("%s: speech against the failing test server succeeded", protocol)
+		}
+		if refused && !strings.Contains(err.Error(), "voice is required") {
+			t.Errorf("%s: refused before sending for another reason: %v", protocol, err)
+		}
+		if got := config.SpeechNeedsVoice(protocol); got != refused {
+			t.Errorf("SpeechNeedsVoice(%s) = %v, but the backend refused a call with no voice: %v (%v)", protocol, got, refused, err)
+		}
+		if refused {
+			before = sent()
+			_, _ = backend.Synthesize(t.Context(), testIdentity, &speech.SynthesizeRequest{Model: "m", Text: "Hello Bob", Voice: "v"}) //nolint:errcheck // only whether it was sent matters
+			if sent() == before {
+				t.Errorf("%s: a call with a voice was not sent either", protocol)
+			}
+		}
+	}
+	if backends < 3 {
+		t.Errorf("only %d protocols have a speech backend; want OpenAI-style, Gemini and ElevenLabs at least", backends)
+	}
+}

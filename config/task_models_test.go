@@ -525,7 +525,20 @@ func TestTaskModelProblem(t *testing.T) {
 		modelspec.Model{ModelName: "orphan", Model: "x", Provider: "gone", Enabled: true},
 	)
 	cfg.Providers = append(cfg.Providers, modelspec.Provider{Name: "el", Protocol: modelspec.ElevenLabsProtocol, APIKey: "k"})
-	cfg.Models = append(cfg.Models, modelspec.Model{ModelName: "scribe", Model: "scribe_v1", Provider: "el", Enabled: true})
+	cfg.Providers = append(cfg.Providers, modelspec.Provider{Name: "google", Protocol: modelspec.GeminiProtocol, APIKey: "k"})
+	cfg.Models = append(cfg.Models,
+		modelspec.Model{ModelName: "scribe", Model: "scribe_v1", Provider: "el", Enabled: true},
+		modelspec.Model{ModelName: "voiced", Model: "tts-1", Provider: "openai", Enabled: true},
+		modelspec.Model{ModelName: "gem", Model: "gemini-tts", Provider: "google", Enabled: true},
+	)
+	// Text to speech entries: a voice where one is set; m and scribe set
+	// none, which their providers need; Gemini needs none.
+	cfg.TaskModels.TTSModels = []TTSTaskModel{
+		{Model: "m", TTSDefaults: &TTSDefaults{Format: "mp3"}},
+		{Model: "scribe"},
+		{Model: "voiced", TTSDefaults: &TTSDefaults{Voice: "alloy"}},
+		{Model: "gem"},
+	}
 	for _, tc := range []struct {
 		name string
 		use  TaskUse
@@ -538,6 +551,10 @@ func TestTaskModelProblem(t *testing.T) {
 		{"orphan", TaskUseVision, "provider not configured"},
 		{"scribe", TaskUseVision, "its provider can't serve Describe images"},
 		{"scribe", TaskUseSTT, ""},
+		{"m", TaskUseTTS, "no voice is set, and this provider needs one"},
+		{"scribe", TaskUseTTS, "no voice is set, and this provider needs one"},
+		{"voiced", TaskUseTTS, ""},
+		{"gem", TaskUseTTS, ""},
 	} {
 		if got := cfg.TaskModelProblem(tc.name, tc.use); got != tc.want {
 			t.Errorf("TaskModelProblem(%s, %s) = %q, want %q", tc.name, tc.use, got, tc.want)
@@ -593,5 +610,73 @@ func TestTaskModels_EntriesDoNotShareTheConfig(t *testing.T) {
 	tm.Entries(TaskUseTTS)[0].TTSDefaults.Voice = "changed"
 	if tm.TTSModels[0].TTSDefaults.Voice != "alloy" {
 		t.Error("an Entries result reached into the config")
+	}
+}
+
+// Only OpenAI-style and ElevenLabs speech needs a voice; Gemini and every
+// protocol with no speech API do not.
+func TestSpeechNeedsVoice(t *testing.T) {
+	for protocol, want := range map[string]bool{
+		"openai-chat": true, "openai-responses": true, modelspec.ElevenLabsProtocol: true,
+		modelspec.GeminiProtocol: false, "anthropic": false, "claude-cli": false, HumanProtocol: false, "": false,
+	} {
+		if got := SpeechNeedsVoice(protocol); got != want {
+			t.Errorf("SpeechNeedsVoice(%q) = %v, want %v", protocol, got, want)
+		}
+	}
+}
+
+// A save that adds a Text to speech entry with no voice on a provider that
+// needs one, or clears the voice of one, is refused; Gemini needs none. A
+// config that already has such an entry keeps loading and saving unrelated
+// changes, and the save that sets the voice is accepted.
+func TestStoreUpdate_TTSVoiceNeeded(t *testing.T) {
+	cfg := taskModelsTestConfig()
+	cfg.Providers = append(cfg.Providers, modelspec.Provider{Name: "google", Protocol: modelspec.GeminiProtocol, APIKey: "gk-test-0123456789"})
+	cfg.Models = append(cfg.Models, modelspec.Model{ModelName: "gem", Model: "gemini-tts", Provider: "google", Enabled: true})
+	s := storeFor(t, cfg)
+	const refusal = "Model m in Text to speech: this provider needs a voice. Enter one of its voice names."
+
+	for name, entry := range map[string]TTSTaskModel{
+		"no defaults": {Model: "m"},
+		"format only": {Model: "m", TTSDefaults: &TTSDefaults{Format: "mp3"}},
+		"blank voice": {Model: "m", TTSDefaults: &TTSDefaults{Voice: "  "}},
+	} {
+		err := s.Update(func(c *Config) error {
+			c.TaskModels.TTSModels = []TTSTaskModel{entry}
+			return nil
+		})
+		var ve *ValidationError
+		if !errors.As(err, &ve) || !strings.Contains(err.Error(), refusal) {
+			t.Errorf("%s: Update = %v, want refused", name, err)
+		}
+	}
+	if err := s.Update(func(c *Config) error {
+		c.TaskModels.TTSModels = []TTSTaskModel{{Model: "m", TTSDefaults: &TTSDefaults{Voice: "alloy"}}, {Model: "gem"}}
+		return nil
+	}); err != nil {
+		t.Fatalf("a voice on m and none on gem was refused: %v", err)
+	}
+	if err := s.Update(func(c *Config) error {
+		c.TaskModels.TTSModels[0].TTSDefaults = nil
+		return nil
+	}); err == nil || !strings.Contains(err.Error(), refusal) {
+		t.Errorf("clearing m's voice = %v, want refused", err)
+	}
+
+	// Already in the file: loads, and an unrelated save goes through.
+	cfg.TaskModels.TTSModels = []TTSTaskModel{{Model: "m"}}
+	s = storeFor(t, cfg)
+	if err := s.Update(func(c *Config) error {
+		c.TaskModels.TextModels = []TaskModelRef{{Model: "sonnet"}}
+		return nil
+	}); err != nil {
+		t.Fatalf("an unrelated save with the problem already there was refused: %v", err)
+	}
+	if err := s.Update(func(c *Config) error {
+		c.TaskModels.TTSModels[0].TTSDefaults = &TTSDefaults{Voice: "alloy"}
+		return nil
+	}); err != nil {
+		t.Fatalf("the save that sets the voice was refused: %v", err)
 	}
 }

@@ -116,10 +116,16 @@ func TestAssessment_AnySenderSkipsAuthenticatedChannels(t *testing.T) {
 
 // TestAssessment_ReplyAudioRow: with the device listener on, a row says
 // whether device voice replies are on, with which Text to speech models and
-// for which agents not; a list whose models can't speak is marked, with why.
+// for which agents not; a list whose models can't speak is marked, with why
+// (an entry with no voice on a provider that needs one can't).
 // Off for want of a model is a state, not a finding.
 func TestAssessment_ReplyAudioRow(t *testing.T) {
 	zero := 0
+	// voiced is a Text to speech entry with a voice: the OpenAI provider's
+	// speech needs one.
+	voiced := func(model string) config.TTSTaskModel {
+		return config.TTSTaskModel{Model: model, TTSDefaults: &config.TTSDefaults{Voice: "alloy"}}
+	}
 	cases := []struct {
 		name       string
 		tts        []config.TTSTaskModel
@@ -129,23 +135,23 @@ func TestAssessment_ReplyAudioRow(t *testing.T) {
 		wantStatus string
 	}{
 		{"no model", nil, nil, nil, "", "Off: no Text to speech model is set on the Task models page."},
-		{"on", []config.TTSTaskModel{{Model: "GPT"}}, nil, nil, "", "On for devices that ask: model GPT, up to 120 seconds a reply."},
-		{"no limit", []config.TTSTaskModel{{Model: "GPT"}}, &zero, nil, "", "On for devices that ask: model GPT, no length limit."},
+		{"on", []config.TTSTaskModel{voiced("GPT")}, nil, nil, "", "On for devices that ask: model GPT, up to 120 seconds a reply."},
+		{"no limit", []config.TTSTaskModel{voiced("GPT")}, &zero, nil, "", "On for devices that ask: model GPT, no length limit."},
 		{
 			"unusable skipped",
-			[]config.TTSTaskModel{{Model: "Claude CLI"}, {Model: "GPT"}, {Model: "GPT Old"}},
+			[]config.TTSTaskModel{{Model: "Claude CLI"}, voiced("GPT"), {Model: "GPT Old"}},
 			nil, nil,
 			"", "On for devices that ask: model GPT, up to 120 seconds a reply.",
 		},
 		{
 			"two models",
-			[]config.TTSTaskModel{{Model: "Voice"}, {Model: "GPT"}},
+			[]config.TTSTaskModel{voiced("Voice"), voiced("GPT")},
 			nil, nil,
 			"", "On for devices that ask: models Voice, GPT in that order, up to 120 seconds a reply.",
 		},
 		{
 			"agents off",
-			[]config.TTSTaskModel{{Model: "GPT"}},
+			[]config.TTSTaskModel{voiced("GPT")},
 			nil,
 			[]string{"alice", "bob"},
 			"", "On for devices that ask: model GPT, up to 120 seconds a reply; off for Alice, Bob.",
@@ -155,6 +161,18 @@ func TestAssessment_ReplyAudioRow(t *testing.T) {
 			[]config.TTSTaskModel{{Model: "Claude CLI"}, {Model: "GPT Old"}},
 			nil, nil,
 			"*", "No usable model: Claude CLI (its provider can't serve Text to speech), GPT Old (disabled on the Models page).",
+		},
+		{
+			"no voice skipped",
+			[]config.TTSTaskModel{{Model: "Voice"}, voiced("GPT")},
+			nil, nil,
+			"", "On for devices that ask: model GPT, up to 120 seconds a reply.",
+		},
+		{
+			"no voice anywhere",
+			[]config.TTSTaskModel{{Model: "Voice", TTSDefaults: &config.TTSDefaults{Format: "pcm"}}},
+			nil, nil,
+			"*", "No usable model: Voice (no voice is set, and this provider needs one).",
 		},
 	}
 	for _, c := range cases {

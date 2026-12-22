@@ -123,7 +123,9 @@
   whenever **Text to speech** on the Task models page has a usable model: a
   reply is spoken with the first model in that list that works, in order,
   each with its own voice, as an `agent_spawn` speech call that names no
-  model. A new switch on each agent's card, **Voice replies to devices**
+  model. A model with no voice whose provider needs one is passed over and
+  does not count as usable: with no other model, hello-ok answers
+  `{"available":false}` and the Check up row says why. A new switch on each agent's card, **Voice replies to devices**
   (`voice_replies` on the agent's `agents.list` entry; absent means on),
   turns them off for that agent, whose replies then go as text only; it is
   separate from the agent's **Speech (TTS)** task-model permission, which
@@ -620,6 +622,25 @@
 
 ### Fixed
 
+- **A Text to speech model whose provider needs a voice can no longer be
+  left without one.** OpenAI-style providers (protocol `openai-chat` or
+  `openai-responses`: OpenAI, OpenRouter, xAI) and ElevenLabs refuse a
+  speech call that names no voice; only Gemini picks its own. The Task
+  models page said "The model's default" in every **Voice** field and saved
+  such an entry without a voice, so it could never speak unless the agent
+  named a `voice` in `agent_spawn`. For those providers the **Voice**
+  placeholder now reads "Required for this provider", and the page does not
+  save the entry until a voice is entered ("This provider needs a voice.
+  Enter one of its voice names."). `PUT /api/task-models` and every other
+  save refuse a `task_models.tts` entry added or changed into that state
+  ("Model <name> in Text to speech: this provider needs a voice. Enter one
+  of its voice names."); a configuration that already has one still loads
+  and saves other changes. `GET /api/task-models` gives each model a new
+  `needs_voice` field (present when true). Check up names such a model in
+  the **Text to speech** row of the Task models table and in the **Device
+  voice replies** row, with "no voice is set, and this provider needs one".
+  An `agent_spawn` speech call refused for want of a voice now says to pass
+  `voice` or set the model's **Voice** on the Task models page.
 - **Output tokens and cost were too low for reasoning models on xAI's chat
   completions endpoint** (agent SDK 0.2.13). xAI reports reasoning tokens
   apart from `completion_tokens`, and only the latter was counted, though

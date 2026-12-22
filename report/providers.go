@@ -181,7 +181,8 @@ func collectProviders(_ context.Context, cfg *config.Config, _ Environment) Sect
 			{
 				Title: "Task models",
 				Notes: []string{"Models used for single calls without tools, in fallback order within each use. " +
-					"\"Provider cannot serve\" is judged from the provider's protocol."},
+					"\"Provider cannot serve\" is judged from the provider's protocol and, for Text to speech, " +
+					"from whether a voice is set where the provider needs one."},
 				Tables: []Table{taskModelsTable(cfg)},
 			},
 		},
