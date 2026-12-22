@@ -151,11 +151,14 @@ type liveConn struct {
 	ended []string
 
 	// replyAudio: the client declared CapReplyAudio and hello-ok told it
-	// voice replies are available. audio holds its voice replies not yet
+	// voice replies are available; audioLead is how far its audio may run
+	// ahead of playing time, the buffer its cap declared (set once, at
+	// connect). audio holds its voice replies not yet
 	// done, in the order they go out, each counted in audioWG; audioClosed,
 	// set when the connection ends, lets no new one start; audioPlayhead is
 	// when the audio sent so far ends playing (pacing). Guarded by mu.
 	replyAudio    bool
+	audioLead     time.Duration
 	audio         []*audioStream
 	audioClosed   bool
 	audioWG       sync.WaitGroup
@@ -714,7 +717,7 @@ func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
 	// Register before hello-ok, so a device removed (DisconnectDevice) or a
 	// channel stopped (CloseAll) once the client has seen hello-ok always
 	// finds this connection.
-	lc := &liveConn{cw: cw, deviceID: hello.deviceID, chatID: hello.chatID, tokens: hello.tokens, replyAudio: hello.replyAudio}
+	lc := &liveConn{cw: cw, deviceID: hello.deviceID, chatID: hello.chatID, tokens: hello.tokens, replyAudio: hello.replyAudio, audioLead: hello.audioLead}
 	if !s.register(lc) {
 		cw.closeWith(websocket.CloseGoingAway, "server shutdown")
 		return
@@ -754,8 +757,10 @@ type handshakeOK struct {
 	role     string
 	scopes   []string
 	tokens   []string // device tokens handed out in hello-ok
-	// replyAudio: hello-ok told the client voice replies are available.
+	// replyAudio: hello-ok told the client voice replies are available;
+	// audioLead: the buffer its reply-audio cap declared.
 	replyAudio bool
+	audioLead  time.Duration
 }
 
 // handshake validates the first frame and returns either a hello-ok or a failure.
@@ -872,9 +877,11 @@ func (s *Server) handshake(r *http.Request, connID, nonce string, raw []byte) (*
 	for _, t := range hello.Auth.DeviceTokens {
 		tokens = append(tokens, t.DeviceToken)
 	}
+	leadSeconds, _ := gatewayproto.ReplyAudioSeconds(p.Caps)
 	return &handshakeOK{
 		id: req.ID, payload: hello, deviceID: paired.DeviceID, chatID: "device:" + paired.DeviceID, role: role, scopes: paired.Scopes, tokens: tokens,
 		replyAudio: hello.ReplyAudio != nil && hello.ReplyAudio.Available,
+		audioLead:  time.Duration(leadSeconds) * time.Second,
 	}, nil
 }
 
@@ -1071,7 +1078,10 @@ func (s *Server) buildHelloOk(ctx context.Context, connID string, paired *Paired
 	// picker, so its turns go to deviceAgentFor's agent, whose switch
 	// decides; an operator client may pick an agent for each message, so
 	// for it the switch is applied to each reply alone.
-	if p != nil && slices.Contains(p.Caps, gatewayproto.CapReplyAudio) {
+	if p == nil {
+		return hello
+	}
+	if _, ok := gatewayproto.ReplyAudioSeconds(p.Caps); ok {
 		var agentID string
 		if role == gatewayproto.RoleNode {
 			agentID, _ = s.deviceAgentFor(paired.DeviceID, paired) //nolint:errcheck // no agent: decided per reply

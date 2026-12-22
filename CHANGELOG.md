@@ -110,16 +110,18 @@
 ### Added
 
 - **Voice replies for handheld devices.** A device can have each reply spoken
-  by Agency as raw audio after the text. It asks by adding `"reply-audio"` to
-  the `caps` of its `connect` request; hello-ok then answers in a new
+  by Agency as raw audio after the text. It asks by stating how many seconds
+  of audio it can buffer, as `"reply-audio=N"` in the `caps` of its `connect`
+  request (a whole number of seconds from 1, capped at 120; no such entry, a
+  bare `"reply-audio"`, or an invalid number means no audio); hello-ok then answers in a new
   `replyAudio` field (`{"available":true,"format":"pcm_s16le","sampleRate":16000,"channels":1}`,
   or `{"available":false}`) and lists `audio` in `features.events`. For such
   a device the `chat` final event carries `"audio": true` when the reply will
   be spoken, followed by `audio` events (`runId`, `seq`, `format`,
   `sampleRate`, base64 `data`, `final`, and `error` on a stream that ends
-  without its audio) of at most 8000 bytes of 16 kHz mono PCM each, paced to
-  playing speed after a head start of 2.5 seconds (the first 10 chunks at
-  once), one reply's audio at a time; `chat.abort` and `/cancel` stop
+  without its audio) of at most 8000 bytes of 16 kHz mono PCM each, sent up
+  to the device's N seconds ahead of playing speed (a reply shorter than N
+  goes at once), one reply's audio at a time; `chat.abort` and `/cancel` stop
   them, and a run they stopped is never spoken. Voice replies are on
   whenever **Text to speech** on the Task models page has a usable model: a
   reply is spoken with the first model in that list that works, in order,

@@ -5,6 +5,11 @@
 
 package gatewayproto
 
+import (
+	"strconv"
+	"strings"
+)
+
 // ClientInfo is the client block of ConnectParams.
 type ClientInfo struct {
 	ID              string `json:"id"`
@@ -72,9 +77,39 @@ type HelloOk struct {
 	ReplyAudio *HelloReplyAudio `json:"replyAudio,omitempty"`
 }
 
-// CapReplyAudio is the connect cap a client declares when it plays voice
-// replies: audio events in the format HelloReplyAudio names.
+// CapReplyAudio names the connect cap a client declares when it plays voice
+// replies (audio events in the format HelloReplyAudio names): it is sent as
+// "reply-audio=N", N the whole seconds of audio the client can buffer. The
+// server sends at most that much ahead of playing time.
 const CapReplyAudio = "reply-audio"
+
+// MaxReplyAudioSeconds is the largest buffer a client's reply-audio cap is
+// taken to declare; a larger N counts as this. It matches the default
+// longest spoken reply (channels.device.reply_audio.max_seconds), and keeps
+// a wild value from making the server send a whole reply at once.
+const MaxReplyAudioSeconds = 120
+
+// ReplyAudioSeconds returns the seconds of audio caps declares the client
+// can buffer, from its first valid "reply-audio=N" entry, N a whole number
+// of at least 1 (capped at MaxReplyAudioSeconds). ok is false when there is
+// none: a bare "reply-audio", N of 0, negative or not a whole number
+// declares nothing, and such a client gets no voice replies.
+func ReplyAudioSeconds(caps []string) (seconds int, ok bool) {
+	for _, c := range caps {
+		v, found := strings.CutPrefix(c, CapReplyAudio+"=")
+		if !found || v == "" || strings.Trim(v, "0123456789") != "" {
+			continue
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil { // only digits: the number is too large for an int
+			return MaxReplyAudioSeconds, true
+		}
+		if n > 0 {
+			return min(n, MaxReplyAudioSeconds), true
+		}
+	}
+	return 0, false
+}
 
 // EventAudio is the event name of a voice-reply audio chunk.
 const EventAudio = "audio"

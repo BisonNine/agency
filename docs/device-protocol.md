@@ -94,7 +94,7 @@ All frames are JSON text frames. Three top-level shapes (discriminated by `type`
        "auth":{"deviceToken","role","scopes",...},
        "policy":{"maxPayload","maxBufferedBytes","tickIntervalMs"} } }
    ```
-   A client that declared `"reply-audio"` in its connect `caps` also gets a `replyAudio`
+   A client that declared `"reply-audio=N"` in its connect `caps` also gets a `replyAudio`
    field, and `"audio"` in `features.events` when voice replies are available (see
    *Voice replies*). No other client's hello-ok changes.
    Unpaired devices get a `NOT_PAIRED` error with a `requestId`; an operator approves via the
@@ -335,19 +335,32 @@ it sees any of it. Implementation: `channels/device/reply_audio.go` (streams, pa
 
 ### Declaring it
 
-The client adds the string `"reply-audio"` to the `caps` array of its `connect` params:
+The client adds the string `"reply-audio=N"` to the `caps` array of its `connect` params,
+where N is the whole number of seconds of unplayed audio it can buffer:
 
 ```jsonc
 { "type":"req","id":"...","method":"connect","params":{
     "minProtocol":3,"maxProtocol":3, "client":{...}, "role":"node",
-    "caps":["reply-audio"], "auth":{...}, "device":{...} } }
+    "caps":["reply-audio=30"], "auth":{...}, "device":{...} } }
 ```
 
-Unknown caps are ignored, so declaring it is safe toward a server that does not know it.
+- N is the server's head start for that connection: it sends up to N seconds of audio
+  ahead of playing time and never more (see *Pacing*). The device should allocate slightly
+  more than it declares, for example declare 30 and hold 35 seconds, so that a chunk
+  arriving early never finds the buffer full.
+- N must be a whole number of at least 1, digits only. A larger N than 120 is taken as
+  120 (`gatewayproto.MaxReplyAudioSeconds`), the default longest spoken reply.
+- A cap that declares no buffer is the same as no cap: no audio and no `replyAudio` field.
+  That is a bare `"reply-audio"`, and an N that is empty, 0, negative, signed, a fraction,
+  or not a number.
+- If several `reply-audio=` entries are present, the first valid one counts.
+
+Parsing is `gatewayproto.ReplyAudioSeconds`. Unknown caps are ignored, so declaring it is
+safe toward a server that does not know it.
 
 ### The answer in hello-ok
 
-Only a client that declared the cap gets a `replyAudio` field in hello-ok. When **Text to
+Only a client that declared a buffer gets a `replyAudio` field in hello-ok. When **Text to
 speech** has a model that can be used now, and the agent the client's turns go to has
 voice replies on:
 
@@ -426,23 +439,25 @@ so the device never converts.
 
 ### Pacing
 
-Audio is sent at about playing speed with a head start of 2.5 seconds, and the client sends
-no acknowledgements:
+Audio is sent at about playing speed with a head start of N seconds, the buffer the client
+declared (`reply-audio=N`), and the client sends no acknowledgements: the device sets how
+far ahead the server may run, and so never has to hold more than it said it can.
 
-- The first 2.5 seconds of audio (10 chunks) go as soon as they are ready; after that one
-  chunk every 250 ms, so the audio sent is never more than 2.5 seconds ahead of playing
-  time. The server keeps, per connection, the time at which the audio sent so far ends
-  playing (counted from when the first chunk went to an idle device, on a monotonic clock),
-  and sends a chunk when that would leave at most 2.5 seconds still to play; so waits do not
-  add up into drift, and a stream that follows another continues its pace with no second
+- The first N seconds of audio (4 × N chunks) go as soon as they are ready; after that one
+  chunk every 250 ms, so the audio sent is never more than N seconds ahead of playing
+  time. A reply shorter than N seconds goes out entirely at once. The server keeps, per
+  connection, the time at which the audio sent so far ends playing (counted from when the
+  first chunk went to an idle device, on a monotonic clock), and sends a chunk when that
+  would leave at most N seconds still to play; so waits do not add up into drift, and a stream that follows another continues its pace with no second
   head start. After the client stops a stream that had started, the device is taken to be
   idle again: the next stream gets a fresh head start.
 - Audio waits for the connection writer in a one-chunk slot of its own and is written only
   when nothing else is queued. It never fills the 256-frame send queue (a full queue
   disconnects the device), and every other frame (the response to a `chat.abort`, the text
   of another run) goes out before any waiting audio.
-- The audio crosses a network, so chunks arrive unevenly. A device should be able to hold
-  at least 3 seconds of unplayed audio (96,000 bytes of PCM), and should buffer about
+- The audio crosses a network, so chunks arrive unevenly. A larger N rides out longer
+  network stalls; each second is 32,000 bytes of PCM. A device should hold slightly more
+  than the N it declares (declare 30, hold 35 seconds: 1,120,000 bytes), and should buffer about
   750 ms before it starts playing, and again after its audio runs out, so that a late
   chunk does not cut the sound.
 
@@ -680,8 +695,8 @@ does not subscribe to `agent` ignores those frames. Still, verify with a live R1
 deploying — confirm the R1 renders its reply and the logs show both `raw out (chat final)` and
 the two `raw out (agent …)` lines on the same connection.
 
-Voice replies change nothing for a client that does not declare `"reply-audio"` in its
-connect `caps` (the R1 and the Android app do not): its hello-ok has no `replyAudio` field
+Voice replies change nothing for a client that does not declare `"reply-audio=N"` in its
+connect `caps` (the R1 and the Android app do not), or declares it without a valid N: its hello-ok has no `replyAudio` field
 and no `"audio"` in `features.events`, its `chat` final has no `audio` key, and it never
 receives an `audio` event. Its frames are byte-for-byte what they were before, and tests
 assert it.
