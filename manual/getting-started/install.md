@@ -86,8 +86,10 @@ You need Git, Go, Node.js and pnpm.
 git clone https://github.com/BisonNine/agency.git
 cd agency
 make build
-./build/agency install
+make install
 ```
+
+Build as yourself, without `sudo`: the build needs pnpm and Node. For a system service, run `sudo make install` after `make build`. `make install` installs what `make build` built and then removes the binaries from `build/`; with nothing built it stops and tells you to build first.
 
 ## The admin account
 

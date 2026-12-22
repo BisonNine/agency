@@ -186,15 +186,19 @@ We recommend against installing Node.js with `apt`; the packaged version is usua
 ```bash
 git clone https://github.com/BisonNine/agency.git
 cd agency
-make install
+make build
+make install          # your own account; `sudo make install` for a system service
 ```
+
+Build as yourself, without `sudo`: the build needs pnpm and Node. `make install` installs what `make build` built.
 
 The WebUI (`web/frontend`) and the user manual (`manual/`, VitePress) are built and embedded in the one `agency` binary, which serves the agent runtime, the WebUI, its API and the manual from one process.
 
 | Target             | Description                                                  |
 | ------------------ | ------------------------------------------------------------ |
-| `make build`       | Build `agency` for the current platform                      |
-| `make install`     | Build, run `agency install`, then remove the built binaries  |
+| `make build`       | Build `agency` for the current platform; plain `make` does the same |
+| `make install`     | Install what `make build` built (`agency install`), then remove the built binaries. `sudo make install` for a system service |
+| `make clean`       | Remove everything built or downloaded, for a complete rebuild |
 | `make test`        | The full gate: format check, vet, lint, govulncheck, the Go suite, the frontend checks, the manual build and the MCP integration tests |
 | `make manual`      | Build the user manual                                        |
 | `make check-webui` | The browser regression suite against a running dev instance  |

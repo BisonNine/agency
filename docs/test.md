@@ -6,8 +6,8 @@ something fails.
 ## The gate
 
 `make test` is the one command that decides whether a change is acceptable.
-`make` (or `make all`) runs it before building, so a failing suite never
-produces a binary. It runs, in order:
+`make all` runs it before building, so a failing suite never produces a
+binary; plain `make` only builds, like `make build`. The gate runs, in order:
 
 - the user manual build (`make manual-check`: VitePress, rebuilt every run so a
   broken manual fails the gate; a missing `manual/node_modules` fails it with
