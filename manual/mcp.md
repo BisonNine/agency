@@ -147,7 +147,11 @@ through Agency's MCP host, so no per-CLI setup is needed.
    - **Type**: `http` for a server reached by URL, or `stdio` for a program
      Agency starts.
    - For `http`: **URL**, and any **Headers** (one per line,
-     `Header: value`), such as an authorization header.
+     `Header: value`), such as an authorization header. Turn on **Skip
+     certificate check** only for a server with a self-signed certificate:
+     the connection stays encrypted, but the server's identity is not
+     verified (`tls_skip_verify` in `config.json`, off by default). Check Up
+     lists such a server with "certificate check off".
    - For `stdio`: **Command**, **Arguments** (one per line),
      **Environment** (one `KEY=VALUE` per line) and optionally an
      **Env file**. A relative env file path is read from the data directory.

@@ -657,7 +657,8 @@
           "headers": {
             "x": "x"
           },
-          "reveal_together": true
+          "reveal_together": true,
+          "tls_skip_verify": true
         }
       },
       "reconnect_cooldown_seconds": 1,

@@ -192,6 +192,10 @@ type MCPServerConfig struct {
 	// of this server's tools load all of them, so a small cohesive server is
 	// loaded in one call instead of tool-by-tool. Ignored when discovery is off.
 	RevealTogether bool `json:"reveal_together,omitempty"`
+	// TLSSkipVerify skips certificate validation for this server's HTTPS
+	// connection (sse/http only), for a server with a self-signed certificate.
+	// The connection is still encrypted, but the server's identity is not checked.
+	TLSSkipVerify bool `json:"tls_skip_verify,omitempty"`
 }
 
 // DefaultMCPLivenessProbeSeconds is the default interval of the per-server

@@ -109,6 +109,12 @@
 
 ### Added
 
+- **An MCP server with a self-signed certificate can be used.** New
+  per-server option `tls_skip_verify` in `tools.mcp.servers` (off by default;
+  **Skip certificate check** on the server's form in the WebUI) lets Agency
+  connect to an `http` or `sse` server without validating its certificate:
+  the connection stays encrypted, but the server's identity is not verified.
+  Check Up shows such a server as "certificate check off".
 - **Voice replies for handheld devices.** A device can have each reply spoken
   by Agency as raw audio after the text. It asks by stating how many seconds
   of audio it can buffer, as `"reply-audio=N"` in the `caps` of its `connect`

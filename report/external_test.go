@@ -10,10 +10,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.bison9.com/agency/config"
 )
 
 func TestCollectExternal_MCPServers(t *testing.T) {
 	cfg, env := fixtureConfig(t)
+	cfg.Tools.MCP.Servers["selfsigned"] = config.MCPServerConfig{
+		Type: "http", URL: "https://bob.example/mcp", TLSSkipVerify: true,
+	}
 	s := collectExternal(t.Context(), cfg, env)
 	tb := findTable(t, s, "MCP servers (tools.mcp.servers)")
 
@@ -37,6 +42,10 @@ func TestCollectExternal_MCPServers(t *testing.T) {
 	}
 	if local[5] != "(no agent)" {
 		t.Errorf("local agents = %q", local[5])
+	}
+	_, unchecked := findRow(t, tb, "selfsigned")
+	if unchecked[2] != "http, certificate check off" {
+		t.Errorf("selfsigned transport = %q", unchecked[2])
 	}
 	txt := tableText(tb)
 	if strings.Contains(txt, secretHeader) || strings.Contains(txt, secretMCPEnv) {

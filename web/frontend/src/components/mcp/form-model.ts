@@ -45,6 +45,8 @@ export interface MCPServerForm {
   // http
   url: string
   headers: string // "Header: value" per line
+  // Skip certificate validation (tls_skip_verify), for a self-signed server.
+  tlsSkipVerify: boolean
   // Under progressive discovery, get_tool_details on one of this server's tools
   // loads all of them (for small, cohesive servers). Ignored when discovery is off.
   revealTogether: boolean
@@ -61,6 +63,7 @@ export function blankServer(): MCPServerForm {
     envFile: "",
     url: "",
     headers: "",
+    tlsSkipVerify: false,
     revealTogether: false,
   }
 }
@@ -203,6 +206,7 @@ export function serversFromConfig(config: unknown): MCPServerForm[] {
       envFile: asString(s.env_file, ""),
       url: asString(s.url, ""),
       headers: recordToLines(s.headers, ": "),
+      tlsSkipVerify: asBool(s.tls_skip_verify, false),
       revealTogether: asBool(s.reveal_together, false),
     })
   }
@@ -250,6 +254,9 @@ export function serversToPatch(
       cfg.url = s.url.trim()
       const headers = linesToRecord(s.headers, ":")
       if (Object.keys(headers).length > 0) cfg.headers = headers
+      // Always sent: the patch is merged, so turning it off needs an
+      // explicit false (which is stored as no key).
+      cfg.tls_skip_verify = s.tlsSkipVerify
     }
     if (s.revealTogether) cfg.reveal_together = true
     patch[name] = cfg

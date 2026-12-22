@@ -20,6 +20,9 @@ func mcpServerRows(cfg *config.Config) [][]string {
 	for _, name := range sortedKeys(cfg.Tools.MCP.Servers) {
 		s := cfg.Tools.MCP.Servers[name]
 		transport := orValue(s.Type, "stdio")
+		if s.TLSSkipVerify {
+			transport += ", certificate check off"
+		}
 		target := s.URL
 		if s.URL == "" {
 			target = strings.TrimSpace(s.Command + " " + strings.Join(s.Args, " "))

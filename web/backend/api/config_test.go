@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -267,6 +268,41 @@ func TestConfigSavesKeepPermissions(t *testing.T) {
 	got := serve(http.MethodGet, "")
 	serve(http.MethodPut, got.Body.String())
 	check("PUT of GET")
+}
+
+// The MCP server form's patch turns tls_skip_verify on and back off: the
+// WebUI sends the key as false to turn it off, which leaves no key on disk.
+func TestHandlePatchConfig_MCPServerTLSSkipVerify(t *testing.T) {
+	configPath := setupTestEnv(t)
+	h := NewHandler(configPath)
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux)
+
+	for _, on := range []bool{true, false} {
+		body := `{"tools":{"mcp":{"servers":{"alice":{"enabled":true,"type":"http",` +
+			`"url":"https://alice.example/mcp","tls_skip_verify":` + strconv.FormatBool(on) + `}}}}}`
+		req := httptest.NewRequest(http.MethodPatch, "/api/config", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("on=%v: status = %d, body=%s", on, rec.Code, rec.Body.String())
+		}
+		stored, err := h.currentConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := stored.Tools.MCP.Servers["alice"].TLSSkipVerify; got != on {
+			t.Errorf("on=%v: stored tls_skip_verify = %v", on, got)
+		}
+		raw, err := os.ReadFile(configPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(raw), `"tls_skip_verify"`); got != on {
+			t.Errorf("on=%v: key on disk = %v", on, got)
+		}
+	}
 }
 
 // PATCH /api/config refuses a body naming any key the config does not have,

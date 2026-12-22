@@ -6,8 +6,8 @@
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-import { EMPTY_MCP_FORM } from "./form-model"
-import { EnableSection } from "./mcp-sections"
+import { blankServer, EMPTY_MCP_FORM } from "./form-model"
+import { EnableSection, ServerFields } from "./mcp-sections"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -53,5 +53,20 @@ describe("EnableSection", () => {
       />,
     )
     expect(screen.queryByTestId("mcp-host-off-note")).toBeNull()
+  })
+})
+
+describe("ServerFields", () => {
+  // The certificate switch applies only to URL-based servers.
+  it.each([
+    ["http" as const, true],
+    ["stdio" as const, false],
+  ])("for type %s shows the certificate switch: %s", (type, shown) => {
+    render(
+      <ServerFields server={{ ...blankServer(), type }} onChange={() => {}} />,
+    )
+    expect(
+      screen.queryByText("pages.mcp.server_tls_skip_verify") !== null,
+    ).toBe(shown)
   })
 })

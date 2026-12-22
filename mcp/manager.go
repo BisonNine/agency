@@ -8,9 +8,11 @@ package mcp
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -356,6 +358,34 @@ func buildStdioEnv(cfg config.MCPServerConfig) ([]string, error) {
 	return childenv.Merge(childenv.Base(), overlay), nil
 }
 
+// skipVerifyHTTPClient returns the HTTP client for a server configured with
+// tls_skip_verify: http.DefaultTransport's settings (proxy, dial and handshake
+// timeouts) without certificate validation, no overall timeout (the transports
+// stream), and the same-origin redirect rule of mcp-go's own default client,
+// which a custom client would otherwise lose, so headers never follow a
+// redirect to another host.
+func skipVerifyHTTPClient() (*http.Client, error) {
+	tr, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return nil, errors.New("default HTTP transport is not an *http.Transport")
+	}
+	tr = tr.Clone()
+	tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // operator's explicit per-server choice (tls_skip_verify)
+	return &http.Client{
+		Transport: tr,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return transport.ErrTooManyRedirects
+			}
+			if from := via[0].URL; req.URL.Scheme != from.Scheme || req.URL.Host != from.Host {
+				return fmt.Errorf("%w: %s://%s to %s://%s",
+					transport.ErrCrossOriginRedirect, from.Scheme, from.Host, req.URL.Scheme, req.URL.Host)
+			}
+			return nil
+		},
+	}, nil
+}
+
 // ConnectServer connects to a single MCP server. A failure extends the
 // server's retry backoff and may alert (see recordFailure); a success resets
 // both and alerts a recovery when the server was reported down.
@@ -422,6 +452,13 @@ func (m *Manager) connectServer(
 		if len(cfg.Headers) > 0 {
 			opts = append(opts, transport.WithHTTPHeaders(cfg.Headers))
 		}
+		if cfg.TLSSkipVerify {
+			hc, hcErr := skipVerifyHTTPClient()
+			if hcErr != nil {
+				return hcErr
+			}
+			opts = append(opts, transport.WithHTTPBasicClient(hc))
+		}
 		c, err = client.NewStreamableHttpClient(cfg.URL, opts...)
 		if err != nil {
 			return fmt.Errorf("failed to create HTTP client: %w", err)
@@ -435,6 +472,13 @@ func (m *Manager) connectServer(
 		var opts []transport.ClientOption
 		if len(cfg.Headers) > 0 {
 			opts = append(opts, client.WithHeaders(cfg.Headers))
+		}
+		if cfg.TLSSkipVerify {
+			hc, hcErr := skipVerifyHTTPClient()
+			if hcErr != nil {
+				return hcErr
+			}
+			opts = append(opts, client.WithHTTPClient(hc))
 		}
 		c, err = client.NewSSEMCPClient(cfg.URL, opts...)
 		if err != nil {

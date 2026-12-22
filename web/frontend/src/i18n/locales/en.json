@@ -792,6 +792,8 @@
       "server_url": "URL",
       "server_headers": "Headers",
       "server_headers_hint": "One per line, \"Header: value\".",
+      "server_tls_skip_verify": "Skip certificate check",
+      "server_tls_skip_verify_hint": "Only for a server with a self-signed certificate: the connection stays encrypted, but the server's identity is not verified.",
       "server_command": "Command",
       "server_args": "Arguments",
       "server_args_hint": "One argument per line.",
