@@ -32,8 +32,10 @@ const (
 	// audioBytesPerSecond is the rate of the audio sent.
 	audioBytesPerSecond = replyAudioRate * 2 * replyAudioChannels
 	// audioLead is how far audio may run ahead of playing time: the first
-	// second goes at once, then one chunk per chunk duration.
-	audioLead = time.Second
+	// 2.5 seconds (10 chunks) go at once, then one chunk per chunk duration.
+	// A device across the internet buffers what arrives ahead, so network
+	// jitter shorter than this does not interrupt playback.
+	audioLead = 2500 * time.Millisecond
 	// audioCloseGrace bounds how long a stop waits for the writer to send
 	// the events that end interrupted audio before it closes the socket.
 	audioCloseGrace = 2 * time.Second
@@ -391,8 +393,8 @@ func audioDuration(n int) time.Duration {
 // sendPaced sends pcm as audio events of audioChunkBytes, the last marked
 // final, paced to playing time: a chunk goes when the audio handed over
 // before it, played from when the device was last idle, would leave no
-// more than audioLead still to play once it arrives. So the first second
-// goes at once and then one chunk per chunk duration, measured from the
+// more than audioLead still to play once it arrives. So the first
+// audioLead goes at once and then one chunk per chunk duration, measured from the
 // connection's playhead (lc.audioPlayhead: when what was sent ends
 // playing), so waits do not add up into drift and a stream that follows
 // another continues it without a second head start. A chunk waits for the

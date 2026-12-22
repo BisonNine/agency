@@ -118,7 +118,8 @@
   be spoken, followed by `audio` events (`runId`, `seq`, `format`,
   `sampleRate`, base64 `data`, `final`, and `error` on a stream that ends
   without its audio) of at most 8000 bytes of 16 kHz mono PCM each, paced to
-  playing speed, one reply's audio at a time; `chat.abort` and `/cancel` stop
+  playing speed after a head start of 2.5 seconds (the first 10 chunks at
+  once), one reply's audio at a time; `chat.abort` and `/cancel` stop
   them, and a run they stopped is never spoken. Voice replies are on
   whenever **Text to speech** on the Task models page has a usable model: a
   reply is spoken with the first model in that list that works, in order,

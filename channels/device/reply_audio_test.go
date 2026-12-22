@@ -106,6 +106,21 @@ func audioTone(seconds float64) SpokenAudio {
 	return SpokenAudio{PCM: tonePCM(24000, 440, 0.5, seconds), SampleRate: 24000, Channels: 1}
 }
 
+// leadChunks is the number of chunks that go at once (the head start);
+// chunkDuration is how long one full chunk plays for.
+var (
+	chunkDuration = audioDuration(audioChunkBytes)
+	leadChunks    = int(audioLead / chunkDuration)
+)
+
+// longChunks is the length in chunks of a long reply: its head start, then
+// 8 chunks paced. longTone is that reply as a TTS model returns it.
+var longChunks = leadChunks + 8
+
+func longTone() SpokenAudio {
+	return audioTone(float64(longChunks) * chunkDuration.Seconds())
+}
+
 // audioServer is a device server with voice replies (a speaker installed)
 // on a fake clock, or plain (none) when speaker is nil.
 type audioServer struct {
@@ -534,10 +549,10 @@ func decodeChunks(t *testing.T, conn *websocket.Conn, run string, from uint64, n
 
 // The text goes first and unchanged (the chat final saying audio follows),
 // then the reply's audio, resampled to 16 kHz, in chunks paced to playing
-// time: the first second at once, then one chunk each 250 ms on the
-// server's clock, never ahead of that.
+// time: the head start (audioLead) at once, then one chunk each 250 ms on
+// the server's clock, never ahead of that.
 func TestReplyAudio_StreamsPacedAfterText(t *testing.T) {
-	tone := audioTone(3) // 3 s at 24 kHz: 96000 bytes at 16 kHz, 12 chunks
+	tone := longTone()
 	a := newAudioServer(t, newFakeSpeaker(tone), 0)
 	em, conn, _ := a.connect(t, gatewayproto.CapReplyAudio)
 	a.send(t, em, conn, "s1", "r1", "hi")
@@ -552,18 +567,18 @@ func TestReplyAudio_StreamsPacedAfterText(t *testing.T) {
 		t.Errorf("the text changed: %s", final.raw)
 	}
 
-	pcm := decodeChunks(t, conn, "r1", 1, 4, false)
-	// The fifth chunk would put audio more than a second ahead: it waits.
+	pcm := decodeChunks(t, conn, "r1", 1, leadChunks, false)
+	// The next chunk would put audio more than audioLead ahead: it waits.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	for seq := uint64(5); seq <= 12; seq++ {
+	for seq := uint64(leadChunks + 1); seq <= uint64(longChunks); seq++ {
 		if err := a.clk.BlockUntil(ctx, 1); err != nil {
 			t.Fatalf("chunk %d: the pacer never waited: %v", seq, err)
 		}
-		a.clk.Advance(249 * time.Millisecond)
+		a.clk.Advance(chunkDuration - time.Millisecond)
 		noFrameWithin(t, conn, 50*time.Millisecond)
 		a.clk.Advance(time.Millisecond)
-		pcm = append(pcm, decodeChunks(t, conn, "r1", seq, 1, seq == 12)...)
+		pcm = append(pcm, decodeChunks(t, conn, "r1", seq, 1, seq == uint64(longChunks))...)
 	}
 	noFrameWithin(t, conn, 200*time.Millisecond)
 
@@ -690,16 +705,17 @@ func TestReplyAudio_NotSpoken(t *testing.T) {
 	}
 }
 
-// startLongReply runs r1 to its first second of audio (4 chunks, the pacer
-// then waiting) on a client that declared reply-audio.
+// startLongReply runs r1 (longChunks chunks) to the end of its head start
+// (leadChunks chunks, the pacer then waiting) on a client that declared
+// reply-audio.
 func startLongReply(t *testing.T) (*audioServer, *emulator, *websocket.Conn) {
 	t.Helper()
-	a := newAudioServer(t, newFakeSpeaker(audioTone(3)), 0)
+	a := newAudioServer(t, newFakeSpeaker(longTone()), 0)
 	em, conn, _ := a.connect(t, gatewayproto.CapReplyAudio)
 	a.send(t, em, conn, "s1", "r1", "hi")
 	a.reply(t, em, "r1", "A long reply.")
 	readTextOfRun(t, conn, "r1")
-	decodeChunks(t, conn, "r1", 1, 4, false)
+	decodeChunks(t, conn, "r1", 1, leadChunks, false)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := a.clk.BlockUntil(ctx, 1); err != nil {
@@ -766,8 +782,8 @@ func TestReplyAudio_ChatAbortOtherRun(t *testing.T) {
 	if aborted, _ := abortResponse(t, conn, "a1"); aborted {
 		t.Error("abort of another run stopped something")
 	}
-	a.clk.Advance(250 * time.Millisecond)
-	decodeChunks(t, conn, "r1", 5, 1, false)
+	a.clk.Advance(chunkDuration)
+	decodeChunks(t, conn, "r1", uint64(leadChunks+1), 1, false)
 }
 
 // A /cancel sent as a message stops the audio before the agent even sees it.
@@ -849,7 +865,7 @@ func TestReplyAudio_ShutdownMidStream(t *testing.T) {
 	a, _, conn := startLongReply(t)
 	go a.srv.CloseAll(context.Background())
 	p := readWire(t, conn).audio(t)
-	want := gatewayproto.AudioPayload{RunID: "r1", Seq: 5, Format: "pcm_s16le", SampleRate: 16000, Final: true, Error: "interrupted"}
+	want := gatewayproto.AudioPayload{RunID: "r1", Seq: uint64(leadChunks + 1), Format: "pcm_s16le", SampleRate: 16000, Final: true, Error: "interrupted"}
 	if p != want {
 		t.Errorf("end event = %+v, want %+v", p, want)
 	}
@@ -874,7 +890,7 @@ func nextAudio(t *testing.T, a *audioServer, conn *websocket.Conn) gatewayproto.
 	if err := a.clk.BlockUntil(ctx, 1); err != nil {
 		t.Fatalf("the pacer never waited: %v", err)
 	}
-	a.clk.Advance(250 * time.Millisecond)
+	a.clk.Advance(chunkDuration)
 	return readWire(t, conn).audio(t)
 }
 
@@ -883,7 +899,7 @@ func nextAudio(t *testing.T, a *audioServer, conn *websocket.Conn) gatewayproto.
 // only after the earlier stream's final event, continuing its pace with no
 // second head start. A third reply while both are busy is not spoken.
 func TestReplyAudio_OneStreamAtATime(t *testing.T) {
-	a, em, conn := startLongReply(t) // r1: 3 s, 4 chunks sent, 8 to come
+	a, em, conn := startLongReply(t) // r1: its head start sent, 8 chunks to come
 	a.send(t, em, conn, "s2", "r2", "and another")
 	a.reply(t, em, "r2", "Second reply.")
 	if _, audio, _ := readTextOfRun(t, conn, "r2").chatState(t); !audio {
@@ -895,12 +911,21 @@ func TestReplyAudio_OneStreamAtATime(t *testing.T) {
 	if _, _, has := readTextOfRun(t, conn, "r3").chatState(t); has {
 		t.Error("a third reply while two are held announced audio")
 	}
-	got := make([]string, 0, 12)
-	for range 12 { // r1's last 8, then r2's first 4 (of 12)
-		p := nextAudio(t, a, conn)
-		got = append(got, p.RunID+"/"+strconv.FormatUint(p.Seq, 10)+map[bool]string{true: "F"}[p.Final])
+	label := func(run string, seq uint64, final bool) string {
+		return run + "/" + strconv.FormatUint(seq, 10) + map[bool]string{true: "F"}[final]
 	}
-	want := []string{"r1/5", "r1/6", "r1/7", "r1/8", "r1/9", "r1/10", "r1/11", "r1/12F", "r2/1", "r2/2", "r2/3", "r2/4"}
+	var want []string
+	for seq := uint64(leadChunks + 1); seq <= uint64(longChunks); seq++ { // r1's last 8
+		want = append(want, label("r1", seq, seq == uint64(longChunks)))
+	}
+	for seq := uint64(1); seq <= 4; seq++ { // then r2's first 4, each paced
+		want = append(want, label("r2", seq, false))
+	}
+	got := make([]string, 0, len(want))
+	for range want {
+		p := nextAudio(t, a, conn)
+		got = append(got, label(p.RunID, p.Seq, p.Final))
+	}
 	if !slices.Equal(got, want) {
 		t.Errorf("audio order %v\nwant %v", got, want)
 	}
@@ -928,7 +953,7 @@ func TestReplyAudio_AbortInQueue(t *testing.T) {
 		if aborted, ids := abortResponse(t, conn, "a1"); !aborted || !slices.Equal(ids, []string{"r1"}) {
 			t.Errorf("abort = %v %v, want true [r1]", aborted, ids)
 		}
-		decodeChunks(t, conn, "r2", 1, 4, false) // its first second at once
+		decodeChunks(t, conn, "r2", 1, leadChunks, false) // its head start at once
 	})
 	t.Run("the waiting one", func(t *testing.T) {
 		a, em, conn := start(t)
@@ -936,7 +961,7 @@ func TestReplyAudio_AbortInQueue(t *testing.T) {
 		if aborted, ids := abortResponse(t, conn, "a1"); !aborted || !slices.Equal(ids, []string{"r2"}) {
 			t.Errorf("abort = %v %v, want true [r2]", aborted, ids)
 		}
-		for seq := uint64(5); seq <= 12; seq++ {
+		for seq := uint64(leadChunks + 1); seq <= uint64(longChunks); seq++ {
 			if p := nextAudio(t, a, conn); p.RunID != "r1" || p.Seq != seq {
 				t.Fatalf("got %+v, want r1 seq %d", p, seq)
 			}

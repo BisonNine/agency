@@ -1398,7 +1398,7 @@ Hard-won learnings (don't relearn these):
   as a `kind:"tts"` spawn with no model does, a non-PCM answer counting as a failure; billed
   to the replying agent, no speech grant needed), resampled to 16 kHz mono (`resample.go`) and sent as `audio` events of
   8000 PCM bytes without a frame `seq`. One stream at a time per connection
-  (at most `maxAudioStreams` held, each waiting on its `prev`'s `done`). Pacing keeps it at most 1 s ahead of
+  (at most `maxAudioStreams` held, each waiting on its `prev`'s `done`). Pacing keeps it at most `audioLead` (2.5 s) ahead of
   the connection's `audioPlayhead`, and the writer has a one-chunk audio slot written only
   when its queue is empty, so audio never fills the queue and other frames go first. A
   stream stays registered until the writer claims its final chunk. `chat.abort` and

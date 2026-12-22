@@ -426,14 +426,14 @@ so the device never converts.
 
 ### Pacing
 
-Audio is sent at about playing speed with a one-second head start, and the client sends no
-acknowledgements:
+Audio is sent at about playing speed with a head start of 2.5 seconds, and the client sends
+no acknowledgements:
 
-- The first second of audio (4 chunks) goes as soon as it is ready; after that one chunk
-  every 250 ms, so the audio sent is never more than one second ahead of playing time.
-  The server keeps, per connection, the time at which the audio sent so far ends playing
-  (counted from when the first chunk went to an idle device, on a monotonic clock), and
-  sends a chunk when that would leave at most one second still to play; so waits do not
+- The first 2.5 seconds of audio (10 chunks) go as soon as they are ready; after that one
+  chunk every 250 ms, so the audio sent is never more than 2.5 seconds ahead of playing
+  time. The server keeps, per connection, the time at which the audio sent so far ends
+  playing (counted from when the first chunk went to an idle device, on a monotonic clock),
+  and sends a chunk when that would leave at most 2.5 seconds still to play; so waits do not
   add up into drift, and a stream that follows another continues its pace with no second
   head start. After the client stops a stream that had started, the device is taken to be
   idle again: the next stream gets a fresh head start.
@@ -441,6 +441,10 @@ acknowledgements:
   when nothing else is queued. It never fills the 256-frame send queue (a full queue
   disconnects the device), and every other frame (the response to a `chat.abort`, the text
   of another run) goes out before any waiting audio.
+- The audio crosses a network, so chunks arrive unevenly. A device should be able to hold
+  at least 3 seconds of unplayed audio (96,000 bytes of PCM), and should buffer about
+  750 ms before it starts playing, and again after its audio runs out, so that a late
+  chunk does not cut the sound.
 
 ### One stream at a time
 
