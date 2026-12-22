@@ -23,7 +23,7 @@ A **model** is one way of calling one model through one provider:
 | Provider | `provider` | The provider's name. |
 | (switch on the card) | `enabled` | Off means Agency ignores the model everywhere. |
 
-Because the alias and the id are separate, you can have several models on the same vendor model with different settings. The built-in catalogue does this for Grok: `Grok 4.7`, `Grok 4.7 High`, `Grok 4.7 Medium` and `Grok 4.7 None` all call `grok-4.7` with a different reasoning effort.
+Because the alias and the id are separate, you can have several models on the same vendor model with different settings. The built-in catalogue does this for Grok: `Grok 4.7`, `Grok 4.7 High`, and `Grok 4.7 Medium` all call `grok-4.7` with a different reasoning effort.
 
 Renaming a model on the Models page updates every agent and setting that names it. A model that an agent or setting still names cannot be deleted; the refusal lists where it is used.
 

@@ -320,6 +320,10 @@
   completions endpoint and which carries a Grok model's reasoning from one
   turn to the next. An existing configuration is not changed; to move it,
   set the provider's `protocol` to `openai-responses`.
+- **The default model "Grok 4.7 None" is gone.** xAI refuses a reasoning
+  effort of `none` for this model ("This model does not support
+  `reasoning_effort` value `none`"), so a fresh install no longer lists it.
+  An existing configuration keeps its copy; disable or delete it there.
 - **`request_timeout` is now the most time without data for API models,
   and every API chat call streams** (agent SDK 0.2.12). For models on the
   `openai-chat`, `openai-responses`, `azure`, `anthropic` and

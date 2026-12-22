@@ -236,7 +236,6 @@ func DefaultConfig() *Config {
 			{ModelName: "Grok 4.7", Model: "grok-4.7", Provider: "xAI", ContextWindow: 500000, Vision: modelspec.VisionToolResponse, Enabled: false},
 			{ModelName: "Grok 4.7 High", Model: "grok-4.7", Provider: "xAI", ReasoningEffort: "high", ContextWindow: 500000, Vision: modelspec.VisionToolResponse, Enabled: false},
 			{ModelName: "Grok 4.7 Medium", Model: "grok-4.7", Provider: "xAI", ReasoningEffort: "medium", ContextWindow: 500000, Vision: modelspec.VisionToolResponse, Enabled: false},
-			{ModelName: "Grok 4.7 None", Model: "grok-4.7", Provider: "xAI", ReasoningEffort: "none", ThinkingLevel: "off", ContextWindow: 500000, Vision: modelspec.VisionToolResponse, Enabled: false},
 			{ModelName: "OpenRouter GPT 5.5", Model: "openai/gpt-5.5", Provider: "OpenRouter Strict", DropParams: []string{"temperature"}, Enabled: false},
 		},
 		Gateway: GatewayConfig{
