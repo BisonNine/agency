@@ -314,6 +314,12 @@
 
 ### Changed
 
+- **Models on the `openai-responses` protocol now send a prompt cache key**
+  (agent SDK 0.2.13) to OpenAI, Azure OpenAI, and xAI (`api.x.ai` and
+  `api.grok.com`), as `openai-chat` models already do for OpenAI. The key is
+  the agent's id, so an agent's turns keep hitting the same prompt cache.
+  Other hosts are sent nothing new, and a model's `drop_params` can remove
+  `prompt_cache_key`.
 - **The default xAI provider uses the Responses protocol.** A fresh install
   now creates the `xAI` provider with `protocol` `openai-responses`
   (it was `openai-chat`), which xAI recommends over its deprecated chat
@@ -608,6 +614,13 @@
 
 ### Fixed
 
+- **Output tokens and cost were too low for reasoning models on xAI's chat
+  completions endpoint** (agent SDK 0.2.13). xAI reports reasoning tokens
+  apart from `completion_tokens`, and only the latter was counted, though
+  reasoning is billed as output. For a model on the `openai-chat` or `azure`
+  protocol, output tokens now include the reasoning tokens whenever the
+  reply's totals show they were left out. Replies that already include them
+  (OpenAI and OpenRouter) are unchanged.
 - **`agency install` no longer leads you to reinstall the old version.** When a
   system service exists and the installer is run without `sudo`, the refusal
   now gives the command with the path of the binary that printed it (for
