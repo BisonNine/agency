@@ -421,15 +421,9 @@ func (m *Manager) connectServer(
 	// Auto-detect transport when not set: a URL means streamable HTTP (the modern
 	// remote default; a genuine SSE server must be typed "sse" explicitly), a
 	// command means stdio.
-	transportType := cfg.Type
+	transportType := cfg.Transport()
 	if transportType == "" {
-		if cfg.URL != "" {
-			transportType = "http"
-		} else if cfg.Command != "" {
-			transportType = "stdio"
-		} else {
-			return errors.New("either URL or command must be provided")
-		}
+		return errors.New("either URL or command must be provided")
 	}
 
 	var c *client.Client

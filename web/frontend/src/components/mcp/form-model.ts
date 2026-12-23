@@ -231,35 +231,59 @@ export function validateServers(servers: MCPServerForm[]): string | null {
   return null
 }
 
+// recordPatch is the merge patch of a KEY=VALUE map: null deletes the whole map
+// when it is now empty, and each key no longer present is set to null, since a
+// merge patch merges a map key by key and keeps any key it omits.
+function recordPatch(
+  next: Record<string, string>,
+  prev: Record<string, string>,
+): Record<string, string | null> | null {
+  if (Object.keys(next).length === 0) return null
+  const out: Record<string, string | null> = { ...next }
+  for (const k of Object.keys(prev)) {
+    if (!(k in next)) out[k] = null
+  }
+  return out
+}
+
 // serversToPatch builds the tools.mcp.servers patch: present names overwrite,
 // names dropped since baseline are set to null so the backend deletes them.
+// The patch is a JSON merge patch, where an omitted key keeps its stored
+// value, so every field the form owns is sent: an empty one as null (which
+// deletes the key) and a switch that is off as false (which is stored as no
+// key). The settings of the other type are cleared that way too.
 export function serversToPatch(
   servers: MCPServerForm[],
   baseline: MCPServerForm[],
 ): Record<string, unknown> {
   const patch: Record<string, unknown> = {}
   const seen = new Set<string>()
+  const before = new Map(baseline.map((s) => [s.name.trim(), s]))
   for (const s of servers) {
     const name = s.name.trim()
     if (name === "") continue
     seen.add(name)
-    const cfg: Record<string, unknown> = { enabled: s.enabled, type: s.type }
-    if (s.type === "stdio") {
-      cfg.command = s.command.trim()
-      cfg.args = linesToArray(s.args)
-      const env = linesToRecord(s.env, "=")
-      if (Object.keys(env).length > 0) cfg.env = env
-      if (s.envFile.trim() !== "") cfg.env_file = s.envFile.trim()
-    } else {
-      cfg.url = s.url.trim()
-      const headers = linesToRecord(s.headers, ":")
-      if (Object.keys(headers).length > 0) cfg.headers = headers
-      // Always sent: the patch is merged, so turning it off needs an
-      // explicit false (which is stored as no key).
-      cfg.tls_skip_verify = s.tlsSkipVerify
+    const prev = before.get(name)
+    const stdio = s.type === "stdio"
+    const args = stdio ? linesToArray(s.args) : []
+    patch[name] = {
+      enabled: s.enabled,
+      type: s.type,
+      command: (stdio && s.command.trim()) || null,
+      args: args.length > 0 ? args : null,
+      env: recordPatch(
+        stdio ? linesToRecord(s.env, "=") : {},
+        linesToRecord(prev?.env ?? "", "="),
+      ),
+      env_file: (stdio && s.envFile.trim()) || null,
+      url: (!stdio && s.url.trim()) || null,
+      headers: recordPatch(
+        stdio ? {} : linesToRecord(s.headers, ":"),
+        linesToRecord(prev?.headers ?? "", ":"),
+      ),
+      tls_skip_verify: !stdio && s.tlsSkipVerify,
+      reveal_together: s.revealTogether,
     }
-    if (s.revealTogether) cfg.reveal_together = true
-    patch[name] = cfg
   }
   for (const s of baseline) {
     const name = s.name.trim()

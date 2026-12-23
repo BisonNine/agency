@@ -53,6 +53,31 @@ func TestCollectExternal_MCPServers(t *testing.T) {
 	}
 }
 
+// Check Up shows the transport the connection really uses: a server with a
+// URL and no type connects over http, and the certificate switch is named only
+// for a server that connects over a URL.
+func TestCollectExternal_MCPServerTransport(t *testing.T) {
+	cfg, env := fixtureConfig(t)
+	cfg.Tools.MCP.Servers["untyped"] = config.MCPServerConfig{URL: "https://alice.example/mcp"}
+	cfg.Tools.MCP.Servers["untypedcmd"] = config.MCPServerConfig{Command: "npx"}
+	cfg.Tools.MCP.Servers["sse"] = config.MCPServerConfig{Type: "sse", URL: "https://bob.example/sse", TLSSkipVerify: true}
+	cfg.Tools.MCP.Servers["stalecert"] = config.MCPServerConfig{Type: "stdio", Command: "npx", TLSSkipVerify: true}
+	cfg.Tools.MCP.Servers["empty"] = config.MCPServerConfig{}
+	tb := findTable(t, collectExternal(t.Context(), cfg, env), "MCP servers (tools.mcp.servers)")
+
+	for name, want := range map[string]string{
+		"untyped":    "http",
+		"untypedcmd": "stdio",
+		"sse":        "sse, certificate check off",
+		"stalecert":  "stdio",
+		"empty":      none,
+	} {
+		if _, r := findRow(t, tb, name); r[2] != want {
+			t.Errorf("%s transport = %q, want %q", name, r[2], want)
+		}
+	}
+}
+
 func TestCollectExternal_SkillsAndRegistries(t *testing.T) {
 	cfg, env := fixtureConfig(t)
 	s := collectExternal(t.Context(), cfg, env)

@@ -182,7 +182,8 @@ type MCPServerConfig struct {
 	Env map[string]string `json:"env,omitempty"`
 	// EnvFile is the path to a file containing environment variables (stdio only)
 	EnvFile string `json:"env_file,omitempty"`
-	// Type is "stdio", "sse", or "http" (default: stdio if command is set, sse if url is set)
+	// Type is "stdio", "sse", or "http" (default: http if url is set, else stdio
+	// if command is set; see Transport)
 	Type string `json:"type,omitempty"`
 	// URL is used for SSE/HTTP transport
 	URL string `json:"url,omitempty"`
@@ -196,6 +197,22 @@ type MCPServerConfig struct {
 	// connection (sse/http only), for a server with a self-signed certificate.
 	// The connection is still encrypted, but the server's identity is not checked.
 	TLSSkipVerify bool `json:"tls_skip_verify,omitempty"`
+}
+
+// Transport returns the transport the server connects over: its type, or when
+// none is set, "http" for a server with a URL and "stdio" for one with a
+// command. It returns "" for a server with neither, which cannot connect.
+func (s MCPServerConfig) Transport() string {
+	if s.Type != "" {
+		return s.Type
+	}
+	if s.URL != "" {
+		return "http"
+	}
+	if s.Command != "" {
+		return "stdio"
+	}
+	return ""
 }
 
 // DefaultMCPLivenessProbeSeconds is the default interval of the per-server

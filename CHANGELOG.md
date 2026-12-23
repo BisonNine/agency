@@ -631,6 +631,14 @@
 
 ### Fixed
 
+- **The MCP server form now saves cleared settings.** On **MCP** › **Servers**,
+  turning off **Reveal together**, removing headers or environment entries
+  (one or all), and clearing the env file or arguments were not saved.
+  Changing a server's type now also removes the settings of the old type,
+  including `tls_skip_verify`.
+- **Check Up shows the transport an MCP server really uses.** A server with
+  a `url` and no `type` is listed as `http` (it was shown as `stdio`), and
+  "certificate check off" appears only for an `http` or `sse` server.
 - **A Text to speech model whose provider needs a voice can no longer be
   left without one.** OpenAI-style providers (protocol `openai-chat` or
   `openai-responses`: OpenAI, OpenRouter, xAI) and ElevenLabs refuse a

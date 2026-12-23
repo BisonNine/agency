@@ -76,7 +76,7 @@ func (m *Manager) Status() []ServerStatus {
 		st := ServerStatus{
 			Name:      name,
 			State:     StateConnected,
-			Transport: effectiveTransport(conn.cfg),
+			Transport: conn.cfg.Transport(),
 			ToolCount: len(conn.Tools),
 		}
 		if reconnecting[name] {
@@ -101,21 +101,6 @@ func (m *Manager) Status() []ServerStatus {
 	}
 
 	return out
-}
-
-// effectiveTransport resolves the transport a server config uses, mirroring the
-// auto-detection in ConnectServer (URL ⇒ http, command ⇒ stdio).
-func effectiveTransport(cfg config.MCPServerConfig) string {
-	if cfg.Type != "" {
-		return cfg.Type
-	}
-	if cfg.URL != "" {
-		return "http"
-	}
-	if cfg.Command != "" {
-		return "stdio"
-	}
-	return ""
 }
 
 // isConnectionError reports whether err indicates the transport/session died

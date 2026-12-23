@@ -19,8 +19,8 @@ func mcpServerRows(cfg *config.Config) [][]string {
 	var rows [][]string
 	for _, name := range sortedKeys(cfg.Tools.MCP.Servers) {
 		s := cfg.Tools.MCP.Servers[name]
-		transport := orValue(s.Type, "stdio")
-		if s.TLSSkipVerify {
+		transport := orValue(s.Transport(), none)
+		if s.TLSSkipVerify && (transport == "http" || transport == "sse") {
 			transport += ", certificate check off"
 		}
 		target := s.URL
