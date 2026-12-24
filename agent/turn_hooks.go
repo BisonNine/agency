@@ -575,6 +575,9 @@ func (al *AgentLoop) runTurnOnAgent(
 	if alreadyStored {
 		runOpts = append(runOpts, hook.AlreadyStored())
 	}
+	if meta := replyMeta(opts); meta != nil {
+		runOpts = append(runOpts, hook.WithReplyMeta(meta))
+	}
 	if id := turnIDFrom(ctx); id != "" {
 		runOpts = append(runOpts, hook.WithTurnID(id))
 	} else {
@@ -654,9 +657,10 @@ func panicReport(r any) (value, stack string) {
 }
 
 // turnMessage is the message a turn on opts answers, as the run is given
-// it: its text, media, source and kind.
+// it: its text, media, source, kind and metadata.
 func turnMessage(opts processOptions) hook.Message {
 	msg := hook.Message{Text: opts.UserMessage, Media: opts.Media}
+	msg.Meta = userMessageMeta(opts)
 	if opts.SenderName != "" {
 		msg.Source = opts.SenderName
 	} else if opts.SenderID != "" {

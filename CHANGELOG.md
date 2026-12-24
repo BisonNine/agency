@@ -109,6 +109,16 @@
 
 ### Added
 
+- **`chat.history` messages can be matched with live ones.** In the device
+  protocol, each `chat.history` message now carries `seq`, its sequence
+  number in the session, and, when it was recorded, `runId` and `sender`.
+  `runId` is on a user message sent by `chat.send` and on each assistant
+  message of that turn's reply: the `runId` the `chat.send` ack and the
+  `chat`/`agent` events carry. `sender` is on a user message: the name the
+  model is shown as `[From: <name>]`. Messages stored before this release
+  have neither, nor have messages from other channels. Needs agent SDK
+  0.2.14, which adds a `meta` column to each session database the first time
+  it is opened.
 - **An MCP server with a self-signed certificate can be used.** New
   per-server option `tls_skip_verify` in `tools.mcp.servers` (off by default;
   **Skip certificate check** on the server's form in the WebUI) lets Agency
@@ -331,6 +341,13 @@
 
 ### Changed
 
+- **BREAKING for device clients that read the sender from the text:** the
+  text of a user message in `chat.history` no longer begins with the
+  `[From: <name>]` line the model is shown. It is the text as sent, and the
+  name is in the new `sender` field: read that instead. Only a line Agency
+  recorded adding is removed, so a line the user typed stays, and messages
+  stored before this release still begin with the line. The model sees the
+  line as before.
 - **Models on the `openai-responses` protocol now send a prompt cache key**
   (agent SDK 0.2.13) to OpenAI, Azure OpenAI, and xAI (`api.x.ai` and
   `api.grok.com`), as `openai-chat` models already do for OpenAI. The key is

@@ -77,7 +77,11 @@ func (q deviceAgentQuerier) History(sessionKey string) []device.DeviceHistoryMes
 		if strings.TrimSpace(m.Content) == "" {
 			continue
 		}
-		out = append(out, device.DeviceHistoryMessage{Role: m.Role, Content: m.Content, Timestamp: m.CreatedAt})
+		text, sender := agent.StoredSenderText(m)
+		out = append(out, device.DeviceHistoryMessage{
+			Role: m.Role, Content: text, Timestamp: m.CreatedAt,
+			Seq: m.Seq, RunID: agent.StoredRunID(m), Sender: sender,
+		})
 	}
 	return out
 }

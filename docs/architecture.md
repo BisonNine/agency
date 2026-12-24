@@ -1443,6 +1443,17 @@ Hard-won learnings (don't relearn these):
   `credentials.json` per message), else the device's display name; `Username` stays empty.
   The WebUI channel's sender name is `operator.name` (`SetOperatorName`, same hook), else
   the login username.
+- **History matching (`chat.history` `seq`, `runId`, `sender`):** the SDK stores per-message
+  metadata beside the message (`memory.StoredMessage.Meta`, the window's `meta` column; never
+  sent to a model, kept through compaction and eviction, not in the archive). The device bridge
+  puts the run id on the inbound (`bus.MetaRunID`); `inboundProcessOptions` records it and the
+  label's sender (`processOptions.RunID`, `SenderLabel`, from `inboundLabel`), and the turn
+  stores them (`agent/message_meta.go`: `turnMessage` sets `hook.Message.Meta` with `run_id`,
+  `sender` and `sender_at`, the label's byte offset, which `prepareSession` moves when
+  whispers are put before it; `hook.WithReplyMeta` puts `run_id` on each assistant message).
+  `deviceAgentQuerier.History` reads them with `agent.StoredRunID` and
+  `agent.StoredSenderText`, which removes the label only where it was recorded. The keys are
+  on disk: never rename them.
 - No permessage-deflate (disabled end-to-end); the OpenClaw `agent` event schema is
   `{runId, seq, stream, ts, data}` with no top-level `status` (clients default it to "unknown").
 

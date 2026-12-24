@@ -328,6 +328,8 @@ func (al *AgentLoop) inboundProcessOptions(msg bus.InboundMessage, agent *AgentI
 		MessageID:       msg.MessageID,
 		ReplyRequired:   msg.ReplyRequired(),
 		FromPerson:      fromPerson(msg),
+		RunID:           inboundMetadata(msg, bus.MetaRunID),
+		SenderLabel:     inboundLabel(msg),
 	}
 }
 

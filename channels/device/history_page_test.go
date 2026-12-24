@@ -264,3 +264,53 @@ func TestChatHistoryPagingOverWire(t *testing.T) {
 		t.Fatalf("limit 0 accepted or wrong error: ok=%v err=%+v", r.OK, r.Error)
 	}
 }
+
+// Every history message carries its seq; runId and sender only when the
+// message has them, and maxChars cuts the text the querier returns (a user
+// message's text without its sender line).
+func TestChatHistoryRunIDAndSender(t *testing.T) {
+	srv, _, wsURL := newTestServer(t, ServerOptions{ServerVersion: "test-1", AutoApprove: true})
+	srv.SetQuerier(&historyQuerier{msgs: []DeviceHistoryMessage{
+		{Role: "user", Content: "[From: Bob]\nold", Seq: 1},
+		{Role: "user", Content: "hello there", Seq: 2, RunID: "run-1", Sender: "Alice"},
+		{Role: "assistant", Content: "hi", Seq: 4, RunID: "run-1"},
+	}})
+	em := newEmulator(t)
+	conn := mustOpen(t, em, wsURL, "")
+
+	em.writeReq(t, conn, "h1", "chat.history", map[string]any{"sessionKey": "agent:bob:main", "maxChars": 5})
+	r := readRes(t, conn, "h1")
+	if !r.OK {
+		t.Fatalf("chat.history refused: %+v", r.Error)
+	}
+	var got struct {
+		Messages []map[string]any `json:"messages"`
+	}
+	if err := json.Unmarshal(r.Payload, &got); err != nil {
+		t.Fatalf("decode payload: %v", err)
+	}
+	if len(got.Messages) != 3 {
+		t.Fatalf("messages = %+v", got.Messages)
+	}
+	text := func(m map[string]any) any {
+		c, ok := m["content"].([]any)
+		if !ok || len(c) != 1 {
+			return nil
+		}
+		part, ok := c[0].(map[string]any)
+		if !ok {
+			return nil
+		}
+		return part["text"]
+	}
+	old, sent, reply := got.Messages[0], got.Messages[1], got.Messages[2]
+	if old["seq"] != 1.0 || old["runId"] != nil || old["sender"] != nil || text(old) != "[F..." {
+		t.Errorf("message without metadata = %+v", old)
+	}
+	if sent["seq"] != 2.0 || sent["runId"] != "run-1" || sent["sender"] != "Alice" || text(sent) != "he..." {
+		t.Errorf("sent message = %+v", sent)
+	}
+	if reply["seq"] != 4.0 || reply["runId"] != "run-1" || reply["sender"] != nil {
+		t.Errorf("reply = %+v", reply)
+	}
+}

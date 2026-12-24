@@ -16,11 +16,17 @@ type DeviceAgentInfo struct {
 
 // DeviceHistoryMessage is one transcript entry returned by chat.history, oldest
 // first. Only user/assistant turns with text content are surfaced. Timestamp is
-// when the message was stored; zero when the store has no time for it.
+// when the message was stored; zero when the store has no time for it. Seq is
+// its sequence number in the session; RunID the run it belongs to and Sender
+// the name of a user message's sender, each "" when not recorded. Content is
+// a user message's text without the sender line Agency put on it.
 type DeviceHistoryMessage struct {
 	Role      string
 	Content   string
 	Timestamp time.Time
+	Seq       int64
+	RunID     string
+	Sender    string
 }
 
 // AgentQuerier exposes the read-only agent/session facts the device gateway needs

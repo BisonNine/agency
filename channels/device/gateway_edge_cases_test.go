@@ -90,6 +90,26 @@ func TestInbound_PinsSessionAndAgent(t *testing.T) {
 	}
 }
 
+// A turn reaches the bus with its run id, as the message id and as
+// bus.MetaRunID, which the agent stores with the message and its reply.
+func TestInbound_CarriesRunID(t *testing.T) {
+	mb := bus.NewMessageBus()
+	defer mb.Close()
+	dc := newTestChannel(t, mb)
+
+	dc.server.inbound("dev1", "device:dev1", "hello", "run1", "agent:bob:main", nil)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	msg, ok := mb.ConsumeInbound(ctx)
+	if !ok {
+		t.Fatal("no inbound message on the bus")
+	}
+	if msg.MessageID != "run1" || msg.Metadata[bus.MetaRunID] != "run1" {
+		t.Fatalf("message id %q, metadata %v, want run1 for both", msg.MessageID, msg.Metadata)
+	}
+}
+
 // senderName falls back to the default user when the device record cannot be
 // read, and is empty for an unknown device with no default user.
 func TestSenderName_Fallbacks(t *testing.T) {

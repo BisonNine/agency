@@ -175,6 +175,35 @@ before this one. A small device shows the last few turns with `{"limit":5}` and 
 with `nextOffset`; `maxChars` keeps a long reply from flooding its parser.
 (`channels/device/history_page.go`.)
 
+### `chat.history` message fields
+
+Besides `role`, `content` and `timestamp`, each message carries what a client needs to
+match it with the copy it saw live, without comparing text or times:
+
+| Field | Meaning | Left out |
+|---|---|---|
+| `seq` | the message's sequence number in the session: unique, and increasing in the order the messages were stored | never |
+| `runId` | the run the message belongs to: on a user message that came by `chat.send`, the `runId` its ack and its `chat`/`agent` events carry (the `idempotencyKey` sent, or the id the server made when there was none); on each assistant message of that turn's reply, the same | when no run was recorded: a message stored before this field existed, one from another channel or a scheduled job, a notice, the reply of a `/retry` or of a turn replayed after a restart, a user-role message Agency adds during a turn (images a tool returned, an image description) |
+| `sender` | on a user message, the name of its sender: the name the model is shown as `[From: <name>]` (see [Sender name](#sender-name)) | when the message was given no such line, or was stored before this field existed |
+
+The text of a user message is as it was sent, **without** the `[From: <name>]` first line
+the model is shown. Only a line Agency recorded adding is removed, exactly as added: text
+the sender typed, a first line `[From: Bob]` included, is returned unchanged. A message
+stored before this was recorded still begins with its `[From: <name>]` line and has no
+`sender`. Notes Agency puts before the line (private whispers to the agent) and after the
+text (attachment references, an image description) stay. `maxChars` cuts the text as
+returned here. Messages queued while a reply is pending and then answered by one turn are
+stored as one message, under the `runId` of the last of them (the run its reply is
+delivered under); the runs of the others are not recorded.
+
+To match live and stored messages, a client keeps each message it sent under its
+`idempotencyKey` and each reply under the `runId` of its `chat` events, which is the same
+value. For every history message with a `runId`, it replaces the live copy that has the
+same `runId` and `role` with the stored one, and takes `seq` and `timestamp` from it. A
+reply can be stored as several assistant messages with one `runId` (text before and after
+a tool call): in `seq` order they are the one live reply. A message without a `runId` has
+no live copy to match. A server whose history messages have no `seq` predates these fields.
+
 ## The `chat.send` turn lifecycle
 
 This is the crux of client compatibility. A turn is **immediate ack + async stream**, exactly

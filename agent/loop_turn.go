@@ -70,6 +70,12 @@ type processOptions struct {
 	// turn starts; nil when the turn engine is entered without one, which
 	// then makes it.
 	turnModel *turnModel
+	// RunID is the id under which the message's client follows the turn
+	// (bus.MetaRunID), stored with the message and the reply; "" for none.
+	RunID string
+	// SenderLabel is the sender name of the "[From: ...]" line that opens
+	// UserMessage, "" when it has none; stored with the message.
+	SenderLabel string
 }
 
 // setOutcome records how the turn ended in opts.OutcomeOut, when requested.
@@ -245,8 +251,10 @@ func (al *AgentLoop) prepareSession(ctx context.Context, agent *AgentInstance, c
 	// Whispers open the agent's next message, once. A retried message is
 	// already in history, so they wait for the next one.
 	if !opts.IsRetry {
+		before := len(opts.UserMessage)
 		opts.UserMessage = al.prependWhispers(agent, opts.UserMessage)
 		turn.Message.Text = opts.UserMessage
+		shiftSenderLabel(&turn.Message, len(opts.UserMessage)-before)
 	}
 	// Memory recalls for the message with its whispers, before its media are
 	// described and their references appended.

@@ -1870,9 +1870,16 @@ func (s *Server) handleChatHistory(ctx context.Context, lc *liveConn, req gatewa
 		entry := map[string]any{
 			"role":    m.Role,
 			"content": []map[string]any{{"type": "text", "text": m.Content}},
+			"seq":     m.Seq,
 		}
 		if !m.Timestamp.IsZero() {
 			entry["timestamp"] = m.Timestamp.UnixMilli()
+		}
+		if m.RunID != "" {
+			entry["runId"] = m.RunID
+		}
+		if m.Sender != "" {
+			entry["sender"] = m.Sender
 		}
 		messages = append(messages, entry)
 	}

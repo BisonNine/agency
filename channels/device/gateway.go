@@ -119,7 +119,7 @@ func NewDeviceChannel(cfg config.DeviceChannelConfig, dataDir string, logMessage
 		// agent the device may talk to (sessionScopeKeyFor), and the channel
 		// hands it on under the two keys that pin a turn's agent and session.
 		BaseChannel: channels.NewBaseChannel("device", cfg, b, allowFrom,
-			channels.WithMetadataKeys("device_id", bus.MetaSessionKey, "preresolved_agent_id")),
+			channels.WithMetadataKeys("device_id", bus.MetaSessionKey, "preresolved_agent_id", bus.MetaRunID)),
 		server:       srv,
 		store:        store,
 		host:         host,
@@ -143,7 +143,9 @@ func NewDeviceChannel(cfg config.DeviceChannelConfig, dataDir string, logMessage
 			CanonicalID: identity.BuildCanonicalID("device", deviceID),
 			DisplayName: dc.senderName(ctx, deviceID),
 		}
-		metadata := map[string]string{"platform": "device", "device_id": deviceID}
+		// The run id (the chat.send runId) is stored with the message and its
+		// reply, so chat.history can name the run each belongs to.
+		metadata := map[string]string{"platform": "device", "device_id": deviceID, bus.MetaRunID: idempotencyKey}
 		// Pin the conversation session (the selected agent's main conversation,
 		// the key chat.history reads). The agent is the session key's 2nd segment,
 		// which sessionScopeKeyFor has already resolved to an existing agent; the

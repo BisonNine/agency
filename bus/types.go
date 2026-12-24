@@ -120,6 +120,11 @@ const (
 	// chain of work, which its accounting records name (origin_agent).
 	// Without it the turn's origin is its own agent.
 	MetaOrigin = "origin_agent"
+	// MetaRunID is the id under which the client that sent the message
+	// follows its turn (a device's chat.send runId). It is stored with the
+	// message and with the turn's reply, so the client can match them in the
+	// session's history.
+	MetaRunID = "run_id"
 )
 
 // SetSpawnDepth records depth under MetaSpawnDepth in meta (allocated when
