@@ -25,6 +25,7 @@ import (
 
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/gatewayproto"
+	"go.bison9.com/agency/logger"
 )
 
 // speakCall is one SpeakReply call a fakeSpeaker saw.
@@ -1343,5 +1344,105 @@ func audioDrained(t *testing.T, lc *liveConn) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("a voice reply's goroutine is still running")
+	}
+}
+
+// syncBuf is a log sink safe for the server's goroutines.
+type syncBuf struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+// connectAcceptedLog is the fields of the "connect accepted" line in logs.
+func connectAcceptedLog(t *testing.T, logs string) map[string]any {
+	t.Helper()
+	for line := range strings.Lines(logs) {
+		var f map[string]any
+		if json.Unmarshal([]byte(line), &f) == nil && f["message"] == "connect accepted" {
+			return f
+		}
+	}
+	t.Fatalf("no connect accepted line in:\n%s", logs)
+	return nil
+}
+
+// The connect accepted line records what the client declared: its client
+// fields and caps, bounded and with control characters replaced, and, when
+// it asked for voice replies, the seconds it declared and whether it gets
+// them.
+func TestConnectAcceptedLog(t *testing.T) {
+	many := make([]string, 0, maxLoggedCaps+4)
+	many = append(many, "bad\ncap\x1b[31m", strings.Repeat("x", maxLoggedFieldLen+10))
+	for i := len(many); i < maxLoggedCaps+4; i++ {
+		many = append(many, "cap"+strconv.Itoa(i))
+	}
+	wantMany := []any{"bad?cap?[31m", strings.Repeat("x", maxLoggedFieldLen-3) + "..."}
+	for i := 2; i < maxLoggedCaps; i++ {
+		wantMany = append(wantMany, "cap"+strconv.Itoa(i))
+	}
+	wantMany = append(wantMany, "+4 more")
+	for _, tc := range []struct {
+		name      string
+		speaker   *fakeSpeaker
+		caps      []string
+		wantCaps  []any
+		wantAudio any // replyAudio field; nil: absent
+		wantSecs  any // replyAudioSeconds field; nil: absent
+	}{
+		{"voice replies given", newFakeSpeaker(audioTone(1)), []string{"camera", capAudio}, []any{"camera", capAudio}, true, float64(testLeadSeconds)},
+		{"voice replies off", nil, []string{replyAudioCap(5)}, []any{replyAudioCap(5)}, false, float64(5)},
+		{"not asked, caps bounded", nil, many, wantMany, nil, nil},
+		{"no caps", nil, nil, []any{}, nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := &syncBuf{}
+			restore := logger.RedirectForTest(logs)
+			defer restore()
+			a := newAudioServer(t, tc.speaker, 0)
+			em, _, _ := a.connect(t, tc.caps...)
+			f := connectAcceptedLog(t, logs.String())
+			for k, want := range map[string]any{
+				"deviceId": em.deviceID(), "role": gatewayproto.RoleNode, "clientId": "rabbit-r1",
+				"displayName": "", "version": "1.0", "platform": "rabbit", "mode": gatewayproto.ModeNode,
+			} {
+				if f[k] != want {
+					t.Errorf("%s = %#v, want %#v", k, f[k], want)
+				}
+			}
+			if got, ok := f["caps"].([]any); !ok || !slices.Equal(got, tc.wantCaps) {
+				t.Errorf("caps = %#v, want %#v", f["caps"], tc.wantCaps)
+			}
+			if f["replyAudio"] != tc.wantAudio || f["replyAudioSeconds"] != tc.wantSecs {
+				t.Errorf("replyAudio = %#v, replyAudioSeconds = %#v, want %#v, %#v", f["replyAudio"], f["replyAudioSeconds"], tc.wantAudio, tc.wantSecs)
+			}
+		})
+	}
+}
+
+// logSafe replaces non-graphic characters and cuts long strings by runes.
+func TestLogSafe(t *testing.T) {
+	long := strings.Repeat("é", maxLoggedFieldLen+1)
+	for _, tc := range []struct{ in, want string }{
+		{"", ""},
+		{"Alice's R1", "Alice's R1"},
+		{"a\r\nb\tc\x00d\u202ee", "a??b?c?d?e"},
+		{strings.Repeat("é", maxLoggedFieldLen), strings.Repeat("é", maxLoggedFieldLen)},
+		{long, strings.Repeat("é", maxLoggedFieldLen-3) + "..."},
+	} {
+		if got := logSafe(tc.in); got != tc.want {
+			t.Errorf("logSafe(%q) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }

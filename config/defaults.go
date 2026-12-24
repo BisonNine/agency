@@ -174,7 +174,7 @@ func DefaultConfig() *Config {
 			{Name: "Bedrock Chat", Protocol: "openai-chat", BaseURL: "https://bedrock-mantle.us-east-1.api.aws/v1"},
 			{Name: "Bedrock Responses", Protocol: "openai-responses", BaseURL: "https://bedrock-mantle.us-east-1.api.aws/openai/v1"},
 			{Name: "Abliteration", Protocol: "openai-chat", BaseURL: "https://api.abliteration.ai/v1"},
-			{Name: "xAI", Protocol: "openai-responses", BaseURL: "https://api.x.ai/v1"},
+			{Name: "xAI", Protocol: "openai-responses", BaseURL: "https://api.grok.com/v1"},
 		},
 		Models: []modelspec.Model{
 			// ============================================

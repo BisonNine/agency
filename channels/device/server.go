@@ -22,6 +22,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/gorilla/websocket"
 	"github.com/tenebris-tech/alerter"
@@ -708,9 +709,17 @@ func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	logger.InfoCF("device", "connect accepted", map[string]any{
+	fields := map[string]any{
 		"deviceId": hello.deviceID, "role": hello.role,
-	})
+		"clientId": logSafe(hello.client.ID), "displayName": logSafe(hello.client.DisplayName),
+		"version": logSafe(hello.client.Version), "platform": logSafe(hello.client.Platform),
+		"mode": logSafe(hello.client.Mode), "caps": logCaps(hello.caps),
+	}
+	if hello.audioLead > 0 { // the client declared reply-audio=N
+		fields["replyAudioSeconds"] = int(hello.audioLead / time.Second)
+		fields["replyAudio"] = hello.replyAudio
+	}
+	logger.InfoCF("device", "connect accepted", fields)
 	release()
 	conn.SetReadLimit(gatewayproto.MaxPayloadBytes)
 
@@ -740,6 +749,42 @@ func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
 	s.serveLoop(r.Context(), lc)
 }
 
+// Bounds on what the connect log records of the client's own declarations.
+const (
+	maxLoggedCaps     = 16 // caps entries; the rest are counted as "+N more"
+	maxLoggedFieldLen = 64 // runes of each caps entry and client field
+)
+
+// logSafe makes a client-supplied string fit for one log line: control and
+// other non-graphic characters become '?', and it is cut to
+// maxLoggedFieldLen runes (always: utils.Truncate can be switched off).
+func logSafe(s string) string {
+	runes := []rune(s)
+	if len(runes) > maxLoggedFieldLen {
+		runes = append(runes[:maxLoggedFieldLen-3], []rune("...")...)
+	}
+	for i, r := range runes {
+		if !unicode.IsGraphic(r) {
+			runes[i] = '?'
+		}
+	}
+	return string(runes)
+}
+
+// logCaps is caps as the connect log records them: at most maxLoggedCaps
+// entries, each through logSafe, and a last "+N more" for those left out.
+func logCaps(caps []string) []string {
+	out := make([]string, 0, min(len(caps), maxLoggedCaps+1))
+	for i, c := range caps {
+		if i == maxLoggedCaps {
+			out = append(out, fmt.Sprintf("+%d more", len(caps)-maxLoggedCaps))
+			break
+		}
+		out = append(out, logSafe(c))
+	}
+	return out
+}
+
 // handshakeFail describes a rejected handshake: the error to send then the close frame.
 type handshakeFail struct {
 	id     string
@@ -757,6 +802,9 @@ type handshakeOK struct {
 	role     string
 	scopes   []string
 	tokens   []string // device tokens handed out in hello-ok
+	// client and caps are what the connect request declared, for the log.
+	client gatewayproto.ClientInfo
+	caps   []string
 	// replyAudio: hello-ok told the client voice replies are available;
 	// audioLead: the buffer its reply-audio cap declared.
 	replyAudio bool
@@ -778,8 +826,8 @@ func (s *Server) handshake(r *http.Request, connID, nonce string, raw []byte) (*
 	}
 
 	logger.DebugCF("device", "connect attempt", map[string]any{
-		"clientId": p.Client.ID, "mode": p.Client.Mode, "role": p.Role,
-		"platform": p.Client.Platform, "version": p.Client.Version,
+		"clientId": logSafe(p.Client.ID), "mode": logSafe(p.Client.Mode), "role": logSafe(p.Role),
+		"platform": logSafe(p.Client.Platform), "version": logSafe(p.Client.Version),
 		"remoteIp": clientIP(r),
 	})
 
@@ -880,6 +928,7 @@ func (s *Server) handshake(r *http.Request, connID, nonce string, raw []byte) (*
 	leadSeconds, _ := gatewayproto.ReplyAudioSeconds(p.Caps)
 	return &handshakeOK{
 		id: req.ID, payload: hello, deviceID: paired.DeviceID, chatID: "device:" + paired.DeviceID, role: role, scopes: paired.Scopes, tokens: tokens,
+		client: p.Client, caps: p.Caps,
 		replyAudio: hello.ReplyAudio != nil && hello.ReplyAudio.Available,
 		audioLead:  time.Duration(leadSeconds) * time.Second,
 	}, nil
@@ -1201,6 +1250,11 @@ func (s *Server) handleChatSend(ctx context.Context, lc *liveConn, req gatewaypr
 	if json.Unmarshal(req.Params, &p) != nil {
 		lc.cw.send(gatewayproto.NewErrorResponse(req.ID,
 			gatewayproto.NewError(gatewayproto.CodeInvalidRequest, "invalid chat.send params", nil)))
+		return
+	}
+	if len(p.IdempotencyKey) > gatewayproto.MaxIdempotencyKeyBytes {
+		lc.cw.send(gatewayproto.NewErrorResponse(req.ID, gatewayproto.NewError(gatewayproto.CodeInvalidRequest,
+			fmt.Sprintf("idempotencyKey is longer than %d bytes", gatewayproto.MaxIdempotencyKeyBytes), nil)))
 		return
 	}
 	// runId is the client's idempotencyKey, matching OpenClaw (clientRunId =

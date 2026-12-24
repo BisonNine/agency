@@ -183,6 +183,12 @@ const (
 	TickIntervalMs         = 30_000
 )
 
+// MaxIdempotencyKeyBytes is the longest chat.send idempotencyKey accepted, in
+// bytes. The key becomes the run id that every event of the reply carries
+// and that is stored with the message, so a longer one is refused as
+// INVALID_REQUEST before anything is queued. It is not advertised in hello-ok.
+const MaxIdempotencyKeyBytes = 128
+
 // Client modes (client-info.ts GATEWAY_CLIENT_MODES).
 const (
 	ModeNode    = "node"

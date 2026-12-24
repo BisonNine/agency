@@ -216,7 +216,10 @@ as the OpenClaw Gateway does it (`server-methods/chat.ts`):
        "message":"...","idempotencyKey":"req-4" } }
    ```
    Note the client allocates two ids: the **frame `id`** (`req-5`) and a separate
-   **`idempotencyKey`** (`req-4`).
+   **`idempotencyKey`** (`req-4`). The `idempotencyKey` is at most **128 bytes**
+   (`gatewayproto.MaxIdempotencyKeyBytes`); a longer one is refused with an
+   `INVALID_REQUEST` error, message `idempotencyKey is longer than 128 bytes`, and nothing is
+   sent to the agent and no run starts. Without one, the server makes the run id itself.
 2. **Server →** immediate ack `res`, **before** the agent runs, with a non-terminal status:
    ```jsonc
    { "type":"res","id":"req-5","ok":true,"payload":{"runId":"req-4","status":"started"} }
@@ -732,8 +735,12 @@ assert it.
 
 ## Diagnostics
 
-`connect attempt` / `connect accepted` / `connect rejected` are always logged (operator
-visibility into pairing). When `logging.log_message_content` is enabled, the server also logs
+`connect accepted` / `connect rejected` are always logged (operator visibility into
+pairing); `connect attempt` is logged at debug level. `connect accepted` also records what the client declared:
+`clientId`, `displayName`, `version`, `platform`, `mode`, and `caps` (at most 16 entries, the
+rest counted as `+N more`; each value cut to 64 characters, control characters shown as `?`).
+A client that declared `reply-audio=N` also gets `replyAudioSeconds` (N as the server took
+it) and `replyAudio` (whether hello-ok offered it voice replies). When `logging.log_message_content` is enabled, the server also logs
 turn content: `chat.send in` (inbound message) and `chat reply out` (outbound reply text).
 Full per-frame raw dumps are not logged in steady state; enable them temporarily during
 protocol debugging if needed.

@@ -185,6 +185,14 @@ linters:
       - linters:
           - gosec
         path: _test\.go$
+      # contextcheck's findings shift with unrelated edits elsewhere in the
+      # tree (adding a struct field or a constant makes it stop reporting a
+      # call it reported before), so a directive that is needed on one tree
+      # reads as unused on the next. Its directives are kept; nolintlint does
+      # not judge them.
+      - linters:
+          - nolintlint
+        text: 'is unused for linter "contextcheck"'
 
 issues:
   max-issues-per-linter: 0

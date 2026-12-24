@@ -341,6 +341,19 @@
 
 ### Changed
 
+- **Device `chat.send` refuses an `idempotencyKey` longer than 128 bytes.**
+  Such a request gets an `INVALID_REQUEST` error with the message
+  `idempotencyKey is longer than 128 bytes`; nothing is sent to the agent
+  and no run starts. Keys of 128 bytes or fewer, and requests without one,
+  work as before. A device client that makes longer keys must shorten them.
+- **The device `connect accepted` log line records what the client
+  declared:** `clientId`, `displayName`, `version`, `platform`, `mode`, and
+  `caps` (at most 16 entries, each cut to 64 characters, control characters
+  shown as `?`), and, for a client that declared `reply-audio=N`,
+  `replyAudioSeconds` and whether voice replies were offered (`replyAudio`).
+- **The default xAI provider's base URL is `https://api.grok.com/v1`,** the
+  endpoint xAI's documentation now gives. Only a fresh install gets it; an
+  existing `xAI` provider keeps its configured `base_url`.
 - **BREAKING for device clients that read the sender from the text:** the
   text of a user message in `chat.history` no longer begins with the
   `[From: <name>]` line the model is shown. It is the text as sent, and the
