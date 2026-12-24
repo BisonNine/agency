@@ -487,7 +487,9 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   the completion notice (status and end reason) as a `system` inbound to the
   launcher's main conversation;
   `OnStuck` raises the `forum:<id>:<run>` alert; `Cooldown` reads the model
-  catalogue's health, so a turn whose models are all in cooldown is held
+  catalogue's health (a park set by the model's own timeout does not count,
+  as the chain calls such a model when it has no other; `parkedFor`), so a
+  turn whose models are all in cooldown is held
   within its call timeout (a cooldown that ends in time costs nothing; one
   that outlasts it is a `timeout` attempt). `ToolHost.Scope` refuses a call at
   the maximum depth (`forum.ErrForumDepth`) or from a forum participant

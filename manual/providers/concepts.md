@@ -83,7 +83,7 @@ A model that keeps failing is taken out of rotation for a while, so each turn do
 
 Cooldowns are tracked per provider and model id. Two aliases on the same provider and model id, such as `Grok 4.7` and `Grok 4.7 High`, share one cooldown. Different models on the same provider do not affect each other. Cooldowns are kept in memory and cleared when Agency restarts.
 
-How long a model is parked depends on the HTTP status of the failure:
+How long a model is parked depends on the HTTP status of the failure, or on the model call timing out:
 
 | Failure | Config key (minutes) | Default |
 |---|---|---|
@@ -92,8 +92,11 @@ How long a model is parked depends on the HTTP status of the failure:
 | 400: request rejected | `cooldown.bad_request_minutes` | 0 (never cooled) |
 | Other 4xx, such as 404 | `cooldown.client_error_minutes` | 10 |
 | 5xx: server error | `cooldown.server_error_minutes` | 10 |
+| The model call timed out: no data for its `request_timeout` on a streamed chat call, or the whole `request_timeout` used on a speech, transcription, image or CLI call | `cooldown.server_error_minutes` | 10 |
 
-Except for billing and key failures, the first three failures in a row park the model for 1, 3 and 5 minutes; only the fourth uses the time in the table. A success resets the count. A 413 (request too large) and a failure with no HTTP status never cause a cooldown. A `Retry-After` from the server is honoured up to 5 minutes.
+Except for billing and key failures, the first three failures in a row park the model for 1, 3 and 5 minutes; only the fourth uses the time in the table. A success resets the count. A 413 (request too large) and any other failure with no HTTP status, such as a refused connection, never cause a cooldown. A timeout does: a model that sends nothing for its `request_timeout`, or a provider that cannot be reached in time. A turn you stop, or one that runs past the agent's `turn_timeout`, is not held against the model: only the model call's own timeout is. A `Retry-After` from the server is honoured up to 5 minutes.
+
+A model in cooldown is skipped while another model in the list can be used. When every model in the list is in cooldown, a model whose cooldown came from its own timeout is tried anyway, in list order; a model in cooldown for any other reason is not. So an agent, a task-model list or a sub-agent with only one model that is slow keeps using it, while a list with other models uses those first. An answer ends the cooldown; another timeout makes it longer, as any repeated failure does.
 
 In each key, 0 means the default and a negative number turns cooldown off for that kind of failure. These keys are not on a WebUI page; set them in `config.json` (see [Configuration file](../reference/configuration.md)) (the **Raw config** button on the System page) under a top-level `cooldown` block:
 

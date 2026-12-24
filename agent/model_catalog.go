@@ -403,10 +403,12 @@ func (al *AgentLoop) clearCooldowns() {
 }
 
 // parkedFor returns how long the catalogue's model name stays parked: 0 when
-// it can be called now, or when the catalogue does not have it.
+// it can be called now, or when the catalogue does not have it. A park set
+// by the model's own timeout is 0 too: a chain with no other model it may
+// call calls that model anyway.
 func (al *AgentLoop) parkedFor(name string) time.Duration {
 	info, ok := al.catalog.Get(name)
-	if !ok || info.Health.Available {
+	if !ok || info.Health.Available || info.Health.TimedOut {
 		return 0
 	}
 	return max(al.clk().Until(info.Health.Until), 0)

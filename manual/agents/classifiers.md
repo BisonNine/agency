@@ -13,7 +13,7 @@ On the **Agents** page, on the agent's card:
 
 When you turn the switch on and no model is set, the agent's first model is written in. It stays that model until you pick another, even if the agent's models change. Every classifier the agent owns uses this one model; agents cannot change it.
 
-- There is no fallback. When the model fails or is in cooldown, the items are left for the next run.
+- There is no fallback. When the model fails or is in cooldown, the items are left for the next run. A model in cooldown only because it timed out is tried anyway.
 - A CLI model runs in an empty folder of its own and never with **Allow CLI to bypass restrictions**, whatever the provider says.
 - A model that is no longer one of the agent's models is marked on the card and on [Check up](#check-up), and the agent's classifiers fail until you pick another.
 

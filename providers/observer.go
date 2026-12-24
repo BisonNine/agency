@@ -93,10 +93,14 @@ func (o *ModelAlerts) parked(id string, reason spawnllm.FailoverReason, status, 
 	if !occ.Alert {
 		return
 	}
+	statusText := ""
+	if status > 0 {
+		statusText = fmt.Sprintf(" (status %d)", status)
+	}
 	a.Send(alerter.Alert{
 		Title: title,
-		Description: fmt.Sprintf("%s parked for %s after %d consecutive failure(s): %s (status %d)%s",
-			id, cooldown.Round(time.Second), failures, reason, status, occ.Note()),
+		Description: fmt.Sprintf("%s parked for %s after %d consecutive failure(s): %s%s%s",
+			id, cooldown.Round(time.Second), failures, reason, statusText, occ.Note()),
 		EventID: id,
 	})
 }

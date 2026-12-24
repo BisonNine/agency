@@ -484,6 +484,9 @@ func TestTaskModelHost_FallbackNamedAndCooldown(t *testing.T) {
 
 	delete(e.vendor.fail, "chat-a-wire")
 	parkFor(t, e.al.catalog, "chat-a", 5*time.Minute, nil)
+	if left := e.al.parkedFor("chat-a"); left <= 0 {
+		t.Errorf("parkedFor(chat-a) = %v after a rate limit, want the time left", left)
+	}
 	before := len(e.vendor.calls())
 	res, err = e.run(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Prompt: "hi"})
 	if err != nil || res.Model != "chat-b" || !strings.HasPrefix(res.Attempts[0].Error, "in cooldown") || res.Attempts[0].FromCall {
@@ -1178,6 +1181,35 @@ func TestTaskModelHost_TextCallStallsPastRequestTimeout(t *testing.T) {
 		!strings.Contains(res.Attempts[0].Error, "no data from the model for 1 second") {
 		t.Fatalf("result = %+v, want the attempt's idle timeout", res)
 	}
+
+	// The timeout parked chat-a: the next call goes to chat-b without it.
+	if h, _ := e.al.catalog.Get("chat-a"); h.Health.Available || !h.Health.TimedOut {
+		t.Fatalf("chat-a health = %+v, want parked for its timeout", h.Health)
+	}
+	// A timeout's park does not hold back a caller that checks first (the
+	// classifier, a forum turn): the chain would call the model anyway.
+	if left := e.al.parkedFor("chat-a"); left != 0 {
+		t.Errorf("parkedFor(chat-a) = %v after a timeout, want 0", left)
+	}
+	e.vendor.stall = ""
+	before := len(e.vendor.calls())
+	res, err = e.run(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Prompt: "write"})
+	if err != nil || res.Model != "chat-b" || len(res.Attempts) != 1 || !strings.HasPrefix(res.Attempts[0].Error, "in cooldown") {
+		t.Fatalf("next call = %+v, %v; want chat-b with chat-a skipped", res, err)
+	}
+	if len(e.vendor.calls()) != before+1 {
+		t.Error("the parked chat-a was called while chat-b could answer")
+	}
+
+	// Named, chat-a is the call's only model: it is called anyway, and its
+	// answer clears the park.
+	res, err = e.run(t, "alice", toolsagents.TaskModelRequest{Kind: "text", Model: "chat-a", Prompt: "write"})
+	if err != nil || res.Model != "chat-a" {
+		t.Fatalf("named call = %+v, %v; want chat-a called as the last resort", res, err)
+	}
+	if parkedIn(e.al.catalog, "p", "chat-a-wire") {
+		t.Error("chat-a still parked after it answered")
+	}
 }
 
 // Speech keeps request_timeout as a limit on the whole call: audio that
@@ -1191,6 +1223,9 @@ func TestTaskModelHost_SpeechKeepsTotalLimit(t *testing.T) {
 	}
 	if res == nil || len(res.Attempts) != 1 || !strings.Contains(res.Attempts[0].Error, "deadline exceeded") {
 		t.Fatalf("result = %+v, want the attempt's deadline", res)
+	}
+	if h, _ := e.al.catalog.Get("tts-1"); h.Health.Available || !h.Health.TimedOut {
+		t.Fatalf("tts-1 health = %+v, want parked for its timeout", h.Health)
 	}
 }
 

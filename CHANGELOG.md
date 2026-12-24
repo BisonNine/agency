@@ -341,6 +341,26 @@
 
 ### Changed
 
+- **A model call that times out now puts the model in cooldown** (agent SDK
+  0.2.15), timed as a server error (`cooldown.server_error_minutes`: 1, 3,
+  and 5 minutes for the first timeouts in a row, then 10 by default). This
+  covers a streamed chat call that sends nothing for its `request_timeout`,
+  a speech, transcription, image, or CLI call that runs past it, and a
+  provider that cannot be reached in time. A turn you stop, or one past the
+  agent's `turn_timeout`, does not count. Before, timeouts never caused a
+  cooldown, so each call waited on the same slow model again. While other
+  models in the list can be used, the timed-out model is skipped
+  ("⚠️ X unavailable — timeout (retry in …)"). When every model in the list
+  is in cooldown, one that is there only because it timed out is tried
+  anyway, so an agent, task-model list, sub-agent, or classifier with one
+  slow model keeps working. A model that times out four times in a row
+  raises the existing "Model parked after repeated failures" alert, whose
+  text now leaves out the HTTP status when there is none.
+- **Calls to x.ai (Grok) models now record the cost x.ai reports** (agent
+  SDK 0.2.15; `cost_in_usd_ticks`, on both the chat completions and
+  Responses protocols). Until now that cost was unknown. It appears in
+  `logs/accounting.log` (`cost_source: "provided"`), the turn usage, the
+  "LLM dispatch" log line, and the daily-spend alert.
 - **Device `chat.send` refuses an `idempotencyKey` longer than 128 bytes.**
   Such a request gets an `INVALID_REQUEST` error with the message
   `idempotencyKey is longer than 128 bytes`; nothing is sent to the agent

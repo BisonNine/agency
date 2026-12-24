@@ -431,7 +431,10 @@ func TestReplyAudio_LeadFromCap(t *testing.T) {
 		t.Run(strconv.Itoa(seconds), func(t *testing.T) {
 			lead := chunksIn(seconds)
 			total := lead + 2
-			a := newAudioServer(t, newFakeSpeaker(audioTone(float64(total)*chunkDuration.Seconds())), 0)
+			// At the wire rate already: converting several seconds of audio is
+			// slow under the race detector, and this test is about pacing.
+			tone := SpokenAudio{PCM: tonePCM(replyAudioRate, 440, 0.5, float64(total)*chunkDuration.Seconds()), SampleRate: replyAudioRate, Channels: 1}
+			a := newAudioServer(t, newFakeSpeaker(tone), 0)
 			em, conn, _ := a.connect(t, replyAudioCap(seconds))
 			a.send(t, em, conn, "s1", "r1", "hi")
 			a.reply(t, em, "r1", "A reply.")

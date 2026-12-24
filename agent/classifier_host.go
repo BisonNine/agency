@@ -275,7 +275,8 @@ func (h *ClassifierHost) Call(ctx context.Context, agentID, tool string, args ma
 // Complete implements classifier.ModelCaller: one request, with no tools, on
 // the agent's classifier model (agents.list[].classifiers.model), which must
 // be one of the agent's models. There is no fallback: a model in cooldown is
-// refused with a *classifier.CooldownError, and the call runs on the model's
+// refused with a *classifier.CooldownError (unless its own timeout parked it:
+// see parkedFor), and the call runs on the model's
 // single-model chain in the catalogue, which records a failure against its
 // health like any other call; it is made once (no same-model retry). A CLI model runs isolated:
 // in an empty folder of its own, removed afterwards, and never with the
