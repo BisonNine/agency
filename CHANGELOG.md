@@ -361,6 +361,9 @@
   Responses protocols). Until now that cost was unknown. It appears in
   `logs/accounting.log` (`cost_source: "provided"`), the turn usage, the
   "LLM dispatch" log line, and the daily-spend alert.
+- **Image generation and image editing on x.ai now record the cost x.ai
+  reports for each call** (agent SDK 0.2.16). Until now that cost was
+  unknown.
 - **Device `chat.send` refuses an `idempotencyKey` longer than 128 bytes.**
   Such a request gets an `INVALID_REQUEST` error with the message
   `idempotencyKey is longer than 128 bytes`; nothing is sent to the agent
