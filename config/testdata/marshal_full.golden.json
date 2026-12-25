@@ -19,6 +19,7 @@
   ],
   "models": [
     {
+      "id": "x",
       "model_name": "x",
       "model": "x",
       "provider": "x",
@@ -100,6 +101,7 @@
           "tts": true,
           "stt": true
         },
+        "voice_replies": true,
         "character_card": "x",
         "cogmem": true,
         "share_common": true,
@@ -500,7 +502,10 @@
       ],
       "allow_from": [
         "x"
-      ]
+      ],
+      "reply_audio": {
+        "max_seconds": 1
+      }
     }
   },
   "summarization": {
@@ -652,7 +657,8 @@
           "headers": {
             "x": "x"
           },
-          "reveal_together": true
+          "reveal_together": true,
+          "tls_skip_verify": true
         }
       },
       "reconnect_cooldown_seconds": 1,

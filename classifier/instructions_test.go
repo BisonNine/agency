@@ -188,7 +188,7 @@ func TestBuildPromptMarkdownOrder(t *testing.T) {
 		dir:  []NamedText{{Name: "00-bob.md", Text: "BOB rule."}, {Name: "billing.md", Text: "BILLING rule.\n"}},
 	}
 	def.Classify.InstructionsFile = "files/classifiers/inbox/guide.md"
-	system, _ := buildPrompt(def, in, itemData{}, "", "T0K")
+	system, _ := buildPrompt(def, in, itemData{}, "", "T0K", fakeWrap)
 	want := "=== Rules from instructions ===\n\nDecide how important this email is to the user.\n\n" +
 		"=== Rules from files/classifiers/inbox/guide.md ===\n\nGUIDE: decide how important it is.\n\n" +
 		"=== Rules from 00-bob.md ===\n\nBOB rule.\n\n" +
@@ -201,7 +201,7 @@ func TestBuildPromptMarkdownOrder(t *testing.T) {
 
 	// Without inline instructions the Markdown starts the prompt.
 	def.Classify.Instructions = ""
-	system, _ = buildPrompt(def, instructions{dir: in.dir}, itemData{}, "", "T0K")
+	system, _ = buildPrompt(def, instructions{dir: in.dir}, itemData{}, "", "T0K", fakeWrap)
 	if !strings.HasPrefix(system, "=== Rules from 00-bob.md ===\n\nBOB rule.\n\n=== Rules from billing.md ===") {
 		t.Errorf("system prompt without inline instructions:\n%s", system)
 	}

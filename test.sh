@@ -536,20 +536,20 @@ PY
                 # Passed only via environment — never written to a config file.
                 TEST_SESSION_TOKEN="SST$(openssl rand -hex 32)"
 
-                # One Fusion service (the MCPFusion module's own wxca sample, no
-                # credentials) so the probe suite can check per-agent Fusion
-                # gating on the running binary: main lists the service, alice
-                # has Fusion on but lists nothing and must get none of its tools.
-                FUSION_SAMPLE="$(go list -m -f '{{.Dir}}' go.bison9.com/mcpfusion 2>/dev/null)/configs/wxca.json"
-                FUSION_SERVICE=""
-                if [ -f "$FUSION_SAMPLE" ]; then
-                    mkdir -p "$INTEG_HOME/fusion"
-                    cp "$FUSION_SAMPLE" "$INTEG_HOME/fusion/wxca.json"
-                    chmod 600 "$INTEG_HOME/fusion/wxca.json"
-                    FUSION_SERVICE="wxca"
-                else
-                    integ_fail "MCPFusion sample service not found at $FUSION_SAMPLE; Fusion gating checks cannot run"
-                fi
+                # One local Fusion command service (tests/fusion: test.json and
+                # the script it runs, no network) so the probe suite can check
+                # per-agent Fusion gating and a real command call on the running
+                # binary: main lists the service, alice has Fusion on but lists
+                # nothing and must get none of its tools. The script goes in the
+                # bin folder, the one area whose files keep their execute bit;
+                # test.json finds it through ${AGENCY_HOME}, which Fusion expands
+                # when it loads the file.
+                mkdir -p "$INTEG_HOME/fusion" "$INTEG_HOME/bin"
+                cp tests/fusion/test.json "$INTEG_HOME/fusion/test.json"
+                chmod 600 "$INTEG_HOME/fusion/test.json"
+                cp tests/fusion/fusiontest.sh "$INTEG_HOME/bin/fusiontest.sh"
+                chmod 700 "$INTEG_HOME/bin/fusiontest.sh"
+                FUSION_SERVICE="fusiontest"
 
                 # With AGENCY_TEST_CLI=1 and a Claude CLI on PATH, the config also
                 # gets a Claude CLI provider and model and an agent "cli" on it
@@ -590,13 +590,14 @@ PY
         "ccv3": true,
         "classifiers": { "enabled": true },
         $CLI_LIVE_ALLOW
-        "mcp_tools": ["wxca"]
+        "mcp_tools": ["fusiontest"]
       },
       {
         "id": "alice",
         "name": "alice",
         "tools": ["*", "cogmem_*"],
-        "fusion": true
+        "fusion": true,
+        "maestro": { "enabled": true }
       },
       {
         "id": "bob",
@@ -673,6 +674,7 @@ PY
       "session_summary_list",
       "session_summary_get",
       "session_clear",
+      "session_todo",
       "shell_exec",
       "shell_ctrl",
       "skill_find",
@@ -683,6 +685,7 @@ PY
       "agent_list",
       "agent_message",
       "agent_cancel",
+      "agent_models",
       "cogmem_domain_get",
       "cogmem_memory_search",
       "cogmem_domain_list",
@@ -731,7 +734,9 @@ PY
       "classifier_test",
       "classifier_rerun",
       "classifier_activity",
-      "wxca"
+      "maestro_project_create",
+      "maestro_task_stop",
+      "fusiontest"
     ]
   }
 }
@@ -832,6 +837,16 @@ EOF
                                 integ_fail "$agent/$tpl missing after startup"
                             fi
                         done
+                    done
+                    # The gateway's start writes the shipped Fusion templates.
+                    for tpl_src in "$SCRIPT_DIR"/internal/fusiontemplates/files/*.json; do
+                        tpl="${tpl_src##*/}"
+                        if cmp -s "$tpl_src" "$INTEG_HOME/fusion-templates/$tpl"; then
+                            echo "  ${GREEN}PASS${NC}: fusion-templates/$tpl written at startup"
+                            INTEGRATION_PASS_COUNT=$((INTEGRATION_PASS_COUNT + 1))
+                        else
+                            integ_fail "fusion-templates/$tpl missing after startup"
+                        fi
                     done
 
                     # Drop a tiny valid 1x1 PNG so file_view_image has a real

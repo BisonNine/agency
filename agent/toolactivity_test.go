@@ -104,14 +104,14 @@ func TestToolActivitySummary(t *testing.T) {
 		{
 			desc: "get_tool_details shows the target tool name",
 			tool: "mcp__agency__get_tool_details",
-			args: map[string]any{"name": "wxca_city_get"},
-			want: "🔧 `get_tool_details` `wxca_city_get`",
+			args: map[string]any{"name": "forecast_city_get"},
+			want: "🔧 `get_tool_details` `forecast_city_get`",
 		},
 		{
 			desc: "mcp tool shows short scalar args in key order",
-			tool: "mcp__wx__wxca_city_hourly",
+			tool: "mcp__wx__forecast_city_hourly",
 			args: map[string]any{"city": "Ottawa", "hours": 24.0},
-			want: "🔧 `wxca_city_hourly` `Ottawa` `24`",
+			want: "🔧 `forecast_city_hourly` `Ottawa` `24`",
 		},
 		{
 			desc:    "generic detail skips content and over-long args",

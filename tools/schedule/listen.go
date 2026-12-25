@@ -15,6 +15,7 @@ import (
 
 	"go.bison9.com/agency/cron"
 	"go.bison9.com/agency/cronmsg"
+	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/internal/secretredact"
 	"go.bison9.com/agency/logger"
 )
@@ -224,7 +225,7 @@ func (t *CronTool) runListener(ctx context.Context, job *cron.CronJob) {
 			if failures == watchFailureNotifyThreshold {
 				if _, derr := t.deliver(ctx, job, cronmsg.BuildEvent(time.Now(), fmt.Sprintf(
 					"Listener %q has failed %d times in a row calling %q and is not receiving events. Last error:\n%s",
-					job.Name, failures, w.Tool, untrusted.Wrap(redacted)), w.Tool, "")); derr != nil {
+					job.Name, failures, w.Tool, untrusted.Wrap(global.SourceTool(w.Tool), untrusted.Strip(redacted))), w.Tool, "")); derr != nil {
 					logger.WarnCF("cron", "listen: failure notice not delivered", map[string]any{
 						"id": job.ID, "tool": w.Tool, "reason": derr.Error(),
 					})
@@ -244,7 +245,7 @@ func (t *CronTool) runListener(ctx context.Context, job *cron.CronJob) {
 				// delivery that fails (bus closed, or full for five seconds) is
 				// logged and the event stays undelivered, so a source that
 				// replays it on the next call gets it through.
-				if _, derr := t.deliver(ctx, job, cronmsg.BuildEvent(time.Now(), job.Payload.Message, w.Tool, untrusted.Wrap(result))); derr != nil {
+				if _, derr := t.deliver(ctx, job, cronmsg.BuildEvent(time.Now(), job.Payload.Message, w.Tool, untrusted.Wrap(global.SourceTool(w.Tool), result))); derr != nil {
 					logger.WarnCF("cron", "listen: event not delivered", map[string]any{
 						"id": job.ID, "tool": w.Tool, "reason": derr.Error(),
 					})

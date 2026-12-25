@@ -24,12 +24,15 @@ func (h *Handler) registerTaskModelRoutes(mux *http.ServeMux) {
 
 // taskModelOption is a model_list name the page may add, with whether its
 // provider can serve each use, judged from the protocol: "yes", "no" or
-// "unknown". A name with several entries (load balancing) is "no" for a use
-// when any of its enabled entries cannot serve it.
+// "unknown". A name an older config repeats is "no" for a use when any of its
+// enabled entries cannot serve it. NeedsVoice says its provider's speech
+// needs a voice (config.SpeechNeedsVoice), so a Text to speech entry for it
+// must set one.
 type taskModelOption struct {
-	Name    string            `json:"name"`
-	Enabled bool              `json:"enabled"`
-	Support map[string]string `json:"support"`
+	Name       string            `json:"name"`
+	Enabled    bool              `json:"enabled"`
+	Support    map[string]string `json:"support"`
+	NeedsVoice bool              `json:"needs_voice,omitempty"`
 }
 
 // taskModelsResponse is GET /api/task-models: the task_models block (every
@@ -86,14 +89,16 @@ func taskModelOptions(cfg *config.Config) []taskModelOption {
 			out = append(out, taskModelOption{Name: m.ModelName, Support: map[string]string{}})
 		}
 		opt := &out[at]
-		if !m.Enabled {
-			continue
-		}
-		opt.Enabled = true
 		protocol := ""
 		if p, perr := cfg.GetProvider(m.Provider); perr == nil {
 			protocol = p.Protocol
 		}
+		// As the store judges it: any entry of the name, enabled or not.
+		opt.NeedsVoice = opt.NeedsVoice || config.SpeechNeedsVoice(protocol)
+		if !m.Enabled {
+			continue
+		}
+		opt.Enabled = true
 		for _, use := range config.TaskUses {
 			s := supportWord(config.TaskUseSupportFor(protocol, use))
 			if prev, ok := opt.Support[string(use)]; ok && (prev == "no" || s == "yes") {

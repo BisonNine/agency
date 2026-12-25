@@ -48,7 +48,7 @@ func TestStateWriteFailureHasAnOperatorCause(t *testing.T) {
 		t.Fatalf("run = %+v, want %q", rec, want)
 	}
 	if agent, _ := e.notices(); len(agent) != 1 || !strings.HasSuffix(agent[0], "Only the operator can fix this; tell the user.\n"+
-		fakeWrap("the classifier's state could not be written; the action was not run")) {
+		fakeWrap(sourceClassifierRun, "the classifier's state could not be written; the action was not run")) {
 		t.Errorf("notice = %q, want the operator advice", agent)
 	}
 	if moved := e.moves(); len(moved) != 0 {
@@ -240,7 +240,7 @@ func TestStopDetailMatchesTheCause(t *testing.T) {
 	if rows := e.runFailures(); len(rows) != 1 || rows[0].Detail != "action mail_move: the tool failed: boom m2" {
 		t.Errorf("run_failed rows = %+v, want m2's action error as the detail", rows)
 	}
-	if agent, _ := e.notices(); len(agent) != 1 || !strings.HasSuffix(agent[0], fakeWrap("action mail_move: the tool failed: boom m2")) {
+	if agent, _ := e.notices(); len(agent) != 1 || !strings.HasSuffix(agent[0], fakeWrap("the tool mail_move", "action mail_move: the tool failed: boom m2")) {
 		t.Errorf("notice = %q", agent)
 	}
 }

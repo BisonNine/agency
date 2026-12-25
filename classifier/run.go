@@ -113,7 +113,7 @@ func neutralisePromptData(data itemData, neutralise func(string) string) itemDat
 func (s *Service) classify(ctx context.Context, scope Scope, def *Definition, in instructions, d decision) decision {
 	promptData := neutralisePromptData(d.data, s.host.neutralise)
 	delim := newDelimiter()
-	system, user := buildPrompt(def, in, promptData, "", delim)
+	system, user := buildPrompt(def, in, promptData, "", delim, s.host.wrapUntrusted)
 	d.system = system
 	reply, model, err := s.host.Model.Complete(ctx, scope.AgentID, def.Billing, system, user)
 	if err != nil {
@@ -123,7 +123,7 @@ func (s *Service) classify(ctx context.Context, scope Scope, def *Definition, in
 	category, reason, ok := parseReply(reply, def)
 	if !ok {
 		first := reply
-		system, user = buildPrompt(def, in, promptData, s.host.neutralise(reply), newDelimiter())
+		system, user = buildPrompt(def, in, promptData, s.host.neutralise(reply), newDelimiter(), s.host.wrapUntrusted)
 		reply, model, err = s.host.Model.Complete(ctx, scope.AgentID, def.Billing, system, user)
 		if err != nil {
 			return d.modelFailed(model, err)
@@ -763,7 +763,7 @@ func (s *Service) reportFailure(ctx context.Context, scope Scope, def *Definitio
 		text += " " + muteNotice
 	}
 	if rec.cause.detail != "" {
-		text += "\n" + s.host.wrapUntrusted(rec.cause.detail)
+		text += "\n" + s.host.wrapUntrusted(rec.cause.source(), rec.cause.detail)
 	}
 	if err := s.host.Notifier.RunFailed(withClassifier(ctx, NormalizeID(def.ID)), scope.AgentID, text); err != nil {
 		s.host.Logger.Warnf("classifier=%s agent=%s: failure notice not delivered: %v", def.ID, scope.AgentID, err)

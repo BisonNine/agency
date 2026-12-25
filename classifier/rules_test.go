@@ -57,7 +57,7 @@ func TestPromptLabelsAllKinds(t *testing.T) {
 	if got := promptLabels(def, in); !slices.Equal(got, want) {
 		t.Errorf("labels = %v, want %v", got, want)
 	}
-	system, _ := buildPrompt(def, in, itemData{}, "", "T0K")
+	system, _ := buildPrompt(def, in, itemData{}, "", "T0K", fakeWrap)
 	wantPrefix := "=== Rules from instructions ===\n\nDecide how important this email is to the user.\n\n" +
 		"=== Rules from files/classifiers/inbox/guide.md ===\n\nGUIDE text.\n\n" +
 		"=== Rules from 050-domain-example.md ===\n\nDOMAIN rule.\n\n" +
@@ -81,7 +81,7 @@ func TestPromptExclusion(t *testing.T) {
 		t.Fatal(err)
 	}
 	in.exclude = map[string]bool{"050-domain-example.md": true, "rule 1": true, "instructions": true}
-	system, _ := buildPrompt(def, in, itemData{}, "", "T0K")
+	system, _ := buildPrompt(def, in, itemData{}, "", "T0K", fakeWrap)
 	for _, gone := range []string{"DOMAIN rule.", "050-domain-example.md", "bob@example.com is urgent", "Decide how important"} {
 		if strings.Contains(system, gone) {
 			t.Errorf("excluded text %q is in the prompt:\n%s", gone, system)
@@ -533,7 +533,7 @@ func TestRuleTools(t *testing.T) {
 	e := citeRun(t)
 	defs := Tools(e.svc, fakeToolHost{scope: e.scope})
 	wrapped := func(res string) bool {
-		return strings.HasPrefix(res, "<<untrusted>>") && strings.HasSuffix(res, "<</untrusted>>")
+		return strings.HasPrefix(res, "<<untrusted "+sourceClassifierData+">>\n") && strings.HasSuffix(res, "<</untrusted>>")
 	}
 	res := call(t, defs, "activity", map[string]any{"id": "inbox-priority", "rule": "050-domain-example"})
 	if res.IsError || !wrapped(res.ForLLM) || !strings.Contains(res.ForLLM, `"item_id": "m1"`) || strings.Contains(res.ForLLM, `"item_id": "m2"`) ||

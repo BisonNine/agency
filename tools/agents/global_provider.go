@@ -37,21 +37,24 @@ func (globalAgentProvider) Description() string { return "Subagent spawning and 
 
 func (globalAgentProvider) Available(cfg any) (bool, string) { return true, "" }
 
-const spawnToolDescription = "Spawn a subagent to handle a task. Use 'mode' to choose how it runs: " +
-	"'callback' (default) runs it in the background and notifies you when done with a pointer to a result file " +
-	"in your workspace (read it with your file tools, or poll agent_status); 'wait' runs it to completion and " +
-	"returns the result immediately. Callback mode requires 'name', a short identifier for the task. " +
-	"'media' attaches media:// refs (from '[attachment ref(s): …]' markers in the conversation) to the subagent's " +
-	"initial message — useful to hand an image you cannot view to a vision-capable agent or model for analysis. " +
-	"With 'kind' it calls a task model instead of a subagent: one call, no tools, no agent. Kinds: 'text' (write, " +
-	"translate or summarise: 'task' is the prompt, text 'files' are added to it), 'image' (generate, or edit the " +
-	"images in 'files'/'media': 'task' is the prompt), 'tts' (speak 'task' aloud; optional 'voice' and 'format'), " +
-	"'stt' (transcribe the one audio file in 'files' or 'media'; 'task' is an optional hint). 'model' then names a " +
-	"task model of that kind; omit it to use the first one that works. Output is saved in your workspace under " +
-	"files/generated/<date>/ and the result gives the paths: images and audio come back as paths only, so send one " +
-	"to the chat with msg_send_file; text and transcripts come back inline too, cut when long, with the full text in " +
-	"a .md file. agent_id and character_card can't be used with kind. If your turn is interrupted while it waits, " +
-	"the task goes on and its result arrives later as a background result."
+const spawnToolDescription = "Spawn a subagent to handle a task, or, with 'kind', make one call to a task model. " +
+	"With 'kind' it is NOT a subagent: one model call, with no tools and none of your context or memory, and that " +
+	"model cannot read or write files itself. Put everything it needs in 'task' and 'files' and ask it only for the " +
+	"text, never to save a file: its reply is saved for you, in your workspace under files/generated/<date>/ or at " +
+	"'output'. Kinds: 'text' (write, translate or summarise: 'task' is the prompt, text 'files' are added to it), " +
+	"'image' (generate, or edit the images in 'files'/'media': 'task' is the prompt), 'tts' (speak 'task' aloud; " +
+	"optional 'voice' and 'format'), 'stt' (transcribe the one audio file in 'files' or 'media'; 'task' is an " +
+	"optional hint). To compare models on the same prompt, make one kind 'text' call per model, each with a " +
+	"different 'model'. The result gives the paths: images and audio come back as paths only, so send one to the " +
+	"chat with msg_send_file; text and transcripts come back inline too, cut when long, with the full text in the " +
+	"file. agent_id and character_card can't be used with kind. " +
+	"Use 'mode' to choose how either runs: 'callback' (default) runs it in the background and notifies you when " +
+	"done with a pointer to a result file in your workspace (read it with your file tools, or poll agent_status); " +
+	"'wait' runs it to completion and returns the result immediately. Callback mode requires 'name', a short " +
+	"identifier for the task. 'media' attaches media:// refs (from '[attachment ref(s): …]' markers in the " +
+	"conversation) to the subagent's initial message — useful to hand an image you cannot view to a vision-capable " +
+	"agent or model for analysis. If your turn is interrupted while it waits, the task goes on and its result " +
+	"arrives later as a background result."
 
 func spawnToolSchema() map[string]any {
 	return map[string]any{
@@ -59,7 +62,7 @@ func spawnToolSchema() map[string]any {
 		"properties": map[string]any{
 			"task": map[string]any{
 				"type":        "string",
-				"description": "The task for the subagent to complete",
+				"description": "The task for the subagent to complete; with kind, the prompt or the text to speak. Required, except with kind stt, where it is an optional hint.",
 			},
 			"mode": map[string]any{
 				"type":        "string",
@@ -76,7 +79,7 @@ func spawnToolSchema() map[string]any {
 			},
 			"model": map[string]any{
 				"type":        "string",
-				"description": "Optional model for the subagent to run, by its model name. Must be one of the executing agent's worker models (yourself on a self-spawn, or the target agent): its configured worker models, else its own models. Omit to use its first worker model. Useful to run a heavier model for a demanding subtask while you stay on a lighter one.",
+				"description": "Optional model to run, by its id (6 hex characters, such as 3fa9c1) or its model name (exactly as written with kind); never the provider's API model string, which is refused. Omit it to use the default. Without kind: one of the executing agent's worker models (yours on a self-spawn, or the target agent's): its configured worker models, else its own models; the default is the first. Useful to run a heavier model for a demanding subtask while you stay on a lighter one. With kind text: a model in the Generate text list or one of your own models; the default is the Generate text list in order. With kind image, tts or stt: a model in that kind's list. agent_models lists the models you can use, with their ids. A model that can't be used is refused with the id and name of each one that can.",
 			},
 			"media": map[string]any{
 				"type":        "array",
@@ -89,7 +92,7 @@ func spawnToolSchema() map[string]any {
 			},
 			"kind": map[string]any{
 				"type":        "string",
-				"description": "Call a task model instead of a subagent: text, image, tts (speech) or stt (transcription). You must be allowed that kind.",
+				"description": "Make one task-model call instead of spawning a subagent: text, image, tts (speech) or stt (transcription). The model gets only 'task' and 'files': no tools, none of your context, and it can't save files; its reply is saved for you. You must be allowed that kind.",
 				"enum":        TaskKinds,
 			},
 			"files": map[string]any{
@@ -97,6 +100,10 @@ func spawnToolSchema() map[string]any {
 				"items":       map[string]any{"type": "string"},
 				"maxItems":    MaxTaskFiles,
 				"description": "With kind: workspace paths of input files (text to use, images to edit, the audio to transcribe), as the file tools take them. You must be allowed to read them.",
+			},
+			"output": map[string]any{
+				"type":        "string",
+				"description": "With kind text or stt: workspace path, as the file tools take it, of a new file to save the text to instead of files/generated/<date>/. You must be allowed to write there, and the file must not exist yet; missing folders are created.",
 			},
 			"voice": map[string]any{
 				"type":        "string",
@@ -111,7 +118,6 @@ func spawnToolSchema() map[string]any {
 				"description": "Optional billing code for the task's model calls and everything it starts: 1 to 64 letters, digits, '-', '_' or '.'. Omit to use your own billing code.",
 			},
 		},
-		"required": []string{"task"},
 	}
 }
 
@@ -170,6 +176,10 @@ func (globalAgentProvider) RegisterTools(deps toolspec.Deps) []toolspec.ToolDefi
 	var canceller global.TaskCanceller
 	if v, ok := deps.Spawn.(global.TaskCanceller); ok {
 		canceller = v
+	}
+	var lister global.ModelLister
+	if v, ok := deps.Spawn.(global.ModelLister); ok {
+		lister = v
 	}
 
 	defs := []toolspec.ToolDefinition{
@@ -230,6 +240,7 @@ func (globalAgentProvider) RegisterTools(deps toolspec.Deps) []toolspec.ToolDefi
 					Files:         files,
 					Voice:         strArg(call.Args, "voice"),
 					Format:        strArg(call.Args, "format"),
+					Output:        strArg(call.Args, "output"),
 					Billing:       strArg(call.Args, "billing"),
 					Channel:       call.Channel,
 					ChatID:        call.ChatID,
@@ -283,11 +294,11 @@ func (globalAgentProvider) RegisterTools(deps toolspec.Deps) []toolspec.ToolDefi
 		},
 		messageTool(hostDeps(deps)),
 	}
-	// agent_cancel comes with agent_spawn (config.ImpliedTools): it is never
-	// a tool of its own in the tools list, so the catalogue's deps-free
-	// enumeration does not list it.
+	// agent_cancel and agent_models come with agent_spawn
+	// (config.ImpliedTools): they are never tools of their own in the tools
+	// list, so the catalogue's deps-free enumeration does not list them.
 	if td, ok := deps.Host.(tools.ToolDeps); ok && td.Cfg != nil {
-		defs = append(defs, cancelTool(canceller))
+		defs = append(defs, cancelTool(canceller), modelsTool(lister))
 	}
 	return defs
 }

@@ -229,7 +229,7 @@ cat >"$HOME_DIR/config.json" <<EOF
     "defaults": {"model": "chat"},
     "list": [
       {"id": "alice", "name": "Alice", "default": true, "models": ["chat"],
-       "tools": ["agent_spawn", "agent_status", "file_read_bytes"],
+       "tools": ["agent_spawn", "agent_status", "file_read_bytes", "file_write"],
        "task_models": {"text": true, "image": true, "tts": true, "stt": true}},
       {"id": "bob", "name": "Bob", "models": ["chat"],
        "tools": ["agent_spawn"], "task_models": {"text": true}}
@@ -367,6 +367,29 @@ expect "grant: Bob's image call is refused" "$OUT" "Bob is not allowed to use ta
 OUT="$(mcp "$BOB" agent_spawn '{"kind":"text","model":"txt","task":"Hi.","mode":"wait","name":"b2"}')"
 expect "grant: Bob's text call runs" "$OUT" "kind text): ok." "TEXT-REPLY"
 if grep -q . <<<"$(find "$HOME_DIR/agents/bob/files/generated" -name 'text-*.md' 2>/dev/null)"; then pass "grant: Bob's output is in Bob's workspace"; else fail "grant: no output in Bob's workspace"; fi
+
+# ---- 6b. A text call on the agent's own model, a name it can't use, and output. ----
+OUT="$(mcp "$ALICE" agent_spawn '{"kind":"text","model":"CHAT","task":"Compare.","output":"files/drafts/chat.md","mode":"wait","name":"o1"}')"
+expect "own model: Alice's own model runs when named, saved at output" "$OUT" "kind text): ok." "Model: chat" "files/drafts/chat.md" "TEXT-REPLY"
+if [ "$(cat "$WS/files/drafts/chat.md" 2>/dev/null)" = "TEXT-REPLY" ]; then pass "output: the text is at the path asked for"; else fail "output: files/drafts/chat.md holds $(cat "$WS/files/drafts/chat.md" 2>&1)"; fi
+if [ "$(mode_of "$WS/files/drafts/chat.md")" = 640 ] && [ "$(mode_of "$WS/files/drafts")" = 750 ]; then
+    pass "output: written with modes 640/750"
+else
+    fail "output: mode $(mode_of "$WS/files/drafts/chat.md"), folder $(mode_of "$WS/files/drafts"), want 640/750"
+fi
+if [ "$(stub_calls 'model=chat-1 stream=false tools=0')$(stub_calls 'model=chat-1 stream=true tools=0')" != "00" ]; then pass "own model: chat-1 was called with no tools"; else fail "own model: no chat-1 call: $(grep chat-1 "$STUB_LOG" | tr '\n' ';')"; fi
+OUT="$(mcp "$ALICE" agent_spawn '{"kind":"text","task":"Again.","output":"files/drafts/chat.md","mode":"wait","name":"o2"}')"
+expect "output: an existing file is refused" "$OUT" "files/drafts/chat.md already exists; choose another path."
+if [ "$(cat "$WS/files/drafts/chat.md")" = "TEXT-REPLY" ]; then pass "output: the existing file is left as it was"; else fail "output: the existing file changed"; fi
+OUT="$(mcp "$ALICE" agent_spawn '{"kind":"text","model":"grok-none","task":"Hi.","mode":"wait","name":"o3"}')"
+expect "model: a name Alice can't use is refused with the names she can" "$OUT" "can't be used for text; use one of these, by id or by model name exactly as written:" "txt-down" "txt" "chat"
+TXT_ID="$(grep -oE '[0-9a-f]{6}  txt([^-a-z]|$)' <<<"$OUT" | head -1 | cut -c1-6)"
+OUT="$(mcp "$ALICE" agent_spawn '{"kind":"text","model":"'"$TXT_ID"'","task":"Hi.","mode":"wait","name":"o3id"}')"
+expect "model: a model given by its id runs" "$OUT" "kind text): ok." "TEXT-REPLY"
+OUT="$(mcp "$ALICE" agent_spawn '{"kind":"image","model":"chat","task":"A cat.","mode":"wait","name":"o4"}')"
+expect "model: an own model is not offered for images" "$OUT" "can't be used for images; use one of these, by id or by model name exactly as written:" "imgchat" "imgapi"
+OUT="$(mcp "$BOB" agent_spawn '{"kind":"text","model":"txt","task":"Hi.","output":"files/b.md","mode":"wait","name":"o5"}')"
+expect "output: Bob, without file_write, is refused" "$OUT" "output needs the file_write tool, which Bob doesn't have."
 
 # ---- 7. Audit rows. ----
 audit_ready() { [ "$(audit_rows "agent='alice'" | wc -l)" -ge 8 ]; }

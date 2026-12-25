@@ -22,9 +22,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/gorilla/websocket"
 	"github.com/tenebris-tech/alerter"
+	"go.bison9.com/agent/clock"
 
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/channels"
@@ -50,6 +52,10 @@ const (
 	// deviceSendQueueSize is how many frames may wait for a connection's
 	// writer. Senders never block: a connection whose queue is full is closed.
 	deviceSendQueueSize = 256
+	// handlerDrainTimeout caps how long CloseAll waits for the connection
+	// handlers it closed to exit. Each is bounded on its own by the write
+	// timeouts above; this only guards a stop against one that is not.
+	handlerDrainTimeout = 10 * time.Second
 )
 
 // ServerOptions configures a gateway protocol Server.
@@ -60,6 +66,8 @@ type ServerOptions struct {
 	AutoApprove   bool     // dev/LAN: auto-approve fresh pending pairings
 	AllowOrigins  []string // WS Origin allowlist; empty allows all
 	LogMessages   bool     // log full inbound/outbound message content (logging.log_message_content)
+	// ReplyAudio is channels.device.reply_audio (voice replies).
+	ReplyAudio ReplyAudioOptions
 }
 
 // InboundAttachment is a decoded binary attachment (e.g. a photo) sent with a
@@ -93,16 +101,34 @@ type Server struct {
 	conns       sync.Map // chatID -> *liveConn (the newest connection per device)
 
 	// live is every post-handshake connection, so a stop or a device removal
-	// can close all of them, not only the newest per device. stopped refuses
-	// connections that finish their handshake after CloseAll.
-	liveMu  sync.Mutex
-	live    map[*liveConn]struct{}
-	stopped bool
+	// can close all of them, not only the newest per device. pending is every
+	// upgraded connection still in its handshake, so a stop can close those
+	// too. stopped refuses new requests, and connections that finish their
+	// handshake, after CloseAll. handlers counts the HandleWS calls (and
+	// their writers) admitted before CloseAll, which waits for them to exit.
+	liveMu   sync.Mutex
+	live     map[*liveConn]struct{}
+	pending  map[*connWriter]struct{}
+	stopped  bool
+	handlers sync.WaitGroup
 
 	throttle *authThrottle
 	preauth  atomic.Int32        // connections upgraded but not yet authenticated
 	alert    func(alerter.Alert) // optional: the channel's operator alerter
+	// speaker makes voice replies (SetReplySpeaker); nil offers none.
+	speaker ReplySpeaker
+	// clock paces voice replies; nil is the system clock.
+	clock clock.Clock
+	// replyDelivering, set only by tests, is called as a reply starts to be
+	// delivered, before its run is ended.
+	replyDelivering func(runID string)
+	// replyAudioSent, set only by tests, is called once a voice reply's
+	// last chunk has been handed to the writer.
+	replyAudioSent func(runID string)
 }
+
+// clk is the server's clock.
+func (s *Server) clk() clock.Clock { return clock.Or(s.clock) }
 
 // liveConn is a post-handshake device connection used for conversation routing.
 type liveConn struct {
@@ -124,6 +150,20 @@ type liveConn struct {
 	// so a late reply for one is dropped rather than ending it twice.
 	runs  []*deviceRun
 	ended []string
+
+	// replyAudio: the client declared CapReplyAudio and hello-ok told it
+	// voice replies are available; audioLead is how far its audio may run
+	// ahead of playing time, the buffer its cap declared (set once, at
+	// connect). audio holds its voice replies not yet
+	// done, in the order they go out, each counted in audioWG; audioClosed,
+	// set when the connection ends, lets no new one start; audioPlayhead is
+	// when the audio sent so far ends playing (pacing). Guarded by mu.
+	replyAudio    bool
+	audioLead     time.Duration
+	audio         []*audioStream
+	audioClosed   bool
+	audioWG       sync.WaitGroup
+	audioPlayhead time.Time
 }
 
 // maxOpenRuns bounds the runs a connection keeps open: a run whose turn
@@ -145,6 +185,9 @@ type deviceRun struct {
 	// this run.
 	cancel   bool
 	aborting bool
+	// unspoken: the client asked to stop this run (chat.abort or /cancel),
+	// so its reply is never spoken, whenever it arrives.
+	unspoken bool
 	// Partial-text streaming state. streamed: deltas were emitted for the
 	// run; text accumulates the assistant text sent so far. emitChatReply
 	// consults streamed to avoid re-sending the assistant text.
@@ -212,10 +255,8 @@ func (lc *liveConn) endedRun(id string) {
 // run; a run of that id never seen open keeps its id. A reply for a run
 // that has already ended returns no run: it is dropped. When the run is a
 // /cancel, the runs started before it end too: they are returned, to be
-// ended as aborted.
-func (lc *liveConn) endRun(id string, merged []string) (run *deviceRun, alsoEnded, aborted []*deviceRun) {
-	lc.mu.Lock()
-	defer lc.mu.Unlock()
+// ended as aborted. Called with mu held.
+func (lc *liveConn) endRunLocked(id string, merged []string) (run *deviceRun, alsoEnded, aborted []*deviceRun) {
 	if id != "" && slices.Contains(lc.ended, id) {
 		return nil, nil, nil
 	}
@@ -306,15 +347,21 @@ func (s *Server) SetQuerier(q AgentQuerier) {
 // write carries deviceWriteTimeout, and a failed or late write closes the
 // connection. Control frames (ping, close) use WriteControl, which gorilla
 // allows concurrently with the writer.
+//
+// Voice-reply audio has a slot of its own (audio, one chunk), written only
+// when the queue is empty: audio never fills the queue, and any other frame
+// (the response to a chat.abort, another run's text) goes out before audio
+// that is waiting.
 type connWriter struct {
 	conn      *websocket.Conn
 	queue     chan any
+	audio     chan audioFrame
 	done      chan struct{}
 	closeOnce sync.Once
 }
 
 func newConnWriter(conn *websocket.Conn) *connWriter {
-	return &connWriter{conn: conn, queue: make(chan any, deviceSendQueueSize), done: make(chan struct{})}
+	return &connWriter{conn: conn, queue: make(chan any, deviceSendQueueSize), audio: make(chan audioFrame, 1), done: make(chan struct{})}
 }
 
 // queuedClose is a queue entry that closes the connection once the frames
@@ -340,21 +387,58 @@ func (w *connWriter) writeJSON(v any) error {
 	return nil
 }
 
-// run writes queued frames until the connection closes.
+// run writes queued frames until the connection closes, audio only while
+// the queue is empty.
 func (w *connWriter) run() {
 	for {
 		select {
 		case <-w.done:
 			return
 		case v := <-w.queue:
-			if c, ok := v.(queuedClose); ok {
-				w.closeWith(c.code, c.reason)
+			if !w.write(v) {
 				return
 			}
-			if w.writeJSON(v) != nil {
+			continue
+		default:
+		}
+		select {
+		case <-w.done:
+			return
+		case v := <-w.queue:
+			if !w.write(v) {
+				return
+			}
+		case a := <-w.audio:
+			// A chunk of a stream stopped since it was handed over is
+			// dropped: nothing of a stopped stream follows the stop.
+			if a.stream.claim(a.payload.Seq, a.payload.Final) &&
+				w.writeJSON(gatewayproto.NewEvent(gatewayproto.EventAudio, a.payload, nil)) != nil {
 				return
 			}
 		}
+	}
+}
+
+// write writes one queued entry; false once the connection is closed.
+func (w *connWriter) write(v any) bool {
+	if c, ok := v.(queuedClose); ok {
+		w.closeWith(c.code, c.reason)
+		return false
+	}
+	return w.writeJSON(v) == nil
+}
+
+// sendAudio hands a to the writer's audio slot, waiting while the slot is
+// taken (never closing the connection for it): false when ctx ends or the
+// connection closes first.
+func (w *connWriter) sendAudio(ctx context.Context, a audioFrame) bool {
+	select {
+	case w.audio <- a:
+		return true
+	case <-ctx.Done():
+		return false
+	case <-w.done:
+		return false
 	}
 }
 
@@ -413,6 +497,40 @@ func (w *connWriter) ping() error {
 	return w.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(deviceWriteTimeout))
 }
 
+// admit counts a HandleWS call for CloseAll to wait on; false once CloseAll
+// has run. The Add happens under liveMu before stopped is set, so it never
+// races CloseAll's Wait.
+func (s *Server) admit() bool {
+	s.liveMu.Lock()
+	defer s.liveMu.Unlock()
+	if s.stopped {
+		return false
+	}
+	s.handlers.Add(1)
+	return true
+}
+
+// trackPending records an upgraded connection still in its handshake; false
+// once CloseAll has run.
+func (s *Server) trackPending(cw *connWriter) bool {
+	s.liveMu.Lock()
+	defer s.liveMu.Unlock()
+	if s.stopped {
+		return false
+	}
+	if s.pending == nil {
+		s.pending = map[*connWriter]struct{}{}
+	}
+	s.pending[cw] = struct{}{}
+	return true
+}
+
+func (s *Server) untrackPending(cw *connWriter) {
+	s.liveMu.Lock()
+	delete(s.pending, cw)
+	s.liveMu.Unlock()
+}
+
 // register records a post-handshake connection; false once CloseAll has run.
 func (s *Server) register(lc *liveConn) bool {
 	s.liveMu.Lock()
@@ -420,6 +538,7 @@ func (s *Server) register(lc *liveConn) bool {
 	if s.stopped {
 		return false
 	}
+	delete(s.pending, lc.cw)
 	if s.live == nil {
 		s.live = map[*liveConn]struct{}{}
 	}
@@ -446,15 +565,58 @@ func (s *Server) liveConns(keep func(*liveConn) bool) []*liveConn {
 	return out
 }
 
-// CloseAll closes every open device connection with a going-away close frame
-// and refuses connections that complete their handshake afterwards. The
-// channel calls it when it stops, so devices reconnect to its replacement at
-// once instead of staying attached to a dead channel.
-func (s *Server) CloseAll() {
+// CloseAll closes every open device connection, authenticated ones with a
+// going-away close frame, refuses new requests and connections that complete
+// their handshake afterwards, and waits for every connection handler to exit
+// (until ctx is done or handlerDrainTimeout passes). The channel calls it when
+// it stops, so devices reconnect to its replacement at once instead of staying
+// attached to a dead channel, and nothing of the stopped channel runs on.
+// http.Server.Close does not track hijacked WebSockets, so this is what ends
+// them.
+func (s *Server) CloseAll(ctx context.Context) {
 	s.liveMu.Lock()
 	s.stopped = true
+	pending := make([]*connWriter, 0, len(s.pending))
+	for cw := range s.pending {
+		pending = append(pending, cw)
+	}
 	s.liveMu.Unlock()
-	closeAll(s.liveConns(func(*liveConn) bool { return true }), websocket.CloseGoingAway, "server shutdown")
+	for _, cw := range pending {
+		cw.close()
+	}
+	// A connection with voice replies still going out gets the events that
+	// end them, and its queue the time to send them, before it closes.
+	var wg sync.WaitGroup
+	for _, lc := range s.liveConns(func(*liveConn) bool { return true }) {
+		wg.Go(func() {
+			if lc.interruptAudio() {
+				lc.cw.sendClose(websocket.CloseGoingAway, "server shutdown")
+				timer := time.NewTimer(audioCloseGrace)
+				select {
+				case <-lc.cw.done:
+				case <-timer.C:
+				}
+				timer.Stop()
+			}
+			lc.cw.closeWith(websocket.CloseGoingAway, "server shutdown")
+		})
+	}
+	wg.Wait()
+
+	drained := make(chan struct{})
+	go func() {
+		s.handlers.Wait()
+		close(drained)
+	}()
+	timer := time.NewTimer(handlerDrainTimeout)
+	defer timer.Stop()
+	select {
+	case <-drained:
+	case <-ctx.Done():
+		logger.WarnC("device", "stopped waiting for device connection handlers: "+ctx.Err().Error())
+	case <-timer.C:
+		logger.WarnC("device", "device connection handlers still running after "+handlerDrainTimeout.String())
+	}
 }
 
 // closeAll closes conns in parallel, so a stuck socket's close-frame timeout
@@ -489,6 +651,11 @@ func (s *Server) stillAuthorized(ctx context.Context, lc *liveConn) bool {
 
 // HandleWS upgrades an HTTP request to the gateway protocol and runs the handshake.
 func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
+	if !s.admit() {
+		http.Error(w, "server shutting down", http.StatusServiceUnavailable)
+		return
+	}
+	defer s.handlers.Done()
 	if s.preauth.Add(1) > channels.DeviceMaxPreauthConns {
 		s.preauth.Add(-1)
 		logger.WarnCF("device", "too many connections awaiting authentication", map[string]any{"remoteIp": clientIP(r)})
@@ -509,6 +676,11 @@ func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
 	// payload limit, which applies only once the handshake has succeeded.
 	conn.SetReadLimit(gatewayproto.MaxPreauthPayloadBytes)
 	cw := newConnWriter(conn)
+	if !s.trackPending(cw) {
+		cw.close()
+		return
+	}
+	defer s.untrackPending(cw)
 
 	connID := randomToken(16)
 	nonce := randomToken(16)
@@ -537,16 +709,24 @@ func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	logger.InfoCF("device", "connect accepted", map[string]any{
+	fields := map[string]any{
 		"deviceId": hello.deviceID, "role": hello.role,
-	})
+		"clientId": logSafe(hello.client.ID), "displayName": logSafe(hello.client.DisplayName),
+		"version": logSafe(hello.client.Version), "platform": logSafe(hello.client.Platform),
+		"mode": logSafe(hello.client.Mode), "caps": logCaps(hello.caps),
+	}
+	if hello.audioLead > 0 { // the client declared reply-audio=N
+		fields["replyAudioSeconds"] = int(hello.audioLead / time.Second)
+		fields["replyAudio"] = hello.replyAudio
+	}
+	logger.InfoCF("device", "connect accepted", fields)
 	release()
 	conn.SetReadLimit(gatewayproto.MaxPayloadBytes)
 
 	// Register before hello-ok, so a device removed (DisconnectDevice) or a
 	// channel stopped (CloseAll) once the client has seen hello-ok always
 	// finds this connection.
-	lc := &liveConn{cw: cw, deviceID: hello.deviceID, chatID: hello.chatID, tokens: hello.tokens}
+	lc := &liveConn{cw: cw, deviceID: hello.deviceID, chatID: hello.chatID, tokens: hello.tokens, replyAudio: hello.replyAudio, audioLead: hello.audioLead}
 	if !s.register(lc) {
 		cw.closeWith(websocket.CloseGoingAway, "server shutdown")
 		return
@@ -557,14 +737,52 @@ func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
 	// has seen it is queued, and the writer sends it after hello-ok.
 	s.conns.Store(lc.chatID, lc)
 	defer s.conns.CompareAndDelete(lc.chatID, lc)
+	// First of all, once the connection has ended: stop its voice replies.
+	defer lc.closeAudio()
 
 	if err := cw.writeJSON(gatewayproto.NewOKResponse(hello.id, hello.payload)); err != nil {
 		return
 	}
-	go cw.run()
+	s.handlers.Go(cw.run)
 
 	setReadDeadline(conn, time.Time{})
 	s.serveLoop(r.Context(), lc)
+}
+
+// Bounds on what the connect log records of the client's own declarations.
+const (
+	maxLoggedCaps     = 16 // caps entries; the rest are counted as "+N more"
+	maxLoggedFieldLen = 64 // runes of each caps entry and client field
+)
+
+// logSafe makes a client-supplied string fit for one log line: control and
+// other non-graphic characters become '?', and it is cut to
+// maxLoggedFieldLen runes (always: utils.Truncate can be switched off).
+func logSafe(s string) string {
+	runes := []rune(s)
+	if len(runes) > maxLoggedFieldLen {
+		runes = append(runes[:maxLoggedFieldLen-3], []rune("...")...)
+	}
+	for i, r := range runes {
+		if !unicode.IsGraphic(r) {
+			runes[i] = '?'
+		}
+	}
+	return string(runes)
+}
+
+// logCaps is caps as the connect log records them: at most maxLoggedCaps
+// entries, each through logSafe, and a last "+N more" for those left out.
+func logCaps(caps []string) []string {
+	out := make([]string, 0, min(len(caps), maxLoggedCaps+1))
+	for i, c := range caps {
+		if i == maxLoggedCaps {
+			out = append(out, fmt.Sprintf("+%d more", len(caps)-maxLoggedCaps))
+			break
+		}
+		out = append(out, logSafe(c))
+	}
+	return out
 }
 
 // handshakeFail describes a rejected handshake: the error to send then the close frame.
@@ -584,6 +802,13 @@ type handshakeOK struct {
 	role     string
 	scopes   []string
 	tokens   []string // device tokens handed out in hello-ok
+	// client and caps are what the connect request declared, for the log.
+	client gatewayproto.ClientInfo
+	caps   []string
+	// replyAudio: hello-ok told the client voice replies are available;
+	// audioLead: the buffer its reply-audio cap declared.
+	replyAudio bool
+	audioLead  time.Duration
 }
 
 // handshake validates the first frame and returns either a hello-ok or a failure.
@@ -601,8 +826,8 @@ func (s *Server) handshake(r *http.Request, connID, nonce string, raw []byte) (*
 	}
 
 	logger.DebugCF("device", "connect attempt", map[string]any{
-		"clientId": p.Client.ID, "mode": p.Client.Mode, "role": p.Role,
-		"platform": p.Client.Platform, "version": p.Client.Version,
+		"clientId": logSafe(p.Client.ID), "mode": logSafe(p.Client.Mode), "role": logSafe(p.Role),
+		"platform": logSafe(p.Client.Platform), "version": logSafe(p.Client.Version),
 		"remoteIp": clientIP(r),
 	})
 
@@ -700,7 +925,13 @@ func (s *Server) handshake(r *http.Request, connID, nonce string, raw []byte) (*
 	for _, t := range hello.Auth.DeviceTokens {
 		tokens = append(tokens, t.DeviceToken)
 	}
-	return &handshakeOK{id: req.ID, payload: hello, deviceID: paired.DeviceID, chatID: "device:" + paired.DeviceID, role: role, scopes: paired.Scopes, tokens: tokens}, nil
+	leadSeconds, _ := gatewayproto.ReplyAudioSeconds(p.Caps)
+	return &handshakeOK{
+		id: req.ID, payload: hello, deviceID: paired.DeviceID, chatID: "device:" + paired.DeviceID, role: role, scopes: paired.Scopes, tokens: tokens,
+		client: p.Client, caps: p.Caps,
+		replyAudio: hello.ReplyAudio != nil && hello.ReplyAudio.Available,
+		audioLead:  time.Duration(leadSeconds) * time.Second,
+	}, nil
 }
 
 // storeFail logs a pairing store failure during a handshake with its cause
@@ -879,7 +1110,7 @@ func (s *Server) buildHelloOk(ctx context.Context, connID string, paired *Paired
 			auth.DeviceToken = t.Token
 		}
 	}
-	return gatewayproto.HelloOk{
+	hello := gatewayproto.HelloOk{
 		Type:     "hello-ok",
 		Protocol: protocol,
 		Server:   gatewayproto.HelloServer{Version: s.opts.ServerVersion, ConnID: connID},
@@ -891,6 +1122,25 @@ func (s *Server) buildHelloOk(ctx context.Context, connID string, paired *Paired
 			TickIntervalMs:   gatewayproto.TickIntervalMs,
 		},
 	}
+	// Only a client that asked for voice replies hears about them: every
+	// other client's hello-ok is unchanged. A node client has no agent
+	// picker, so its turns go to deviceAgentFor's agent, whose switch
+	// decides; an operator client may pick an agent for each message, so
+	// for it the switch is applied to each reply alone.
+	if p == nil {
+		return hello
+	}
+	if _, ok := gatewayproto.ReplyAudioSeconds(p.Caps); ok {
+		var agentID string
+		if role == gatewayproto.RoleNode {
+			agentID, _ = s.deviceAgentFor(paired.DeviceID, paired) //nolint:errcheck // no agent: decided per reply
+		}
+		hello.ReplyAudio = s.replyAudioAnswer(agentID)
+		if hello.ReplyAudio.Available {
+			hello.Features.Events = append(slices.Clone(s.events), gatewayproto.EventAudio)
+		}
+	}
+	return hello
 }
 
 // serveLoop handles post-handshake frames: keepalive tick plus the conversation
@@ -909,6 +1159,12 @@ func (s *Server) serveLoop(ctx context.Context, lc *liveConn) {
 	defer ping.Stop()
 
 	done := make(chan struct{})
+	// Whichever way the loop ends, close the connection and wait for the
+	// reader, so nothing of this connection outlives its handler.
+	defer func() {
+		lc.cw.close()
+		<-done
+	}()
 	go func() {
 		defer close(done)
 		for {
@@ -996,6 +1252,11 @@ func (s *Server) handleChatSend(ctx context.Context, lc *liveConn, req gatewaypr
 			gatewayproto.NewError(gatewayproto.CodeInvalidRequest, "invalid chat.send params", nil)))
 		return
 	}
+	if len(p.IdempotencyKey) > gatewayproto.MaxIdempotencyKeyBytes {
+		lc.cw.send(gatewayproto.NewErrorResponse(req.ID, gatewayproto.NewError(gatewayproto.CodeInvalidRequest,
+			fmt.Sprintf("idempotencyKey is longer than %d bytes", gatewayproto.MaxIdempotencyKeyBytes), nil)))
+		return
+	}
 	// runId is the client's idempotencyKey, matching OpenClaw (clientRunId =
 	// p.idempotencyKey): chat events carry this so the client correlates the reply
 	// to the turn it sent.
@@ -1028,6 +1289,12 @@ func (s *Server) handleChatSend(ctx context.Context, lc *liveConn, req gatewaypr
 		lc.sessionKey = p.SessionKey
 	}
 	lc.mu.Unlock()
+	if cmd == "cancel" {
+		// A /cancel stops the session's voice replies at once, before the
+		// agent has even seen it, and those of the runs it stops.
+		lc.muteRuns(scopeKey, "")
+		lc.silenceAudio(scopeKey, "")
+	}
 	lc.startRun(runID, scopeKey, cmd == "cancel")
 
 	if s.opts.LogMessages {
@@ -1106,10 +1373,25 @@ func (s *Server) handleChatAbort(ctx context.Context, lc *liveConn, req gatewayp
 		s.refuseSessionKey(lc, req.ID, err)
 		return
 	}
+	lc.muteRuns(scopeKey, p.RunID)
 	runIDs := lc.abortableRuns(scopeKey, p.RunID)
+	// Voice replies stop before the response is queued, so no chunk of
+	// theirs follows it. A run whose only activity was its audio is
+	// reported aborted, and the agent is not disturbed for it.
+	silenced := lc.silenceAudio(scopeKey, p.RunID)
 	if len(runIDs) == 0 {
+		if len(silenced) > 0 {
+			logger.InfoCF("device", "chat.abort: voice reply stopped", map[string]any{"deviceId": lc.deviceID, "runIds": silenced})
+			lc.cw.send(gatewayproto.NewOKResponse(req.ID, map[string]any{"ok": true, "aborted": true, "runIds": silenced}))
+			return
+		}
 		lc.cw.send(gatewayproto.NewOKResponse(req.ID, map[string]any{"ok": true, "aborted": false, "runIds": []string{}}))
 		return
+	}
+	for _, id := range silenced {
+		if !slices.Contains(runIDs, id) {
+			runIDs = append(runIDs, id)
+		}
 	}
 	cancelRunID := randomToken(8)
 	lc.startRun(cancelRunID, scopeKey, true)
@@ -1138,6 +1420,18 @@ func (lc *liveConn) abortableRuns(scope, runID string) []string {
 		ids = append(ids, r.id)
 	}
 	return ids
+}
+
+// muteRuns marks the open runs the client asked to stop, runID's in scope
+// or with no runID every one in scope, so their replies are never spoken.
+func (lc *liveConn) muteRuns(scope, runID string) {
+	lc.mu.Lock()
+	defer lc.mu.Unlock()
+	for _, r := range lc.runs {
+		if r.scope == scope && (runID == "" || r.id == runID) {
+			r.unspoken = true
+		}
+	}
 }
 
 // maxDeviceAttachmentBytes caps a single decoded inbound attachment to keep a
@@ -1192,7 +1486,7 @@ func (s *Server) handleAgentCommand(ctx context.Context, lc *liveConn, runID, ar
 		s.emitChatReply(lc, runID, s.replyScopeKey(ctx, lc), "No assistants are configured.")
 		return
 	}
-	current, err := s.deviceAgentFor(lc, dev)
+	current, err := s.deviceAgentFor(lc.deviceID, dev)
 	if err != nil || len(agents) == 0 {
 		s.emitChatReply(lc, runID, s.replyScopeKey(ctx, lc), "No assistants are available on this device.")
 		return
@@ -1214,7 +1508,7 @@ func (s *Server) handleAgentCommand(ctx context.Context, lc *liveConn, runID, ar
 		}
 		reset.AgentID = ""
 		name := "the default assistant"
-		if id, err := s.deviceAgentFor(lc, &reset); err == nil {
+		if id, err := s.deviceAgentFor(lc.deviceID, &reset); err == nil {
 			name = agentNameFor(agents, id)
 		}
 		s.emitChatReply(lc, runID, s.replyScopeKey(ctx, lc),
@@ -1393,7 +1687,7 @@ func (s *Server) sessionScopeKeyFor(ctx context.Context, lc *liveConn, requested
 		}
 		return routing.BuildAgentMainSessionKey(agentID), nil
 	}
-	agentID, err = s.deviceAgentFor(lc, dev)
+	agentID, err = s.deviceAgentFor(lc.deviceID, dev)
 	if err != nil {
 		return "", err
 	}
@@ -1427,8 +1721,8 @@ func (s *Server) pairedRecord(ctx context.Context, lc *liveConn) (*PairedDevice,
 // to the default would reach an agent outside the set. A stale or disallowed
 // assignment is skipped with a WARN once: the loop drops a turn preresolved
 // to a missing agent, so honouring it would leave the device unanswered. dev
-// may be nil (no record).
-func (s *Server) deviceAgentFor(lc *liveConn, dev *PairedDevice) (string, error) {
+// may be nil (no record). deviceID names the device in the WARNs.
+func (s *Server) deviceAgentFor(deviceID string, dev *PairedDevice) (string, error) {
 	defaultID := "main"
 	if s.querier != nil {
 		if d := s.querier.DefaultAgentID(); d != "" {
@@ -1454,13 +1748,13 @@ func (s *Server) deviceAgentFor(lc *liveConn, dev *PairedDevice) (string, error)
 		agentID, found = s.allowedFallback(*dev)
 	}
 	if assignedReason != "" {
-		s.warnOnce(lc.deviceID+"|"+dev.AgentID+"|"+assignedReason, assignedReason+"; using another agent", map[string]any{
-			"deviceId": lc.deviceID, "device": dev.DisplayName, "assignedAgent": dev.AgentID, "agent": agentID,
+		s.warnOnce(deviceID+"|"+dev.AgentID+"|"+assignedReason, assignedReason+"; using another agent", map[string]any{
+			"deviceId": deviceID, "device": dev.DisplayName, "assignedAgent": dev.AgentID, "agent": agentID,
 		})
 	}
 	if !found {
-		s.warnOnce(lc.deviceID+"|no allowed agent", "no allowed agent runs; refusing the device's turns", map[string]any{
-			"deviceId": lc.deviceID, "device": dev.DisplayName, "allowedAgents": dev.AllowedAgents,
+		s.warnOnce(deviceID+"|no allowed agent", "no allowed agent runs; refusing the device's turns", map[string]any{
+			"deviceId": deviceID, "device": dev.DisplayName, "allowedAgents": dev.AllowedAgents,
 		})
 		return "", errNoAllowedAgent
 	}
@@ -1554,7 +1848,7 @@ func (s *Server) handleAgentsList(ctx context.Context, lc *liveConn, req gateway
 		// defaultId is always one of the listed agents: an agent outside
 		// them (none runs, or a human agent assigned) leaves both empty.
 		defaultID, mainKey = "", ""
-		if id, err := s.deviceAgentFor(lc, dev); err == nil {
+		if id, err := s.deviceAgentFor(lc.deviceID, dev); err == nil {
 			for _, a := range agents {
 				if config.SameAgentID(a.ID, id) {
 					defaultID, mainKey = a.ID, routing.BuildAgentMainSessionKey(a.ID)
@@ -1630,9 +1924,16 @@ func (s *Server) handleChatHistory(ctx context.Context, lc *liveConn, req gatewa
 		entry := map[string]any{
 			"role":    m.Role,
 			"content": []map[string]any{{"type": "text", "text": m.Content}},
+			"seq":     m.Seq,
 		}
 		if !m.Timestamp.IsZero() {
 			entry["timestamp"] = m.Timestamp.UnixMilli()
+		}
+		if m.RunID != "" {
+			entry["runId"] = m.RunID
+		}
+		if m.Sender != "" {
+			entry["sender"] = m.Sender
 		}
 		messages = append(messages, entry)
 	}
@@ -1792,59 +2093,69 @@ func (s *Server) emitChatReply(lc *liveConn, runID, sessionKey, content string) 
 // merged into its turn (merged), whose runs end first with the reply's
 // outcome (see emitEnd). A reply for a run that has already ended is
 // dropped (reported delivered).
+//
+// A client that asked for voice replies gets the final reply of an agent's
+// run spoken, after the chat final, which says so (audio: true). Only then:
+// the reply of an agent with voice replies off, a /cancel's reply, a device command's, a failed turn's, a reply with
+// nothing to say and that of a run the client asked to stop are not
+// spoken, and no other client's frames change. Ending the run, deciding
+// whether it is spoken, registering its stream and queuing its events
+// through the chat final are one critical section under mu (cw.send never
+// blocks), so a chat.abort or /cancel either lands before it (the run is
+// marked unspoken: the final carries no audio) or after the chat final is
+// queued (the stream is found and stopped).
 func (s *Server) emitReplyFor(lc *liveConn, runID, sessionKey, content string, merged []string, outcome string) bool {
-	run, alsoEnded, aborted := lc.endRun(runID, merged)
-	if run == nil {
-		logger.InfoCF("device", "Reply for a run that already ended dropped",
-			map[string]any{"deviceId": lc.deviceID, "runId": runID})
-		return true
+	var spoken string
+	if lc.replyAudio && s.speaker != nil && outcome == bus.OutcomeOK {
+		spoken = speakableText(content) // outside the lock: it may take a while
 	}
-	for _, r := range aborted {
-		if !s.emitEnd(lc, r, sessionKey, "aborted") {
-			return false
-		}
+	if s.replyDelivering != nil {
+		s.replyDelivering(runID)
 	}
-	for _, r := range alsoEnded {
-		if !s.emitEnd(lc, r, sessionKey, endState(outcome)) {
-			return false
-		}
-	}
-	runID = run.id
-	// A run that already streamed delivered its assistant text via StreamDelta's
-	// "agent" assistant events; re-sending the full text here would make voice
-	// clients speak the reply twice. Skip only the agent assistant full-text event
-	// for such runs — the lifecycle end and the authoritative "chat" final still
-	// fire.
-	lc.mu.Lock()
-	streamed := run.streamed
-	var agentTextFrameSeq, agentTextPayloadSeq uint64
-	if !streamed {
-		lc.seq++
-		agentTextFrameSeq = lc.seq
-		run.agentSeq++
-		agentTextPayloadSeq = run.agentSeq
-	}
-	lc.seq++
-	agentEndFrameSeq := lc.seq
-	run.agentSeq++
-	agentEndPayloadSeq := run.agentSeq
-	lc.seq++
-	chatFrameSeq := lc.seq
-	run.chatSeq++
-	chatPayloadSeq := run.chatSeq
-	lc.mu.Unlock()
-
 	if s.opts.LogMessages {
 		logger.InfoCF("device", "chat reply out", map[string]any{
 			"deviceId": lc.deviceID, "runId": runID, "sessionKey": sessionKey, "content": content,
 		})
 	}
+	ts := time.Now().UnixMilli()
 
-	sendEvent := func(eventName string, p map[string]any, seq uint64) bool {
+	lc.mu.Lock()
+	run, alsoEnded, aborted := lc.endRunLocked(runID, merged)
+	if run == nil {
+		lc.mu.Unlock()
+		logger.InfoCF("device", "Reply for a run that already ended dropped",
+			map[string]any{"deviceId": lc.deviceID, "runId": runID})
+		return true
+	}
+	for _, r := range aborted {
+		if !s.emitEndLocked(lc, r, sessionKey, "aborted") {
+			lc.mu.Unlock()
+			return false
+		}
+	}
+	for _, r := range alsoEnded {
+		if !s.emitEndLocked(lc, r, sessionKey, endState(outcome)) {
+			lc.mu.Unlock()
+			return false
+		}
+	}
+	runID = run.id
+	var voice *audioStream
+	var agentID string
+	if spoken != "" && !run.cancel && !run.unspoken {
+		// The scope is the agent's resolved main session; its agent may be
+		// one whose id is "main", which AgentIDFromSessionKey reads as none.
+		// An agent with voice replies off answers in text only.
+		if parsed := routing.ParseAgentSessionKey(run.scope); parsed != nil && s.speaker.VoiceRepliesOn(parsed.AgentID) {
+			agentID = parsed.AgentID
+			voice = lc.openAudioLocked(run.id, run.scope)
+		}
+	}
+	sendEvent := func(eventName string, p map[string]any) bool {
+		lc.seq++
+		seq := lc.seq
 		return lc.cw.send(gatewayproto.NewEvent(eventName, p, &seq))
 	}
-
-	ts := time.Now().UnixMilli()
 
 	// Emit the "agent" stream first (assistant text, then lifecycle end), then the
 	// "chat" final. A real gateway streams the assistant events during the run and
@@ -1853,34 +2164,41 @@ func (s *Server) emitReplyFor(lc *liveConn, runID, sessionKey, content string, m
 
 	// "agent" assistant stream — operator/voice clients read data.text/delta. Matches
 	// OpenClaw emitAcpAssistantDelta: {runId, seq, stream:"assistant", ts, data:{text, delta}}.
-	// Skipped for runs that already streamed the text via StreamDelta.
-	if !streamed {
+	// A run that already streamed delivered its assistant text via StreamDelta's
+	// "agent" assistant events; re-sending the full text here would make voice
+	// clients speak the reply twice. Skip only the agent assistant full-text event
+	// for such runs — the lifecycle end and the authoritative "chat" final still
+	// fire.
+	if !run.streamed {
+		run.agentSeq++
 		sendEvent("agent", map[string]any{
 			"runId":  runID,
-			"seq":    agentTextPayloadSeq,
+			"seq":    run.agentSeq,
 			"stream": "assistant",
 			"ts":     ts,
 			"data":   map[string]any{"text": content, "delta": content},
-		}, agentTextFrameSeq)
+		})
 	}
 
 	// "agent" lifecycle end — marks the run complete so voice/operator clients
 	// resolve the turn. Matches OpenClaw emitAcpLifecycleEnd: stream:"lifecycle" data.phase:"end".
+	run.agentSeq++
 	sendEvent("agent", map[string]any{
 		"runId":  runID,
-		"seq":    agentEndPayloadSeq,
+		"seq":    run.agentSeq,
 		"stream": "lifecycle",
 		"ts":     ts,
 		"data":   map[string]any{"phase": "end"},
-	}, agentEndFrameSeq)
+	})
 
 	// "chat" final — transcript message for node/UI clients. usage/stopReason are
 	// payload-level per ChatFinalEventSchema; message carries role+content+flat text.
-	return sendEvent("chat", map[string]any{
+	run.chatSeq++
+	final := map[string]any{
 		"runId":      runID,
 		"sessionKey": sessionKey,
 		"state":      "final",
-		"seq":        chatPayloadSeq,
+		"seq":        run.chatSeq,
 		"message": map[string]any{
 			"role":      "assistant",
 			"content":   []map[string]any{{"type": "text", "text": content}},
@@ -1889,7 +2207,23 @@ func (s *Server) emitReplyFor(lc *liveConn, runID, sessionKey, content string, m
 		},
 		"usage":      map[string]any{"input": 0, "output": 0, "totalTokens": 0},
 		"stopReason": "stop",
-	}, chatFrameSeq)
+	}
+	if voice != nil {
+		final["audio"] = true
+	}
+	sent := sendEvent("chat", final)
+	lc.mu.Unlock()
+
+	switch {
+	case voice == nil:
+	case sent:
+		// Started once the chat final is queued: no chunk can go before it.
+		go s.speakReply(lc, voice, agentID, spoken)
+	default:
+		// Nobody to hear it: not synthesized.
+		lc.abandonAudio(voice)
+	}
+	return sent
 }
 
 // endState is the chat state that ends a merged message's run, by the
@@ -1905,41 +2239,36 @@ func endState(outcome string) string {
 	}
 }
 
-// emitEnd ends a run without a reply of its own: "agent" lifecycle end,
-// then a "chat" event with state (aborted for a run a /cancel stopped; for
-// a message merged into another's turn, the state of that reply) and no
-// message, under the run's own id.
-func (s *Server) emitEnd(lc *liveConn, run *deviceRun, sessionKey, state string) bool {
-	lc.mu.Lock()
-	lc.seq++
-	agentEndFrameSeq := lc.seq
-	run.agentSeq++
-	agentEndPayloadSeq := run.agentSeq
-	lc.seq++
-	chatFrameSeq := lc.seq
-	run.chatSeq++
-	chatPayloadSeq := run.chatSeq
-	lc.mu.Unlock()
-
+// emitEndLocked ends a run without a reply of its own: "agent" lifecycle
+// end, then a "chat" event with state (aborted for a run a /cancel stopped;
+// for a message merged into another's turn, the state of that reply) and
+// no message, under the run's own id. Called with mu held (cw.send never
+// blocks).
+func (s *Server) emitEndLocked(lc *liveConn, run *deviceRun, sessionKey, state string) bool {
 	if s.opts.LogMessages {
 		logger.InfoCF("device", "chat run ended", map[string]any{
 			"deviceId": lc.deviceID, "runId": run.id, "sessionKey": sessionKey, "state": state,
 		})
 	}
 	ts := time.Now().UnixMilli()
-	end := agentEndFrameSeq
+	lc.seq++
+	end := lc.seq
+	run.agentSeq++
 	lc.cw.send(gatewayproto.NewEvent("agent", map[string]any{
 		"runId":  run.id,
-		"seq":    agentEndPayloadSeq,
+		"seq":    run.agentSeq,
 		"stream": "lifecycle",
 		"ts":     ts,
 		"data":   map[string]any{"phase": "end"},
 	}, &end))
+	lc.seq++
+	chatFrameSeq := lc.seq
+	run.chatSeq++
 	return lc.cw.send(gatewayproto.NewEvent("chat", map[string]any{
 		"runId":      run.id,
 		"sessionKey": sessionKey,
 		"state":      state,
-		"seq":        chatPayloadSeq,
+		"seq":        run.chatSeq,
 	}, &chatFrameSeq))
 }
 

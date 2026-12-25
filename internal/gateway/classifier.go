@@ -30,18 +30,20 @@ const classifierCloseTimeout = 10 * time.Second
 // whenever the service needs them.
 func newClassifierService(host *agent.ClassifierHost) *classifier.Service {
 	svc := classifier.New(classifier.Host{
-		ProductName:   app.ShortName(),
-		Tools:         host,
-		Model:         host,
-		Instructions:  host,
-		Notifier:      host,
-		Auditor:       host,
-		Logger:        logger.NewLogger("classifier"),
-		Modes:         host.Modes,
-		Ceilings:      host.Ceilings,
-		Scopes:        host.Scopes,
-		Redact:        host.Redact,
-		WrapUntrusted: untrusted.Wrap,
+		ProductName:  app.ShortName(),
+		Tools:        host,
+		Model:        host,
+		Instructions: host,
+		Notifier:     host,
+		Auditor:      host,
+		Logger:       logger.NewLogger("classifier"),
+		Modes:        host.Modes,
+		Ceilings:     host.Ceilings,
+		Scopes:       host.Scopes,
+		Redact:       host.Redact,
+		// A tool's or model's error can already hold a block (an MCP or
+		// Fusion error): it is flattened and marked once.
+		WrapUntrusted: func(source, s string) string { return untrusted.Wrap(source, untrusted.Strip(s)) },
 		Neutralise:    untrusted.Neutralise,
 		WrapActionArg: host.WrapActionArg,
 	})

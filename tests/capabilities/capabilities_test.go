@@ -52,7 +52,7 @@ const goldenPath = "testdata/effective.golden"
 func TestEffectiveCapabilities(t *testing.T) {
 	home := t.TempDir()
 	copyFile(t, "testdata/fixture.json", filepath.Join(home, "config.json"), 0o600)
-	copyTree(t, "testdata/fusion", filepath.Join(home, "fusion"))
+	copyTree(t, "../fusion", filepath.Join(home, "fusion"))
 	t.Setenv("AGENCY_HOME", home)
 
 	cfg, err := config.LoadConfig(filepath.Join(home, "config.json"))

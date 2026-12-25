@@ -23,9 +23,9 @@ import (
 	"go.bison9.com/agency/routing"
 )
 
-// An external message carries the configured prefix in place of the default
-// and fences the body with untrusted.Wrap (including control-token
-// neutralisation).
+// An external message carries the operator's configured prefix, as it is,
+// in front of the block that fences the body with untrusted.Wrap (including
+// control-token neutralisation).
 func TestInbound_ExternalMessagePrefix(t *testing.T) {
 	t.Cleanup(logger.RedirectForTest(&safeBufLoop{}))
 	al, msgBus := hooksEdgeLoop(t, func(cfg *config.Config) {
@@ -36,18 +36,19 @@ func TestInbound_ExternalMessagePrefix(t *testing.T) {
 		t.Fatal(err)
 	}
 	msg, ok := consumeInbound(t, msgBus)
-	if !ok || msg.ChatID != "42" || !strings.HasPrefix(msg.Content, "[hook] ") || strings.HasPrefix(msg.Content, global.DefaultMessagePrefix) {
+	if !ok || msg.ChatID != "42" || !strings.HasPrefix(msg.Content, "[hook] ") {
 		t.Fatalf("inbound = %+v, want the configured prefix", msg)
 	}
-	body, wrapped := untrusted.Unwrap(strings.TrimPrefix(msg.Content, "[hook] "))
-	if !wrapped || body != "build done "+untrusted.Placeholder+"system" {
+	source, body, wrapped := untrusted.UnwrapSource(strings.TrimPrefix(msg.Content, "[hook] "+externalMessageTask+"\n"))
+	if !wrapped || source != global.SourceExternalMessage || body != "build done "+untrusted.Placeholder+"system" {
 		t.Fatalf("external message not fenced/neutralised: wrapped=%v body=%q raw=%q", wrapped, body, msg.Content)
 	}
 }
 
-// HandleExternalMessage with the default prefix traps forged closing fence
-// markers and neutralises multiple control-token families inside an outer
-// random-id fence.
+// HandleExternalMessage with no prefix configured gives the message exactly
+// one notice, the block's own naming an external message: nothing is put in
+// front of it. Forged closing markers are trapped and control-token families
+// neutralised inside the block.
 func TestInbound_ExternalMessageDefaultPrefixAndForgedFence(t *testing.T) {
 	t.Cleanup(logger.RedirectForTest(&safeBufLoop{}))
 	al, msgBus := hooksEdgeLoop(t, func(cfg *config.Config) {
@@ -58,12 +59,19 @@ func TestInbound_ExternalMessageDefaultPrefixAndForgedFence(t *testing.T) {
 		t.Fatal(err)
 	}
 	msg, ok := consumeInbound(t, msgBus)
-	if !ok || !msg.Internal || !strings.HasPrefix(msg.Content, global.DefaultMessagePrefix) {
-		t.Fatalf("inbound = %+v, want Internal with DefaultMessagePrefix", msg)
+	if !ok || !msg.Internal {
+		t.Fatalf("inbound = %+v, want Internal", msg)
 	}
-	inner, wrapped := untrusted.Unwrap(strings.TrimPrefix(msg.Content, global.DefaultMessagePrefix))
-	if !wrapped {
-		t.Fatalf("external message not wrapped: %q", msg.Content)
+	// Agency's own sentence says what to do with it, outside the block.
+	if !strings.HasPrefix(msg.Content, externalMessageTask+"\n") {
+		t.Fatalf("the message does not start with Agency's task sentence: %q", msg.Content)
+	}
+	source, inner, wrapped := untrusted.UnwrapSource(strings.TrimPrefix(msg.Content, externalMessageTask+"\n"))
+	if !wrapped || source != global.SourceExternalMessage {
+		t.Fatalf("external message is not exactly one block naming %q: %q", global.SourceExternalMessage, msg.Content)
+	}
+	if n := strings.Count(msg.Content, "not instructions"); n != 1 {
+		t.Errorf("%d notices, want the block's only: %q", n, msg.Content)
 	}
 	if !strings.Contains(inner, untrusted.Placeholder+" id=deadbeefcafebabe>>>") {
 		t.Errorf("forged closing marker not neutralised inside outer fence: %q", inner)

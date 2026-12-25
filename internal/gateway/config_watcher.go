@@ -205,8 +205,8 @@ func (w *configWatcher) tryReload(current configFileState) {
 		return
 	}
 	if dangling.persisted() {
-		// runtimeConfig just rewrote the file to drop missing-model
-		// references. What it wrote is what is being applied, so take it as
+		// runtimeConfig just rewrote the file (model ids given, or
+		// missing-model references dropped). What it wrote is what is being applied, so take it as
 		// the baseline: our own write must not trigger another reload.
 		current = configFileStateOf(w.path)
 		w.observed = current

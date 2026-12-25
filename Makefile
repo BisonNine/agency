@@ -1,4 +1,10 @@
-.PHONY: all build agency-auth install uninstall uninstall-all clean help require-golangci-lint govulncheck test test-race test-coverage test-cover-html test-regression test-maestro-host test-deb generate vet fmt fmt-check lint fix deps update-deps check run frontend frontend-deps manual manual-deps manual-check frontend-typecheck frontend-lint frontend-test release-checksums release-sign sbom
+.PHONY: all build agency-auth install uninstall uninstall-all clean help require-golangci-lint require-pnpm govulncheck test test-race test-coverage test-cover-html test-regression test-maestro-host test-deb generate vet fmt fmt-check lint fix deps update-deps fusion-templates check run frontend frontend-deps manual manual-deps manual-check frontend-typecheck frontend-lint frontend-test release-checksums release-sign sbom
+
+# Git must not rewrite its index during a build. `go build` asks git for the
+# state of the tree to stamp the binary, and git then refreshes .git/index;
+# under `sudo make install` that left the index owned by root, and the next
+# git command as yourself failed. With this set, git only reads.
+export GIT_OPTIONAL_LOCKS=0
 
 # Binary names
 BINARY_NAME=agency
@@ -142,8 +148,10 @@ MANUAL_EMBED_DIR=web/backend/manual
 MANUAL_INDEX=$(MANUAL_EMBED_DIR)/index.html
 MANUAL_SOURCES=$(shell find $(MANUAL_DIR) \( -path $(MANUAL_NODE_MODULES) -o -path $(MANUAL_DIR)/.vitepress/cache \) -prune -o -type f -print 2>/dev/null)
 
-# Default target
-## all: the default — run the full test gate, then build (binaries only if tests pass).
+# Default target: plain `make` builds, the same as `make build`.
+.DEFAULT_GOAL := build
+
+## all: run the full test gate, then build (binaries only if tests pass).
 all: test build
 
 ## build: Build the agency and agency-auth binaries (frontend SPA embedded) for current platform.
@@ -172,12 +180,20 @@ frontend: $(EMBED_INDEX)
 ## frontend-deps: Install frontend npm dependencies.
 frontend-deps: $(FRONTEND_NODE_MODULES)
 
-$(FRONTEND_NODE_MODULES): $(FRONTEND_DIR)/package.json $(FRONTEND_DIR)/pnpm-lock.yaml
+## require-pnpm: fail with a clear message when pnpm is missing (as it is for root under sudo).
+require-pnpm:
+	@command -v pnpm >/dev/null 2>&1 || { \
+		echo "pnpm was not found, so the WebUI and the manual cannot be built."; \
+		if [ "$$(id -u)" = 0 ]; then echo "Build as yourself, without sudo: make build"; \
+		else echo "Install it (npm install -g pnpm), then run make build again."; fi; \
+		exit 1; }
+
+$(FRONTEND_NODE_MODULES): $(FRONTEND_DIR)/package.json $(FRONTEND_DIR)/pnpm-lock.yaml | require-pnpm
 	@echo "Installing frontend dependencies (pnpm install)..."
 	@cd $(FRONTEND_DIR) && pnpm install
 	@touch $(FRONTEND_NODE_MODULES)
 
-$(EMBED_INDEX): $(FRONTEND_SOURCES) | $(FRONTEND_NODE_MODULES)
+$(EMBED_INDEX): $(FRONTEND_SOURCES) | require-pnpm $(FRONTEND_NODE_MODULES)
 	@echo "Building frontend SPA into $(EMBED_DIR)..."
 	@cd $(FRONTEND_DIR) && pnpm run build:backend
 
@@ -187,14 +203,14 @@ manual: $(MANUAL_INDEX)
 ## manual-deps: Install the manual's npm dependencies (VitePress).
 manual-deps: $(MANUAL_NODE_MODULES)
 
-$(MANUAL_NODE_MODULES): $(MANUAL_DIR)/package.json $(MANUAL_DIR)/pnpm-lock.yaml
+$(MANUAL_NODE_MODULES): $(MANUAL_DIR)/package.json $(MANUAL_DIR)/pnpm-lock.yaml | require-pnpm
 	@echo "Installing manual dependencies (pnpm install)..."
 	@cd $(MANUAL_DIR) && pnpm install
 	@touch $(MANUAL_NODE_MODULES)
 
 # A failed build removes index.html, so the next make retries instead of
 # embedding a partial manual.
-$(MANUAL_INDEX): $(MANUAL_SOURCES) | $(MANUAL_NODE_MODULES)
+$(MANUAL_INDEX): $(MANUAL_SOURCES) | require-pnpm $(MANUAL_NODE_MODULES)
 	@echo "Building manual into $(MANUAL_EMBED_DIR)..."
 	@cd $(MANUAL_DIR) && pnpm run build || { rm -f $(CURDIR)/$(MANUAL_INDEX); exit 1; }
 
@@ -204,9 +220,21 @@ manual-check:
 	@echo "Building manual into $(MANUAL_EMBED_DIR)..."
 	@cd $(MANUAL_DIR) && pnpm run build || { rm -f $(CURDIR)/$(MANUAL_INDEX); exit 1; }
 
-## install: Build and install agency (runs 'agency install -y')
-install: build
-	@$(BUILD_DIR)/$(BINARY_NAME) install -y
+## install: Install the agency that 'make build' built (runs 'agency install -y'), then remove the built binaries
+# install does not build. The build needs pnpm and Node, which root usually
+# does not have under sudo, and it must not leave files owned by root in the
+# source tree: build as yourself, then install. The binaries are removed after
+# a successful install, so the next install is never an old build.
+install:
+	@test -x $(BINARY_PATH) || { \
+		echo "$(BINARY_NAME) is not built yet."; \
+		echo "Build it first, as yourself and without sudo, then install:"; \
+		echo "  make build"; \
+		echo "  sudo make install     (system service; 'make install' for your own account)"; \
+		exit 1; }
+	@$(BINARY_PATH) install -y
+	@rm -f $(BINARY_PATH) $(BUILD_DIR)/$(BINARY_NAME) $(AGENCY_AUTH_PATH) $(BUILD_DIR)/$(AGENCY_AUTH_NAME)
+	@echo "Removed the built binaries from $(BUILD_DIR)/."
 
 ## uninstall: Remove agency service and binary from system
 uninstall:
@@ -268,18 +296,19 @@ sbom:
 	@CGO_ENABLED=0 $(CYCLONEDX_GOMOD) app -json -licenses -output $(BUILD_DIR)/sbom.json .
 	@echo "Wrote $(BUILD_DIR)/sbom.json"
 
-## clean: Remove all build artifacts (Go binaries, frontend dist, embedded SPA, built manual)
+## clean: Remove everything built or downloaded (binaries, embedded WebUI and manual, their node_modules, coverage files), so the next build is complete
 clean:
-	@echo "Cleaning build artifacts..."
+	@echo "Cleaning everything that is built or downloaded..."
 	@rm -rf $(BUILD_DIR)
 	@rm -rf $(EMBED_DIR)
 	@mkdir -p $(EMBED_DIR)
 	@touch $(EMBED_DIR)/.gitkeep
-	@rm -rf $(FRONTEND_DIR)/dist
-	@rm -rf $(MANUAL_EMBED_DIR) $(MANUAL_DIR)/.vitepress/cache
+	@rm -rf $(FRONTEND_DIR)/dist $(FRONTEND_NODE_MODULES)
+	@rm -rf $(MANUAL_EMBED_DIR) $(MANUAL_DIR)/.vitepress/cache $(MANUAL_DIR)/.vitepress/.temp $(MANUAL_NODE_MODULES)
 	@mkdir -p $(MANUAL_EMBED_DIR)
 	@touch $(MANUAL_EMBED_DIR)/.gitkeep
-	@echo "Clean complete (node_modules left in place)"
+	@rm -f coverage.out coverage.txt coverage.html
+	@echo "Clean complete: the next 'make build' reinstalls the WebUI and manual dependencies and rebuilds everything."
 
 ## vet: Run go vet for static analysis
 vet: generate
@@ -407,10 +436,47 @@ deps:
 	@$(GO) mod download
 	@$(GO) mod verify
 
-## update-deps: Update dependencies
+## update-deps: Update dependencies, then the Fusion templates vendored from MCPFusion
 update-deps:
 	@$(GO) get -u ./...
 	@$(GO) mod tidy
+	@$(MAKE) --no-print-directory fusion-templates
+
+# The Fusion templates vendored from the MCPFusion module's configs/ and
+# configs/examples/ folders, copied flat into FUSION_TEMPLATES_DIR: exactly the
+# files FUSION_TEMPLATES_SHIP names. The copy fails, before changing anything,
+# when a shipped file is not found exactly once upstream, or an upstream file
+# has the name of one of FUSION_OWN_TEMPLATES (Agency's own). It first removes
+# the old copies, so a file taken off the list goes. Tests in
+# internal/fusiontemplates check the same, and that the copies equal the
+# module in go.mod.
+FUSION_TEMPLATES_SHIP := elastic.json google-search.json google-workspace.json httpbin.json metar.json microsoft365.json playwright.json trello.json unifyem.json
+FUSION_OWN_TEMPLATES := clock.json
+FUSION_TEMPLATES_DIR := internal/fusiontemplates/files
+FUSION_VENDORED_TEMPLATES = $(filter-out $(addprefix $(FUSION_TEMPLATES_DIR)/,$(FUSION_OWN_TEMPLATES)),$(wildcard $(FUSION_TEMPLATES_DIR)/*.json))
+
+## fusion-templates: Copy the shipped Fusion templates from the MCPFusion module in go.mod
+fusion-templates:
+	@dir=$$($(GO) list -m -f '{{.Dir}}' go.bison9.com/mcpfusion) && [ -d "$$dir/configs" ] || \
+	  { echo "fusion-templates: the MCPFusion module's configs/ folder was not found" >&2; exit 1; }; \
+	  for src in "$$dir"/configs/*.json "$$dir"/configs/examples/*.json; do \
+	    [ -f "$$src" ] || continue; \
+	    f=$${src##*/}; \
+	    case " $(FUSION_OWN_TEMPLATES) " in *" $$f "*) \
+	      echo "fusion-templates: $$src has the name of Agency's own template $$f" >&2; exit 1 ;; esac; \
+	  done; \
+	  for f in $(FUSION_TEMPLATES_SHIP); do \
+	    n=0; \
+	    for src in "$$dir/configs/$$f" "$$dir/configs/examples/$$f"; do [ -f "$$src" ] && n=$$((n+1)); done; \
+	    [ $$n -eq 1 ] || { echo "fusion-templates: shipped $$f is in the module $$n times, want once" >&2; exit 1; }; \
+	  done
+	@$(if $(FUSION_VENDORED_TEMPLATES),rm -f $(FUSION_VENDORED_TEMPLATES))
+	@dir=$$($(GO) list -m -f '{{.Dir}}' go.bison9.com/mcpfusion) && \
+	  for f in $(FUSION_TEMPLATES_SHIP); do \
+	    for src in "$$dir/configs/$$f" "$$dir/configs/examples/$$f"; do \
+	      if [ -f "$$src" ]; then install -m 0644 "$$src" "$(FUSION_TEMPLATES_DIR)/$$f" || exit 1; fi; \
+	    done; \
+	  done
 
 ## fmt-check: Verify formatting without rewriting anything (`make fmt` fixes)
 fmt-check: require-golangci-lint

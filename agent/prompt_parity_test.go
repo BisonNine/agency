@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -198,8 +199,12 @@ func parityNormalize(t *testing.T, data []byte, cb *ContextBuilder) string {
 		"OS: "+runtime.GOOS+" "+runtime.GOARCH, "OS: {{OS}}",
 		"Go: "+runtime.Version(), "Go: {{GO}}",
 	)
-	return r.Replace(string(data))
+	// An untrusted block's id is random per call (the context summary's).
+	return parityBlockID.ReplaceAllString(r.Replace(string(data)), "${1}{{ID}}")
 }
+
+// parityBlockID matches an untrusted block marker's id, JSON-escaped.
+var parityBlockID = regexp.MustCompile(`(UNTRUSTED_CONTENT id=)[0-9a-f]{16}`)
 
 // TestPromptParity_Golden is the byte-level oracle: the assembled request for a
 // realistic agent, summary, archive, session token and memory injections must

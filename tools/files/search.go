@@ -19,7 +19,9 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/go-git/go-git/v5/plumbing/format/gitignore"
 	"go.bison9.com/agent/toolkit"
+	"go.bison9.com/agent/toolkit/untrusted"
 
+	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/logger"
 )
 
@@ -58,7 +60,8 @@ const gitignoreFile = ".gitignore"
 type SearchFilesTool struct {
 	sysFs     fileSystem
 	byteMode  bool
-	workspace string // for the default folders (defaultSearchRoots)
+	workspace string           // for the default folders (defaultSearchRoots)
+	patterns  []*regexp.Regexp // allow-listed host paths (untrustedReadPath)
 }
 
 // NewSearchLinesTool builds the line-addressed search tool (file_search_lines).
@@ -76,7 +79,7 @@ func newSearchTool(byteMode bool, workspace string, restrict bool, allowPaths ..
 	if len(allowPaths) > 0 {
 		patterns = allowPaths[0]
 	}
-	return &SearchFilesTool{sysFs: buildFs(workspace, restrict, patterns), byteMode: byteMode, workspace: workspace}
+	return &SearchFilesTool{sysFs: buildFs(workspace, restrict, patterns), byteMode: byteMode, workspace: workspace, patterns: patterns}
 }
 
 func (t *SearchFilesTool) Name() string {
@@ -268,7 +271,8 @@ func (t *SearchFilesTool) Execute(ctx context.Context, args map[string]any) *too
 	}
 
 	var (
-		out       []string
+		out       []string // matches, or one block per file read as untrusted
+		found     int
 		scanned   int
 		truncated bool
 	)
@@ -277,9 +281,10 @@ func (t *SearchFilesTool) Execute(ctx context.Context, args map[string]any) *too
 			return false
 		}
 		scanned++
-		hits := t.searchFile(p, re, int(maxResults)-len(out))
-		out = append(out, hits...)
-		if len(out) >= int(maxResults) {
+		hits := t.searchFile(p, re, int(maxResults)-found)
+		found += len(hits)
+		out = append(out, t.marked(p, hits, "\n")...)
+		if found >= int(maxResults) {
 			truncated = true
 			return false
 		}
@@ -295,16 +300,16 @@ func (t *SearchFilesTool) Execute(ctx context.Context, args map[string]any) *too
 		return errResult(fmt.Errorf("search stopped: %w", err))
 	}
 
-	if len(out) == 0 {
+	if found == 0 {
 		return toolkit.NewResult(fmt.Sprintf("No matches for %q in %s.", query, root))
 	}
-	header := fmt.Sprintf("%d match(es) for %q in %s (byte offsets):", len(out), query, root)
+	header := fmt.Sprintf("%d match(es) for %q in %s (byte offsets):", found, query, root)
 	if truncated {
-		header += fmt.Sprintf("\n[Showing the first %d — narrow the query or search a subdirectory for more.]", len(out))
+		header += fmt.Sprintf("\n[Showing the first %d — narrow the query or search a subdirectory for more.]", found)
 	}
 	header += "\nRead from a match with file_read_bytes(offset=<start>)."
 	logger.DebugCF("tool", "SearchFilesTool completed",
-		map[string]any{"query": query, "root": root, "matches": len(out), "scanned": scanned, "byte_mode": t.byteMode})
+		map[string]any{"query": query, "root": root, "matches": found, "scanned": scanned, "byte_mode": t.byteMode})
 	return toolkit.NewResult(header + "\n\n" + strings.Join(out, "\n"))
 }
 
@@ -337,12 +342,12 @@ func (t *SearchFilesTool) searchLines(ctx context.Context, query string, roots [
 		switch opts.output {
 		case searchOutputFiles:
 			if len(matchingLines(data, re, 1)) > 0 {
-				out = append(out, p)
+				out = append(out, t.marked(p, []string{p}, "")...)
 				found++
 			}
 		case searchOutputCount:
 			if n := len(matchingLines(data, re, -1)); n > 0 {
-				out = append(out, fmt.Sprintf("%s: %d", p, n))
+				out = append(out, t.marked(p, []string{fmt.Sprintf("%s: %d", p, n)}, "")...)
 				found++
 			}
 		default:
@@ -353,7 +358,11 @@ func (t *SearchFilesTool) searchLines(ctx context.Context, query string, roots [
 					lines += strings.Count(h, "\n") + 1
 				}
 			}
-			out = append(out, hits...)
+			sep := "\n"
+			if opts.context > 0 {
+				sep = "\n--\n"
+			}
+			out = append(out, t.marked(p, hits, sep)...)
 			found += n
 			if cut {
 				return false
@@ -418,6 +427,18 @@ func (t *SearchFilesTool) searchLines(ctx context.Context, query string, roots [
 	logger.DebugCF("tool", "SearchFilesTool completed",
 		map[string]any{"query": query, "root": root, "found": found, "scanned": scanned, "output": opts.output})
 	return toolkit.NewResult(header + "\n\n" + strings.Join(out, sep))
+}
+
+// marked is what a search shows of file p: entries (its matches, its name
+// or its count) as they are, or, when p is in a folder whose contents
+// file_read_* marks as untrusted (untrustedReadPath), one block holding them
+// joined by sep, naming a file in an untrusted folder. The result's own
+// lines (the header, the hints) stay outside.
+func (t *SearchFilesTool) marked(p string, entries []string, sep string) []string {
+	if len(entries) == 0 || !untrustedReadPath(t.workspace, t.patterns, p) {
+		return entries
+	}
+	return []string{untrusted.Wrap(global.SourceUntrustedFile, strings.Join(entries, sep))}
 }
 
 // walk recursively visits files under dir (depth-first), calling visit(path) for

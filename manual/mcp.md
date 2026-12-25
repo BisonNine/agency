@@ -126,7 +126,7 @@ advertises, on top of the agents' permissions:
 - **External MCP tool visibility** for `/mcp`.
 
 Each takes one entry per row: an exact tool name or a prefix (`file`,
-`session_info`, `wxca`), or `*` for everything. With no entries, every tool
+`session_info`, `metar`), or `*` for everything. With no entries, every tool
 is exposed. The preview below each list shows which tools match. The filters
 never grant anything an agent lacks.
 
@@ -147,7 +147,11 @@ through Agency's MCP host, so no per-CLI setup is needed.
    - **Type**: `http` for a server reached by URL, or `stdio` for a program
      Agency starts.
    - For `http`: **URL**, and any **Headers** (one per line,
-     `Header: value`), such as an authorization header.
+     `Header: value`), such as an authorization header. Turn on **Skip
+     certificate check** only for a server with a self-signed certificate:
+     the connection stays encrypted, but the server's identity is not
+     verified (`tls_skip_verify` in `config.json`, off by default). Check Up
+     lists such a server with "certificate check off".
    - For `stdio`: **Command**, **Arguments** (one per line),
      **Environment** (one `KEY=VALUE` per line) and optionally an
      **Env file**. A relative env file path is read from the data directory.

@@ -1,0 +1,39 @@
+{
+  "services": {},
+  "commands": {
+    "clock": {
+      "name": "Clock",
+      "description": "Example command group: reads the date and time on the server. Runs /bin/date directly, without a shell; needs no script and no secrets.",
+      "commands": [
+        {
+          "id": "date",
+          "name": "Date and time",
+          "description": "The current date and time on the server, in the server's time zone or in the time zone given.",
+          "parameters": [
+            {
+              "name": "TZ",
+              "description": "Time zone, as an IANA name such as UTC, America/Toronto or Europe/London. Leave out for the server's own time zone.",
+              "type": "string",
+              "required": false,
+              "location": "environment"
+            },
+            {
+              "name": "executable",
+              "type": "string",
+              "location": "control",
+              "default": "/bin/date",
+              "static": true
+            },
+            {
+              "name": "timeout",
+              "type": "integer",
+              "location": "control",
+              "default": 10,
+              "static": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

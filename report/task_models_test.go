@@ -160,3 +160,23 @@ func TestAssessment_NoUsableTaskModel(t *testing.T) {
 		}
 	}
 }
+
+// In Text to speech, an entry with no voice on a provider that needs one
+// (the fixture's OpenAI) is named with why and the row highlighted, in list
+// order with the models whose provider can't speak; one with a voice is not.
+func TestCollectProviders_TaskModelsTableTTSVoice(t *testing.T) {
+	cfg, env := fixtureConfig(t)
+	cfg.TaskModels = config.TaskModelsConfig{TTSModels: []config.TTSTaskModel{
+		{Model: "GPT"}, {Model: "Claude CLI"}, {Model: "GPT Old", TTSDefaults: &config.TTSDefaults{Voice: "alloy"}},
+	}}
+	tb := findTable(t, taskModelsSection(t, cfg, env), "Task models")
+	const want = "GPT (no voice is set, and this provider needs one), Claude CLI"
+	if r := tb.Rows[2]; r[0] != "Text to speech" || r[2] != want || !isHighlighted(tb, 2) {
+		t.Errorf("Text to speech row = %q (highlighted %v), want %q", r, isHighlighted(tb, 2), want)
+	}
+	cfg.TaskModels.TTSModels[0].TTSDefaults = &config.TTSDefaults{Voice: "alloy"}
+	tb = findTable(t, taskModelsSection(t, cfg, env), "Task models")
+	if r := tb.Rows[2]; r[2] != "Claude CLI" {
+		t.Errorf("with a voice set, Text to speech row = %q", r)
+	}
+}

@@ -41,6 +41,7 @@ func (al *AgentLoop) processSystemMessage(
 	if originChannel == "" {
 		logger.WarnCF("agent", "System message dropped: it names no origin channel",
 			map[string]any{"sender_id": msg.SenderID, "chat_id": msg.ChatID})
+		msgDropped(msg)
 		return "", nil
 	}
 	logger.InfoCF("agent", "Processing system message",
@@ -67,12 +68,14 @@ func (al *AgentLoop) processSystemMessage(
 				"content_len": len(subagentResult(msg.Content)),
 				"channel":     originChannel,
 			})
+		msgDropped(msg)
 		return "", nil
 	}
 
 	agent, sessionKey := al.resolveSystemMessageTarget(msg)
 	if agent == nil {
 		if inboundMetadata(msg, metadataKeyPreresolvedAgentID) != "" {
+			msgDropped(msg)
 			return "", errAgentGone
 		}
 		return "", errors.New("no agent available for system message")
@@ -88,6 +91,7 @@ func (al *AgentLoop) processSystemMessage(
 		SendResponse:    !askOrigin,
 		OutcomeOut:      outcome,
 		OnReplyDelivery: al.systemReplyFallback(ctx, msg, agent.ID, originChannel, originChatID),
+		OnStored:        msg.OnStored,
 	})
 	if askOrigin && err == nil {
 		// Kept in the conversation; not sent anywhere.
@@ -96,6 +100,14 @@ func (al *AgentLoop) processSystemMessage(
 		return "", nil
 	}
 	return response, err
+}
+
+// msgDropped calls msg's OnStored for a message dropped for good: there is
+// no conversation it will ever be stored in, so nothing delivers it again.
+func msgDropped(msg bus.InboundMessage) {
+	if msg.OnStored != nil {
+		msg.OnStored()
+	}
 }
 
 // subagentResult is the result part of a sub-agent's completion message

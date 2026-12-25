@@ -71,7 +71,7 @@ func TestClassifierHost_UntrustedResults(t *testing.T) {
 
 	inst, _ := al.GetRegistry().GetConfigured("alice")
 	if res := inst.Tools.ExecuteWithContext(context.Background(), list.Name(), map[string]any{}, "", "", nil); res == nil ||
-		!strings.HasPrefix(res.ForLLM, untrusted.Preamble) {
+		!strings.HasPrefix(res.ForLLM, untrusted.Notice("the MCP tool "+list.Name())) {
 		t.Fatalf("an agent turn's result = %+v, want it marked untrusted", res)
 	}
 	out, err := host.Call(context.Background(), "alice", list.Name(), map[string]any{})
@@ -134,8 +134,11 @@ func TestClassifierHost_UntrustedResults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(body), "bob@example.com") || strings.Contains(string(body), "UNTRUSTED_CONTENT") {
-		t.Errorf("model request = %s, want the fetched fields without the wrapper", body)
+	// The fetched fields reach the model without the MCP tool's wrapper,
+	// inside the one block the classifier puts around the item.
+	if !strings.Contains(string(body), "bob@example.com") || strings.Count(string(body), "UNTRUSTED_CONTENT id=") != 2 ||
+		!strings.Contains(string(body), untrusted.Notice("an item to classify")) || strings.Contains(string(body), "the MCP tool") {
+		t.Errorf("model request = %s, want the fetched fields in the item's block only", body)
 	}
 }
 
@@ -161,9 +164,9 @@ func TestClassifierHost_ErrorsNameToolOnceAndAreRedacted(t *testing.T) {
 	registerOn(t, al, "alice", &classifierTool{name: "inbox_list", out: "401 Unauthorized: api_key=" + key, isError: true})
 	_, err = svc.Test(context.Background(), scope, "inbox", "")
 	if err == nil || strings.Contains(err.Error(), key) ||
-		!strings.HasPrefix(err.Error(), "source inbox_list: the tool failed.\n"+untrusted.Preamble) ||
-		!strings.Contains(err.Error(), "401 Unauthorized: api_key=") || strings.Count(err.Error(), "inbox_list") != 1 {
-		t.Errorf("Test = %v, want the tool named once, its message marked untrusted and the key redacted", err)
+		!strings.HasPrefix(err.Error(), "source inbox_list: the tool failed.\n"+untrusted.Notice("the tool inbox_list")+"\n") ||
+		!strings.Contains(err.Error(), "401 Unauthorized: api_key=") || strings.Count(err.Error(), "inbox_list") != 2 {
+		t.Errorf("Test = %v, want the tool named once in Agency's sentence and once as the block's source, its message marked untrusted and the key redacted", err)
 	}
 	if got := host.Redact("bad key " + key); strings.Contains(got, key) {
 		t.Errorf("Redact = %q", got)

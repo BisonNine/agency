@@ -123,7 +123,7 @@ func TestMCPEntryReachCollapsesUnderscores(t *testing.T) {
 
 func TestSmallFormatters(t *testing.T) {
 	for _, tc := range []struct{ name, got, want string }{
-		{"default prefix", prefixState(""), "default prefix"},
+		{"no prefix", prefixState(""), "none"},
 		{"custom prefix", prefixState("abc"), "custom prefix (3 characters)"},
 		{"zero time", msTime(0), unknown},
 		{"all interfaces", bindAddr(" ", 8080), "(all interfaces):8080"},

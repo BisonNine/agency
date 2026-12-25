@@ -31,6 +31,7 @@ import (
 	"go.bison9.com/agency/channels"
 	"go.bison9.com/agency/commands"
 	"go.bison9.com/agency/config"
+	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/identity"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/mdhelper"
@@ -954,7 +955,7 @@ func (c *TelegramChannel) handleMessage(ctx context.Context, message *telego.Mes
 	// A forwarded message's text was written by someone else, who need not
 	// be allowed here: the agent gets it as data, not as the sender's words.
 	if content != "" && forwardedFromOther(message, user.ID) {
-		content = "[forwarded message]\n" + untrusted.Wrap(content)
+		content = "[forwarded message]\n" + untrusted.Wrap(global.SourceForwardedMessage, content)
 		logger.DebugCF("telegram", "Forwarded message handed on as untrusted content", map[string]any{
 			"user_id": platformID, "message_id": message.MessageID,
 		})

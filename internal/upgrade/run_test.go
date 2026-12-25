@@ -1003,7 +1003,7 @@ func TestRunUpgrade_AsksForAgencyArchive(t *testing.T) {
 		t.Fatalf("archive name = %q, want %q", archiveName, want)
 	}
 	e := newUpgradeEnv(t, newerTag)
-	old := "claw-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz" // rename-guard:old-name
+	old := "claw-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
 	e.gh.assets[old] = e.gh.assets[archiveName]
 	delete(e.gh.assets, archiveName)
 	var err error

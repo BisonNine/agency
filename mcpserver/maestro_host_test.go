@@ -38,8 +38,8 @@ func TestHost_ServesRealMaestroSuiteInFull(t *testing.T) {
 		Workspace: t.TempDir(),
 		Spawn:     hostFakeRunner{},
 	})
-	if len(built) != 61 {
-		t.Fatalf("built %d maestro tools, want 61 (64 minus the 3 LLM tools)", len(built))
+	if len(built) != 62 {
+		t.Fatalf("built %d maestro tools, want 62 (65 minus the 3 LLM tools)", len(built))
 	}
 	reg := tools.NewToolRegistry()
 	for _, tl := range built {
@@ -59,8 +59,8 @@ func TestHost_ServesRealMaestroSuiteInFull(t *testing.T) {
 				n++
 			}
 		}
-		if n != 61 {
-			t.Fatalf("%s lists %d maestro tools, want all 61", ep.path, n)
+		if n != 62 {
+			t.Fatalf("%s lists %d maestro tools, want all 62", ep.path, n)
 		}
 		for _, absent := range []string{"maestro_llm_list", "maestro_llm_dispatch", "maestro_llm_test"} {
 			if _, ok := listed[absent]; ok {

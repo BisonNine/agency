@@ -40,16 +40,18 @@ var assessmentLinks = map[string]string{
 	itemEncryptedMatrix: "/manual/channels/matrix.html#encryption",
 	itemSTT:             taskModelsLink,
 	itemVision:          taskModelsLink,
+	itemReplyAudio:      taskModelsLink,
 	itemHomeDir:         homeDirLink,
+	itemIgnoredModels:   modelsLink,
 }
 
-// rowLink is the WebUI location of a row: assessmentLinks, else the untrusted
-// exposure rows' or tool server rows' own.
+// rowLink is the WebUI location of a row: assessmentLinks, else the shell
+// access with outside input rows' or tool server rows' own.
 func rowLink(item, status string) string {
 	if link, ok := assessmentLinks[item]; ok {
 		return link
 	}
-	if link := untrustedRowLink(item); link != "" {
+	if link := shellOutsideInputRowLink(item); link != "" {
 		return link
 	}
 	return toolServerLink(item, status)

@@ -21,6 +21,7 @@ import (
 	sdkshell "go.bison9.com/agent/toolbox/shell"
 	"go.bison9.com/agent/toolbox/shell/proc"
 	"go.bison9.com/agent/toolkit"
+	"go.bison9.com/agent/toolkit/untrusted"
 
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/internal/audit"
@@ -170,11 +171,11 @@ func TestWorkspaceAndWorkingDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res := alice.run("shell_exec", map[string]any{"command": "pwd -P"}, nil); strings.TrimSpace(res.ForLLM) != realWS {
+	if res := alice.run("shell_exec", map[string]any{"command": "pwd -P"}, nil); strings.TrimSpace(shellOutput(t, res.ForLLM)) != realWS {
 		t.Errorf("default directory = %q, want the workspace %q", res.ForLLM, realWS)
 	}
 	res := alice.run("shell_exec", map[string]any{"command": "pwd -P", "working_dir": "files/src"}, nil)
-	if strings.TrimSpace(res.ForLLM) != filepath.Join(realWS, "files", "src") {
+	if strings.TrimSpace(shellOutput(t, res.ForLLM)) != filepath.Join(realWS, "files", "src") {
 		t.Errorf("relative working_dir = %q", res.ForLLM)
 	}
 	// No path confinement: any directory may be named.
@@ -184,7 +185,7 @@ func TestWorkspaceAndWorkingDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(res.ForLLM) != realOther {
+	if strings.TrimSpace(shellOutput(t, res.ForLLM)) != realOther {
 		t.Errorf("absolute working_dir = %q, want %q", res.ForLLM, realOther)
 	}
 }
@@ -282,7 +283,7 @@ func TestUnattendedRefusesJobs(t *testing.T) {
 		t.Errorf("unattended background = %v", err)
 	}
 	out, err := alice.reg.ExecuteUnattended(ctx, "shell_exec", map[string]any{"command": "echo hi"})
-	if err != nil || strings.TrimSpace(out) != "hi" {
+	if err != nil || strings.TrimSpace(shellOutput(t, out)) != "hi" {
 		t.Errorf("unattended foreground = (%q, %v)", out, err)
 	}
 }
@@ -701,4 +702,15 @@ func TestPendingNoticesKeptAndOrdered(t *testing.T) {
 
 func sdkshellNotice(owner, text string) sdkshell.Notice {
 	return sdkshell.Notice{Owner: owner, JobID: "j1", State: proc.StateLost, Text: text}
+}
+
+// shellOutput is what a command printed: the content of the one block the
+// SDK's shell_exec wraps it in, naming a shell command.
+func shellOutput(t *testing.T, forLLM string) string {
+	t.Helper()
+	source, content, ok := untrusted.UnwrapSource(forLLM)
+	if !ok || source != "a shell command" {
+		t.Fatalf("shell output is not one block naming a shell command: %q", forLLM)
+	}
+	return content
 }

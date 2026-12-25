@@ -7,34 +7,121 @@ how it signs in, and its endpoints) in a file; every endpoint becomes a tool.
 Weather services, Microsoft 365, Google Workspace, Trello and similar APIs
 are typical.
 
+## Shipped templates
+
+Agency ships ready-made service definitions in the `fusion-templates/`
+folder of the data directory (`<AGENCY_HOME>/fusion-templates/`, by default
+`~/.agency/fusion-templates/`; `/opt/agency/fusion-templates/` for the Debian
+package and a system install). Nothing in that folder is loaded: a template
+is used only once you copy or link it into `fusion/`.
+
+Agency writes the templates folder again at every start and never changes
+anything in `fusion/`. To follow the latest shipped version of a template,
+link it into `fusion/`; the link then reads whatever the running version
+shipped. A copy is yours to edit and never updates: when a new version ships
+a corrected template, your copy keeps its old content until you copy it
+again or replace it by a link (see [Add a service](#add-a-service)).
+
+`clock.json` is Agency's own example; the others come from the MCPFusion
+project, which publishes more definitions in its repository.
+
+In **Needs**, names in capitals are values for `fusion/env`; those with
+"optional" have a default.
+
+| File | Service or group | Connects to | Type | Needs |
+|---|---|---|---|---|
+| `clock.json` | `clock` | the `/bin/date` program on the Agency machine; a small example command group | Commands | nothing |
+| `elastic.json` | `elasticsearch` | an Elasticsearch cluster: list indices and search | REST API | `ELASTICSEARCH_URL`, `ELASTICSEARCH_USERNAME` and `ELASTICSEARCH_PASSWORD` |
+| `google-search.json` | `google` | Google Programmable Search (the Custom Search JSON API) | REST API | `GOOGLE_SEARCH_APIKEY` and `GOOGLE_SEARCH_CX` |
+| `google-workspace.json` | `google` | Gmail, Calendar, Drive and Contacts in Google Workspace, signed in per agent with `agency-auth` | REST API | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (from a Google Cloud OAuth client) |
+| `httpbin.json` | `httpbin` | httpbin.org, a public service that echoes requests; a minimal example to start a definition from | REST API | nothing |
+| `metar.json` | `metar` | aviation weather observations from aviationweather.gov | REST API | nothing |
+| `microsoft365.json` | `microsoft365` | mail, calendar, contacts and files in Microsoft 365, signed in per agent with a code | REST API | `MS365_CLIENT_ID` and `MS365_TENANT_ID` (from your Microsoft Entra app registration) |
+| `playwright.json` | `playwright`, `playwright_visible` | a web browser driven by the Playwright MCP server, without a window or on the desktop | MCP server (program) | Node.js (`npx`) and a web proxy at `127.0.0.1:8088`; optional `PLAYWRIGHT_USER_DATA_DIR`, `PLAYWRIGHT_VISIBLE_USER_DATA_DIR`, `XAUTHORITY` and `XDG_RUNTIME_DIR` |
+| `trello.json` | `trello` | Trello boards, lists and cards | REST API | a Trello API key and token for each agent, entered with `agency-auth` |
+| `unifyem.json` | `unifyem` | a UnifyEM endpoint management server | REST API | `UNIFYEM_URL`, and a UnifyEM administrator username and password for each agent, entered with `agency-auth` |
+
+Before you use one, read it, and change your copy where it does not fit:
+
+- **`google-search.json` and `google-workspace.json`** both define the
+  service `google`; use one of them, or rename the service in your copy.
+- **`playwright.json`** sends the browser's traffic through a proxy at
+  `127.0.0.1:8088`; remove `--proxy-server` from your copy if you have
+  none. Its default browser profile folders are named for another
+  project: set `PLAYWRIGHT_USER_DATA_DIR` and
+  `PLAYWRIGHT_VISIBLE_USER_DATA_DIR` in `fusion/env` to folders of your
+  own.
+
+Agency writes the folder again at every start, so it always matches the
+version that is running: after an install, an `apt` upgrade, `agency
+upgrade` or a new binary, the next start puts back a template you changed
+there and removes one that is no longer shipped. Files you add to the
+folder yourself are left alone. Make your changes in a copy in `fusion/`,
+not in the template.
+
 ## Add a service
 
 Services are defined by files, not in the WebUI.
 
-1. Get a service definition: a JSON file with a `services` object. The
-   MCPFusion project publishes ready-made definitions (for example
-   Microsoft 365, Google Workspace, weather services) in its `configs/`
-   folder, and its configuration guide describes the format.
-2. Copy the file into the `fusion/` folder of the data directory
-   (`<AGENCY_HOME>/fusion/`, by default `~/.agency/fusion/`). Every `*.json` file
-   there is loaded.
+1. Get a service definition: a JSON file with a `services` object. Start
+   from a [shipped template](#shipped-templates). For other services, write
+   your own; the MCPFusion project's configuration guide describes the
+   format, and `httpbin.json` is a small one to start from.
+2. Put the file in the `fusion/` folder of the data directory
+   (`<AGENCY_HOME>/fusion/`, by default `~/.agency/fusion/`). Every `*.json`
+   file there is loaded. For a shipped template, link it, so that it
+   follows the template as each start rewrites it:
+
+   ```
+   ln -s ../fusion-templates/metar.json ~/.agency/fusion/metar.json
+   ```
+
+   For the Debian package or a system install:
+
+   ```
+   sudo -u agency ln -s ../fusion-templates/metar.json /opt/agency/fusion/metar.json
+   ```
+
+   With another data directory, the form is
+   `ln -s ../fusion-templates/<name>.json <AGENCY_HOME>/fusion/<name>.json`.
+   The link's target is relative, so it stays valid if the data directory
+   moves.
+
+   Or copy it, to make changes of your own. A copy is never updated: a
+   later version's template does not reach it.
+
+   ```
+   cp ~/.agency/fusion-templates/metar.json ~/.agency/fusion/
+   ```
+
+   A linked template that a later version no longer ships stops loading:
+   the link is left in `fusion/`, the other files still load, and the log
+   has an error naming the file (`Failed to load config …/fusion/<name>.json:
+   … no such file or directory`). Remove the link.
 3. Put the secrets the definition refers to (written as `${NAME}` in the
    file, such as a client ID or an API key) in `<AGENCY_HOME>/fusion/env`, one
    `NAME=value` per line. Keep that file readable by the service user only.
 4. Restart Agency. Changes in the `fusion/` folder are read only at start.
 
 The service's name is its key in the file's `services` object, such as
-`microsoft365` or `wxca`. Its tools are named after it:
-`microsoft365_calendar_read_summary`, `wxca_city_current`.
+`microsoft365` or `metar`. Its tools are named after it:
+`microsoft365_calendar_read_summary`, `metar_get`.
 
 A file may also define command groups in a `commands` object. A command
 group is listed under **Fusion services** and granted the same way as a
 service. Its tools are named `<group>_<id>`, after the group's key in the
-`commands` object and each command's `id`: a group `weather` with a command
-`weather` gives the tool `weather_weather`.
+`commands` object and each command's `id`: the shipped group `clock` with a
+command `date` gives the tool `clock_date`.
 
-The [Check up](admin/checkup.md) report lists the `fusion/` folder and the token store under
-Data.
+The [Check up](admin/checkup.md) report lists the `fusion/` and
+`fusion-templates/` folders and the token store under Data. Its **Fusion
+config warnings** row lists each rule in a file in `fusion/` that
+Fusion does not apply or that does not fit its parameter, one per line with
+the file, tool and parameter, for example a validation key such as `enum`
+written beside `validation` instead of inside it, or a `default` outside the
+parameter's range. The file still loads; the row is highlighted until the
+file is corrected and Agency restarted. The same warnings are in the log at
+start.
 
 ## Sending a command's output straight to the user
 
@@ -92,12 +179,15 @@ What to know:
 - When the document cannot be delivered, the agent gets the output instead
   and is told why, so it can still answer. This happens in a reply to
   another agent, in a turn with no chat (`agency agent`, a scheduled task
-  with no chat, a service token), when the command fails or prints
-  nothing, and for `file` in a chat that can't receive files (the WebUI
+  with no chat, a service token), when the command prints nothing, and for
+  `file` in a chat that can't receive files (the WebUI
   chat, devices and SecMsg) or when the file is larger than
   `agents.defaults.max_media_size`.
 - `show` needs text output. Anything else is refused as a message; use
   `file`.
+- A command that fails delivers nothing: the call fails and the agent gets
+  the error, with the command's output (see
+  [What the agent sees](#what-the-agent-sees)).
 - The agent needs no extra tool grant: it can only send the command's own
   output to the chat it is already answering.
 
@@ -137,7 +227,7 @@ names in the agent's `mcp_tools` list (shared with
 {
   "id": "alice",
   "fusion": true,
-  "mcp_tools": ["wxca", "microsoft365_calendar"]
+  "mcp_tools": ["metar", "microsoft365_calendar"]
 }
 ```
 
@@ -213,6 +303,25 @@ That discards the old sign-in and gives you a new command.
   any the definition marks as destructive) are listed but refuse to run
   unless `fusion/env` contains `MCP_FUSION_ALLOW_DESTRUCTIVE=true`. The
   agent can tell you the capability exists.
+- Each call is checked against the definition before anything is sent or
+  run: a parameter marked `"required": true` must be given, and a value
+  must fit the parameter's `validation` rules (`enum`, `pattern`,
+  `minLength`, `maxLength`, `minimum`, `maximum` and `format`, such as
+  `date` or `email`). A call that breaks one fails with a message naming the
+  parameter, for example `validation failed for parameter $top: must be at
+  most 1000 (value: 2000)`.
+- One tool per command of a command group, named `<group>_<id>`. A command
+  that exits with a code other than 0, is killed, or cannot be started fails
+  the call. The agent still gets what happened (such as `command exited with
+  code 3`), the exit code, and the command's standard output and standard
+  error. A command whose non-zero exit code is a normal answer (such as
+  `grep`'s 1 for "no match") can list it as a success in a static control
+  parameter `success_exit_codes`, for example
+  `{"name": "success_exit_codes", "type": "array", "location": "control",
+  "static": true, "default": [1]}`. A command that runs past its `timeout`
+  is stopped, with anything it started, and fails the call the same way.
+- Output from a service or a command reaches the agent marked as untrusted
+  content, also when the call fails.
 - A clone or [sub-agent](agents/subagents.md) of Alice uses Alice's sign-ins.
 - Agents on a CLI provider reach the same tools through Agency's MCP host
   (see [Agency as an MCP server](mcp.md)).

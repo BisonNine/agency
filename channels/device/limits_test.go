@@ -280,3 +280,68 @@ func TestPreauthConnectionCap(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+// A chat.send idempotencyKey of MaxIdempotencyKeyBytes is accepted as the run
+// id; one byte more is refused as INVALID_REQUEST, shaped as every other
+// refused request, and nothing reaches the agent and no run starts.
+func TestChatSend_IdempotencyKeyLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		keyLen  int
+		refused bool
+	}{
+		{"at the limit", gatewayproto.MaxIdempotencyKeyBytes, false},
+		{"one byte over", gatewayproto.MaxIdempotencyKeyBytes + 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, _, wsURL := newTestServer(t, ServerOptions{ServerVersion: "test-1", AutoApprove: true})
+			inbound := make(chan string, 1)
+			srv.SetInbound(func(_, _, _, runID, _ string, _ []InboundAttachment) { inbound <- runID })
+			em := newEmulator(t)
+			conn := mustOpen(t, em, wsURL, "")
+			key := strings.Repeat("k", tc.keyLen)
+			em.writeReq(t, conn, "m1", "chat.send", map[string]any{"message": "hello", "sessionKey": "sess-1", "idempotencyKey": key})
+			r := readRes(t, conn, "m1")
+			lcs := srv.liveConns(func(*liveConn) bool { return true })
+			if len(lcs) != 1 {
+				t.Fatalf("live connections = %d, want 1", len(lcs))
+			}
+			lc := lcs[0]
+			if !tc.refused {
+				if !r.OK {
+					t.Fatalf("chat.send refused: %+v", r.Error)
+				}
+				select {
+				case got := <-inbound:
+					if got != key {
+						t.Errorf("run id reaching the agent = %q, want the key", got)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("message never reached the agent")
+				}
+				return
+			}
+			wantRefused(t, r, "m1", gatewayproto.CodeInvalidRequest, "idempotencyKey is longer than 128 bytes")
+			if r.Error.Details != nil || r.Error.Retryable || r.Error.RetryAfterMs != 0 {
+				t.Errorf("error = %+v, want only code and message", r.Error)
+			}
+			// health is answered after the refusal, so a message that had
+			// been queued would have reached the agent by now.
+			em.writeReq(t, conn, "h1", "health", map[string]any{})
+			if h := readRes(t, conn, "h1"); !h.OK {
+				t.Fatalf("health after refusal: %+v", h.Error)
+			}
+			select {
+			case got := <-inbound:
+				t.Fatalf("refused message reached the agent (run id %q)", got)
+			case <-time.After(100 * time.Millisecond):
+			}
+			lc.mu.Lock()
+			runs := len(lc.runs)
+			lc.mu.Unlock()
+			if runs != 0 {
+				t.Errorf("open runs = %d, want 0", runs)
+			}
+		})
+	}
+}

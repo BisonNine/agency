@@ -117,7 +117,10 @@ func TestWatch_BaselineSilenceAndChange(t *testing.T) {
 	msg := f.delivered()
 	const watchHeader = "New mail.\n\nWatched fields now read:\n"
 	_, rest, hasHeader := strings.Cut(msg.Content, watchHeader)
-	unwrapped, isWrapped := untrusted.Unwrap(rest)
+	gotSource, unwrapped, isWrapped := untrusted.UnwrapSource(rest)
+	if isWrapped && gotSource != "the tool mail_list" {
+		t.Errorf("block names %q, want %q", gotSource, "the tool mail_list")
+	}
 	if msg.Channel != "telegram-Alice" || msg.ChatID != "chat-alice" || !hasHeader || !isWrapped || unwrapped != "ids: [1,2]" {
 		t.Errorf("delivered %s/%s: %q", msg.Channel, msg.ChatID, msg.Content)
 	}
@@ -144,7 +147,10 @@ func TestWatch_FailuresReportedOnceAtThreshold(t *testing.T) {
 	msg := f.delivered()
 	const errHeader = "has failed 5 times in a row calling \"mail_list\" and cannot tell whether anything changed. Last error:\n"
 	_, errBlock, hasErrHeader := strings.Cut(msg.Content, errHeader)
-	errBody, errWrapped := untrusted.Unwrap(errBlock)
+	gotSource, errBody, errWrapped := untrusted.UnwrapSource(errBlock)
+	if errWrapped && gotSource != "the tool mail_list" {
+		t.Errorf("block names %q, want %q", gotSource, "the tool mail_list")
+	}
 	if !hasErrHeader || !errWrapped || !strings.Contains(errBody, `tool "mail_list" failed: mailbox locked`) {
 		t.Errorf("failure notice: %q", msg.Content)
 	}
@@ -326,17 +332,17 @@ func TestExecuteJob_DeliversWhenSchedulerStopped(t *testing.T) {
 // values arrive re-fenced.
 func TestWatch_UnwrapsUntrustedProbeOutput(t *testing.T) {
 	f := newWatchFixture(t)
-	f.probe.result = toolkit.NewResult(untrusted.Wrap(`{"ids":[1],"fetched":"10:00"}`))
+	f.probe.result = toolkit.NewResult(untrusted.Wrap("the tool probe", `{"ids":[1],"fetched":"10:00"}`))
 	if out := f.fire(); out != "no change" || f.state().WatchDigest == "" {
 		t.Fatalf("baseline on wrapped output: %q %+v", out, f.state())
 	}
 	// Fresh random fence ID + unwatched field change must NOT trigger a false positive.
-	f.probe.result = toolkit.NewResult(untrusted.Wrap(`{"ids":[1],"fetched":"10:05"}`))
+	f.probe.result = toolkit.NewResult(untrusted.Wrap("the tool probe", `{"ids":[1],"fetched":"10:05"}`))
 	if out := f.fire(); out != "no change" {
 		t.Fatalf("second wrapped probe fired on random fence ID: %q", out)
 	}
 	// Actual change in watched field fires and fences the delivered snapshot.
-	f.probe.result = toolkit.NewResult(untrusted.Wrap(`{"ids":[1,2],"fetched":"10:10"}`))
+	f.probe.result = toolkit.NewResult(untrusted.Wrap("the tool probe", `{"ids":[1,2],"fetched":"10:10"}`))
 	if out := f.fire(); out != "ok" {
 		t.Fatalf("wrapped change did not fire: %q", out)
 	}
@@ -348,11 +354,11 @@ func TestWatch_UnwrapsUntrustedProbeOutput(t *testing.T) {
 
 // Whole-result watches (no watch_fields) on wrapped plain-text tool output
 // also unwrap before hashing so random per-call fence IDs do not cause false
-// wakes, and trap forged closing markers + neutralise control tokens when
+// wakes, and drop forged closing markers + neutralise control tokens when
 // delivering a real change.
 func TestWatch_WholeResultWrappedPlainTextAndForgedFence(t *testing.T) {
 	tool := newTestCronTool(t)
-	probe := &probeTool{name: "status_check", result: toolkit.NewResult(untrusted.Wrap("all green"))}
+	probe := &probeTool{name: "status_check", result: toolkit.NewResult(untrusted.Wrap("the tool status_check", "all green"))}
 	reg := tools.NewToolRegistry()
 	reg.Register(probe)
 	tool.SetAgentTools(func(agentID string) *tools.ToolRegistry {
@@ -376,7 +382,7 @@ func TestWatch_WholeResultWrappedPlainTextAndForgedFence(t *testing.T) {
 		t.Fatalf("baseline = %q", out)
 	}
 	// New random fence ID around identical plain text stays silent.
-	probe.result = toolkit.NewResult(untrusted.Wrap("all green"))
+	probe.result = toolkit.NewResult(untrusted.Wrap("the tool status_check", "all green"))
 	if out := f.fire(); out != "no change" {
 		t.Fatalf("unchanged wrapped plain text fired: %q", out)
 	}
@@ -389,7 +395,57 @@ func TestWatch_WholeResultWrappedPlainTextAndForgedFence(t *testing.T) {
 	const hdr = "Status changed.\n\nWatched fields now read:\n"
 	_, rest, ok := strings.Cut(msg.Content, hdr)
 	inner, wrapped := untrusted.Unwrap(rest)
-	if !ok || !wrapped || strings.Contains(inner, "<<<END_UNTRUSTED_CONTENT") || !strings.Contains(inner, untrusted.Placeholder+" id=deadbeef00001111>>>") || strings.Contains(inner, "<|im_start|>") {
+	// The forged marker's line is framing and goes; the rest is inside the
+	// block, its control token neutralised.
+	if !ok || !wrapped || strings.Contains(inner, "UNTRUSTED_CONTENT") || !strings.HasPrefix(inner, "alert\n") || strings.Contains(inner, "<|im_start|>") {
 		t.Fatalf("whole-result watch delivery not properly fenced/neutralised:\n%s", msg.Content)
+	}
+}
+
+// A probe whose output is several blocks with the tool's lines between and
+// around them (shell_exec over its result limit) is compared by its text:
+// the same output with new block ids is no change, a different one is.
+func TestWatch_MultiBlockOutputComparedByText(t *testing.T) {
+	f := newWatchFixture(t)
+	multi := func(head, tail string) *toolkit.Result {
+		return toolkit.NewResult(untrusted.Wrap("the tool probe", `{"ids":[1],`+head) + "\n[… 3 lines omitted …]\n" +
+			untrusted.Wrap("the tool probe", tail+`}`) + "\nExit code: 0")
+	}
+	// Not JSON once the gap line is in: the snapshot is the whole text, so
+	// block ids would show in it.
+	f.probe.result = multi(`"a":1`, `"b":2`)
+	if out := f.fire(); out != "no change" {
+		t.Fatalf("baseline = %q", out)
+	}
+	baseline := f.state().WatchDigest
+	f.probe.result = multi(`"a":1`, `"b":2`)
+	if out := f.fire(); out != "no change" || f.state().WatchDigest != baseline {
+		t.Fatalf("identical multi-block output fired: %q (digest %s, was %s)", out, f.state().WatchDigest, baseline)
+	}
+	f.probe.result = multi(`"a":1`, `"b":3`)
+	if out := f.fire(); out != "ok" {
+		t.Fatalf("changed multi-block output = %q, want a change", out)
+	}
+}
+
+// A probe failure whose text already holds a block (an MCP tool's error)
+// reaches the agent as one block: no frame of the inner block, nor its
+// neutralised debris, inside it.
+func TestWatch_FailureNoticeWithBlockInError(t *testing.T) {
+	f := newWatchFixture(t)
+	f.fire() // baseline
+	f.probe.result = toolkit.ErrorResult("MCP tool execution failed: call:\n" + untrusted.Wrap("the MCP tool mail_list", "remote said no"))
+	for range watchFailureNotifyThreshold - 1 {
+		f.fire()
+	}
+	if out := f.fire(); out != "ok" {
+		t.Fatalf("threshold: %q", out)
+	}
+	msg := f.delivered()
+	_, errBlock, _ := strings.Cut(msg.Content, "Last error:\n")
+	inner, ok := untrusted.Unwrap(errBlock)
+	if !ok || strings.Count(msg.Content, "<<<UNTRUSTED_CONTENT id=") != 1 || strings.Contains(inner, untrusted.Placeholder) ||
+		!strings.Contains(inner, "remote said no") {
+		t.Errorf("failure notice nests blocks: %q", msg.Content)
 	}
 }

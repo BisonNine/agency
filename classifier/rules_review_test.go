@@ -35,7 +35,7 @@ func TestPromptMarkersNotHeadings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	system, _ := buildPrompt(def, in, itemData{}, "", "T0K")
+	system, _ := buildPrompt(def, in, itemData{}, "", "T0K", fakeWrap)
 	matches := markerLine.FindAllStringSubmatch(system, -1)
 	shown := make([]string, 0, len(matches))
 	for _, m := range matches {

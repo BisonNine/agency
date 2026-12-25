@@ -5,6 +5,11 @@
 
 package gatewayproto
 
+import (
+	"strconv"
+	"strings"
+)
+
 // ClientInfo is the client block of ConnectParams.
 type ClientInfo struct {
 	ID              string `json:"id"`
@@ -67,6 +72,75 @@ type HelloOk struct {
 	Features HelloFeatures `json:"features"`
 	Auth     HelloAuth     `json:"auth"`
 	Policy   HelloPolicy   `json:"policy"`
+	// ReplyAudio answers a client that declared CapReplyAudio in its connect
+	// caps; it is absent for every other client.
+	ReplyAudio *HelloReplyAudio `json:"replyAudio,omitempty"`
+}
+
+// CapReplyAudio names the connect cap a client declares when it plays voice
+// replies (audio events in the format HelloReplyAudio names): it is sent as
+// "reply-audio=N", N the whole seconds of audio the client can buffer. The
+// server sends at most that much ahead of playing time.
+const CapReplyAudio = "reply-audio"
+
+// MaxReplyAudioSeconds is the largest buffer a client's reply-audio cap is
+// taken to declare; a larger N counts as this. It matches the default
+// longest spoken reply (channels.device.reply_audio.max_seconds), and keeps
+// a wild value from making the server send a whole reply at once.
+const MaxReplyAudioSeconds = 120
+
+// ReplyAudioSeconds returns the seconds of audio caps declares the client
+// can buffer, from its first valid "reply-audio=N" entry, N a whole number
+// of at least 1 (capped at MaxReplyAudioSeconds). ok is false when there is
+// none: a bare "reply-audio", N of 0, negative or not a whole number
+// declares nothing, and such a client gets no voice replies.
+func ReplyAudioSeconds(caps []string) (seconds int, ok bool) {
+	for _, c := range caps {
+		v, found := strings.CutPrefix(c, CapReplyAudio+"=")
+		if !found || v == "" || strings.Trim(v, "0123456789") != "" {
+			continue
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil { // only digits: the number is too large for an int
+			return MaxReplyAudioSeconds, true
+		}
+		if n > 0 {
+			return min(n, MaxReplyAudioSeconds), true
+		}
+	}
+	return 0, false
+}
+
+// EventAudio is the event name of a voice-reply audio chunk.
+const EventAudio = "audio"
+
+// Voice-reply audio formats (HelloReplyAudio.Format, AudioPayload.Format).
+const (
+	// AudioFormatPCMS16LE is raw PCM: 16-bit signed little-endian samples.
+	AudioFormatPCMS16LE = "pcm_s16le"
+)
+
+// HelloReplyAudio says whether this connection gets voice replies and in
+// which format. Available false carries no format.
+type HelloReplyAudio struct {
+	Available  bool   `json:"available"`
+	Format     string `json:"format,omitempty"`
+	SampleRate int    `json:"sampleRate,omitempty"`
+	Channels   int    `json:"channels,omitempty"`
+}
+
+// AudioPayload is the payload of an audio event: one chunk of a run's voice
+// reply, or the event that ends it. Seq counts a run's audio events from 1,
+// apart from its agent and chat events. Data is base64; it is empty on an
+// event that ends the stream without audio (Error says why).
+type AudioPayload struct {
+	RunID      string `json:"runId"`
+	Seq        uint64 `json:"seq"`
+	Format     string `json:"format"`
+	SampleRate int    `json:"sampleRate"`
+	Data       string `json:"data"`
+	Final      bool   `json:"final"`
+	Error      string `json:"error,omitempty"`
 }
 
 type HelloServer struct {
@@ -108,6 +182,12 @@ const (
 	MaxPreauthPayloadBytes = 64 * 1024
 	TickIntervalMs         = 30_000
 )
+
+// MaxIdempotencyKeyBytes is the longest chat.send idempotencyKey accepted, in
+// bytes. The key becomes the run id that every event of the reply carries
+// and that is stored with the message, so a longer one is refused as
+// INVALID_REQUEST before anything is queued. It is not advertised in hello-ok.
+const MaxIdempotencyKeyBytes = 128
 
 // Client modes (client-info.ts GATEWAY_CLIENT_MODES).
 const (

@@ -49,8 +49,8 @@ func TestSpawner_WaitMode_ReturnsResultSynchronously(t *testing.T) {
 	if strings.Contains(res.ForLLM, "do the thing") {
 		t.Errorf("worker output must NOT be inlined; it belongs in the results file: %q", res.ForLLM)
 	}
-	if !strings.Contains(res.ForLLM, "results.json") || !strings.Contains(res.ForLLM, "SECURITY") {
-		t.Errorf("expected a results-file pointer with a security warning; got %q", res.ForLLM)
+	if !strings.Contains(res.ForLLM, "results.json") {
+		t.Errorf("expected a results-file pointer; got %q", res.ForLLM)
 	}
 }
 
@@ -90,8 +90,8 @@ func TestSpawner_CallbackMode_DeliversPointer(t *testing.T) {
 	}
 	// The callback references the results file and carries the security warning,
 	// never the full content.
-	if !strings.Contains(got.ForLLM, "results.json") || !strings.Contains(got.ForLLM, "SECURITY") {
-		t.Errorf("expected a results-file pointer with a security warning, got %q", got.ForLLM)
+	if !strings.Contains(got.ForLLM, "results.json") {
+		t.Errorf("expected a results-file pointer, got %q", got.ForLLM)
 	}
 }
 

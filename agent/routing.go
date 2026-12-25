@@ -157,7 +157,12 @@ func prependSenderLabel(content string, s bus.SenderInfo) string {
 	if label == "" {
 		return content
 	}
-	return "[From: " + label + "]\n" + content
+	return fromLine(label) + content
+}
+
+// fromLine is the line that attributes a message to the sender named label.
+func fromLine(label string) string {
+	return "[From: " + label + "]\n"
 }
 
 // attributeInbound is prependSenderLabel for an inbound message. It keeps
@@ -171,11 +176,21 @@ func prependSenderLabel(content string, s bus.SenderInfo) string {
 // channel, which the gate lets nothing from outside onto) is labelled only
 // when it names a sender.
 func attributeInbound(msg bus.InboundMessage) string {
+	label := inboundLabel(msg)
+	if label == "" {
+		return msg.Content
+	}
+	return fromLine(label) + msg.Content
+}
+
+// inboundLabel is the sender name attributeInbound labels msg with, "" for
+// none.
+func inboundLabel(msg bus.InboundMessage) string {
 	if msg.Internal || constants.IsInternalChannel(msg.Channel) || senderLabel(msg.Sender) != "" ||
 		msg.SenderID == "" || !strings.HasPrefix(strings.TrimSpace(msg.Content), "[") {
-		return prependSenderLabel(msg.Content, msg.Sender)
+		return senderLabel(msg.Sender)
 	}
-	return "[From: " + msg.SenderID + "]\n" + msg.Content
+	return msg.SenderID
 }
 
 // senderSource returns a human-readable source string for message archiving.

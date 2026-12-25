@@ -19,6 +19,7 @@ import (
 	"go.bison9.com/agent/ctxengine/memory"
 	"go.bison9.com/agent/ctxengine/session"
 
+	"go.bison9.com/agency/internal/todolist"
 	"go.bison9.com/agency/logger"
 )
 
@@ -381,6 +382,12 @@ func (al *AgentLoop) discardConversation(ctx context.Context, agent *AgentInstan
 	al.releaseSessionPins(sessionKey)
 	if err := memory.DeleteSession(agent.SessionsDir(), sessionKey); err != nil {
 		logger.WarnCF("agent", "Failed to delete a single-shot conversation", map[string]any{
+			"agent": agent.Label(), "session_key": sessionKey, "error": err.Error(),
+		})
+		return
+	}
+	if err := todolist.Remove(agent.SessionsDir(), sessionKey); err != nil {
+		logger.WarnCF("agent", "Failed to delete a single-shot conversation's task list", map[string]any{
 			"agent": agent.Label(), "session_key": sessionKey, "error": err.Error(),
 		})
 	}

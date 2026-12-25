@@ -20,10 +20,12 @@ import {
   addModel,
   availableModels,
   moveRow,
+  newVoiceProblems,
   parseResultChars,
   removeRow,
   taskModelsPayload,
   unsupported,
+  voiceMissing,
 } from "./task-models-model"
 
 // config/task_models_test.go checks the same file against
@@ -120,6 +122,51 @@ describe("a list", () => {
     expect(unsupported("vision", option)).toBe(false)
     expect(unsupported("image", option)).toBe(false)
     expect(unsupported("stt", undefined)).toBe(false)
+  })
+})
+
+describe("voice for Text to speech", () => {
+  const speech = {
+    name: "speech",
+    enabled: true,
+    support: {},
+    needs_voice: true,
+  }
+  const gemini = { name: "gemini", enabled: true, support: {} }
+
+  it("is missing only where the provider needs one and none is set", () => {
+    expect(voiceMissing({ model: "speech" }, speech)).toBe(true)
+    expect(
+      voiceMissing(
+        { model: "speech", tts_defaults: { voice: " ", format: "mp3" } },
+        speech,
+      ),
+    ).toBe(true)
+    expect(
+      voiceMissing(
+        { model: "speech", tts_defaults: { voice: "alloy" } },
+        speech,
+      ),
+    ).toBe(false)
+    expect(voiceMissing({ model: "gemini" }, gemini)).toBe(false)
+    expect(voiceMissing({ model: "ghost" }, undefined)).toBe(false)
+  })
+
+  it("counts as new only a missing voice the saved list did not have", () => {
+    const options = [speech, gemini]
+    expect(
+      newVoiceProblems([{ model: "speech" }, { model: "gemini" }], [], options),
+    ).toEqual(["speech"])
+    expect(
+      newVoiceProblems([{ model: "speech" }], [{ model: "speech" }], options),
+    ).toEqual([])
+    expect(
+      newVoiceProblems(
+        [{ model: "speech" }],
+        [{ model: "speech", tts_defaults: { voice: "alloy" } }],
+        options,
+      ),
+    ).toEqual(["speech"])
   })
 })
 

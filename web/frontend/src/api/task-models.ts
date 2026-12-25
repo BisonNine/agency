@@ -57,6 +57,9 @@ export interface TaskModelOption {
   name: string
   enabled: boolean
   support: Partial<Record<TaskUse, UseSupport>>
+  /** Its provider's speech needs a voice, so a Text to speech entry for it
+   *  must set one. */
+  needs_voice?: boolean
 }
 
 export interface TaskModelsResponse {

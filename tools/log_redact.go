@@ -56,11 +56,16 @@ func redactArgs(toolName string, args map[string]any) any {
 		}
 		return out
 	case "file_edit":
-		return map[string]any{
+		out := map[string]any{
 			"path":           args["path"],
 			"old_text_bytes": byteLen(args["old_text"]),
 			"new_text_bytes": byteLen(args["new_text"]),
 		}
+		// Several edits in one call: how many, never their text.
+		if list, ok := args["edits"].([]any); ok {
+			out["edits"] = len(list)
+		}
+		return out
 	case "shell_ctrl":
 		// Input sent to a job is data for a program: its length only.
 		out := map[string]any{}

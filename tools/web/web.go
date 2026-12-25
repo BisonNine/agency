@@ -23,6 +23,7 @@ import (
 	"go.bison9.com/agent/toolkit"
 	"go.bison9.com/agent/toolkit/untrusted"
 
+	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/utils"
 )
@@ -138,7 +139,7 @@ func (p *BraveSearchProvider) Search(ctx context.Context, query string, count in
 		}
 
 		if resp.StatusCode != http.StatusOK {
-			lastErr = fmt.Errorf("API error (status %d): %s", resp.StatusCode, string(body))
+			lastErr = &providerError{what: fmt.Sprintf("API error (status %d)", resp.StatusCode), body: string(body)}
 			if resp.StatusCode == http.StatusTooManyRequests ||
 				resp.StatusCode == http.StatusUnauthorized ||
 				resp.StatusCode == http.StatusForbidden ||
@@ -248,7 +249,7 @@ func (p *TavilySearchProvider) Search(ctx context.Context, query string, count i
 		}
 
 		if resp.StatusCode != http.StatusOK {
-			lastErr = fmt.Errorf("tavily api error (status %d): %s", resp.StatusCode, string(body))
+			lastErr = &providerError{what: fmt.Sprintf("tavily api error (status %d)", resp.StatusCode), body: string(body)}
 			if resp.StatusCode == http.StatusTooManyRequests ||
 				resp.StatusCode == http.StatusUnauthorized ||
 				resp.StatusCode == http.StatusForbidden ||
@@ -452,7 +453,7 @@ func (p *PerplexitySearchProvider) Search(ctx context.Context, query string, cou
 		}
 
 		if resp.StatusCode != http.StatusOK {
-			lastErr = fmt.Errorf("perplexity API error: %s", string(body))
+			lastErr = &providerError{what: "perplexity API error", body: string(body)}
 			if resp.StatusCode == http.StatusTooManyRequests ||
 				resp.StatusCode == http.StatusUnauthorized ||
 				resp.StatusCode == http.StatusForbidden ||
@@ -616,7 +617,7 @@ func (p *GLMSearchProvider) Search(ctx context.Context, query string, count int)
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("GLM Search API error (status %d): %s", resp.StatusCode, string(body))
+		return "", &providerError{what: fmt.Sprintf("GLM Search API error (status %d)", resp.StatusCode), body: string(body)}
 	}
 
 	var searchResp struct {
@@ -815,15 +816,38 @@ func (t *WebSearchTool) Execute(ctx context.Context, args map[string]any) *toolk
 
 	result, err := t.provider.Search(ctx, query, count)
 	if err != nil {
-		return toolkit.ErrorResult(fmt.Sprintf("search failed: %v", err))
+		return toolkit.ErrorResult(searchErrorText(err))
 	}
 
 	// Silent: the model's final answer presents the results; the raw search
 	// payload is not streamed to the user as a separate message.
 	return &toolkit.Result{
-		ForLLM: untrusted.Wrap(result),
+		ForLLM: untrusted.Wrap(global.SourceWebSearch, result),
 		Silent: true,
 	}
+}
+
+// providerError is a search provider's error response. body is the
+// provider's own text, so it reaches the model only inside an untrusted
+// block; what is ours.
+type providerError struct {
+	what string
+	body string
+}
+
+func (e *providerError) Error() string { return e.what + ": " + e.body }
+
+// searchErrorText is the model's text for a failed search: "search failed: "
+// and the error, with a provider's response body marked as untrusted. The
+// body is the end of err's text, since every wrapper around a providerError
+// only adds a prefix.
+func searchErrorText(err error) string {
+	if pe, ok := errors.AsType[*providerError](err); ok {
+		if ours, found := strings.CutSuffix(err.Error(), ": "+pe.body); found {
+			return "search failed: " + ours + ":\n" + untrusted.Wrap(global.SourceSearchProvider, pe.body)
+		}
+	}
+	return "search failed: " + err.Error()
 }
 
 type WebFetchTool struct {
@@ -1032,7 +1056,7 @@ func (t *WebFetchTool) Execute(ctx context.Context, args map[string]any) *toolki
 	// Silent: the "Fetched N bytes…" status is telemetry, not user content.
 	// The model's final answer carries the fetched information.
 	return &toolkit.Result{
-		ForLLM: untrusted.Wrap(string(resultJSON)),
+		ForLLM: untrusted.Wrap(global.SourceWebPage, string(resultJSON)),
 		Silent: true,
 	}
 }

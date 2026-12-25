@@ -297,7 +297,10 @@ func TestTick_NotifiesNewFileInAllowedFolder(t *testing.T) {
 	}
 	wantHead := "New file in Alice's allowed folder " + watched + ":\n"
 	_, rest, hasHead := strings.Cut(msg.Content, wantHead)
-	body, wrapped := untrusted.Unwrap(rest)
+	gotSource, body, wrapped := untrusted.UnwrapSource(rest)
+	if wrapped && gotSource != global.SourceWatchedFileName {
+		t.Errorf("block names %q, want %q", gotSource, global.SourceWatchedFileName)
+	}
 	if !hasHead || !wrapped || body != file || msg.Channel != "telegram" || msg.ChatID != "42" || !msg.Internal {
 		t.Fatalf("notice = %+v, want fenced %q to telegram/42", msg, file)
 	}

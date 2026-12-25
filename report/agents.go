@@ -317,7 +317,7 @@ func agentSection(ctx context.Context, cfg *config.Config, env Environment, a *c
 		}
 	}
 	classifierModel, classifierModelMarked := classifierModelState(cfg, a)
-	untrustedExposure, untrustedExposureMarked := untrustedAgentSetting(cfg, dataDir(cfg, env), a)
+	shellOutsideInput := shellOutsideInputSetting(cfg, dataDir(cfg, env), a)
 	settings := pairs("Settings",
 		row("Enabled", yesNo(a.IsEnabled())),
 		row("Routing default", yesNo(config.SameAgentID(a.ID, defaultAgentID(cfg)))),
@@ -336,18 +336,11 @@ func agentSection(ctx context.Context, cfg *config.Config, env Environment, a *c
 		row("Shell jobs ("+config.ShellCtrlTool+")", shellJobs(cfg, a)),
 		row("Shared common directory", onOff(a.SharesCommon())),
 		row("Global cron (schedules for other agents)", onOff(a.GlobalCron)),
-		row("Untrusted input exposure", untrustedExposure),
+		row("Shell access with outside input", shellOutsideInput),
 	)
 	if classifierModelMarked {
 		for i, r := range settings.Rows {
 			if r[0] == "Classifier model" {
-				settings.Highlight = append(settings.Highlight, i)
-			}
-		}
-	}
-	if untrustedExposureMarked {
-		for i, r := range settings.Rows {
-			if r[0] == "Untrusted input exposure" {
 				settings.Highlight = append(settings.Highlight, i)
 			}
 		}

@@ -60,10 +60,22 @@ type processOptions struct {
 	// of the reply ended (bus.OutboundMessage.OnDelivery), with the reply.
 	// It must not block.
 	OnReplyDelivery func(reply string, err error)
+	// OnStored, when set, is called once the turn's message is stored in
+	// the session (bus.InboundMessage.OnStored): when the session accepts it
+	// (hook.MessageStored), or as the turn starts for a retried message,
+	// already stored. A message the session refuses, or that BeforeTurn
+	// answers (a human agent's turn), is not stored and stays owed.
+	OnStored func()
 	// turnModel is the turn's model choice, made by runAgentLoop when the
 	// turn starts; nil when the turn engine is entered without one, which
 	// then makes it.
 	turnModel *turnModel
+	// RunID is the id under which the message's client follows the turn
+	// (bus.MetaRunID), stored with the message and the reply; "" for none.
+	RunID string
+	// SenderLabel is the sender name of the "[From: ...]" line that opens
+	// UserMessage, "" when it has none; stored with the message.
+	SenderLabel string
 }
 
 // setOutcome records how the turn ended in opts.OutcomeOut, when requested.
@@ -239,8 +251,10 @@ func (al *AgentLoop) prepareSession(ctx context.Context, agent *AgentInstance, c
 	// Whispers open the agent's next message, once. A retried message is
 	// already in history, so they wait for the next one.
 	if !opts.IsRetry {
+		before := len(opts.UserMessage)
 		opts.UserMessage = al.prependWhispers(agent, opts.UserMessage)
 		turn.Message.Text = opts.UserMessage
+		shiftSenderLabel(&turn.Message, len(opts.UserMessage)-before)
 	}
 	// Memory recalls for the message with its whispers, before its media are
 	// described and their references appended.

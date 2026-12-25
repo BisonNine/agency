@@ -174,7 +174,7 @@ func DefaultConfig() *Config {
 			{Name: "Bedrock Chat", Protocol: "openai-chat", BaseURL: "https://bedrock-mantle.us-east-1.api.aws/v1"},
 			{Name: "Bedrock Responses", Protocol: "openai-responses", BaseURL: "https://bedrock-mantle.us-east-1.api.aws/openai/v1"},
 			{Name: "Abliteration", Protocol: "openai-chat", BaseURL: "https://api.abliteration.ai/v1"},
-			{Name: "xAI", Protocol: "openai-chat", BaseURL: "https://api.x.ai/v1"},
+			{Name: "xAI", Protocol: "openai-responses", BaseURL: "https://api.grok.com/v1"},
 		},
 		Models: []modelspec.Model{
 			// ============================================
@@ -236,7 +236,6 @@ func DefaultConfig() *Config {
 			{ModelName: "Grok 4.7", Model: "grok-4.7", Provider: "xAI", ContextWindow: 500000, Vision: modelspec.VisionToolResponse, Enabled: false},
 			{ModelName: "Grok 4.7 High", Model: "grok-4.7", Provider: "xAI", ReasoningEffort: "high", ContextWindow: 500000, Vision: modelspec.VisionToolResponse, Enabled: false},
 			{ModelName: "Grok 4.7 Medium", Model: "grok-4.7", Provider: "xAI", ReasoningEffort: "medium", ContextWindow: 500000, Vision: modelspec.VisionToolResponse, Enabled: false},
-			{ModelName: "Grok 4.7 None", Model: "grok-4.7", Provider: "xAI", ReasoningEffort: "none", ThinkingLevel: "off", ContextWindow: 500000, Vision: modelspec.VisionToolResponse, Enabled: false},
 			{ModelName: "OpenRouter GPT 5.5", Model: "openai/gpt-5.5", Provider: "OpenRouter Strict", DropParams: []string{"temperature"}, Enabled: false},
 		},
 		Gateway: GatewayConfig{

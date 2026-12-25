@@ -43,7 +43,7 @@ var variants = []variant{
 	{name: "on", apply: func(cfg *config.Config) { cfg.Tools.Discovery.Enabled = true }},
 	{name: "on_pinned", apply: func(cfg *config.Config) {
 		cfg.Tools.Discovery.Enabled = true
-		cfg.Tools.Discovery.AlwaysShownNamespaces = []string{"wxca", "file"}
+		cfg.Tools.Discovery.AlwaysShownNamespaces = []string{"fusiontest", "file"}
 		cfg.Tools.Discovery.MaxSearchResults = 4
 		for i := range cfg.Agents.List {
 			a := &cfg.Agents.List[i]
@@ -57,7 +57,7 @@ var variants = []variant{
 	}},
 	{name: "off_maestro", apply: func(cfg *config.Config) {
 		cfg.Tools.Discovery.Enabled = false
-		cfg.Tools.Discovery.AlwaysShownNamespaces = []string{"wxca"}
+		cfg.Tools.Discovery.AlwaysShownNamespaces = []string{"fusiontest"}
 		for i := range cfg.Agents.List {
 			if cfg.Agents.List[i].ID == "alice" {
 				cfg.Agents.List[i].Maestro = &config.MaestroConfig{Enabled: true}
@@ -67,7 +67,7 @@ var variants = []variant{
 	// Maestro and knowledge bases both on: Maestro's tasks take knowledge.
 	{name: "off_maestro_knowledge", knowledge: true, apply: func(cfg *config.Config) {
 		cfg.Tools.Discovery.Enabled = false
-		cfg.Tools.Discovery.AlwaysShownNamespaces = []string{"wxca"}
+		cfg.Tools.Discovery.AlwaysShownNamespaces = []string{"fusiontest"}
 		for i := range cfg.Agents.List {
 			if cfg.Agents.List[i].ID == "alice" {
 				cfg.Agents.List[i].Maestro = &config.MaestroConfig{Enabled: true}
@@ -117,7 +117,7 @@ func capture(t *testing.T, v variant) []byte {
 	t.Helper()
 	home := t.TempDir()
 	copyFile(t, "../capabilities/testdata/fixture.json", filepath.Join(home, "config.json"))
-	copyTree(t, "../capabilities/testdata/fusion", filepath.Join(home, "fusion"))
+	copyTree(t, "../fusion", filepath.Join(home, "fusion"))
 	t.Setenv("AGENCY_HOME", home)
 	cfg, err := config.LoadConfig(filepath.Join(home, "config.json"))
 	if err != nil {

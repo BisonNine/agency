@@ -8,7 +8,6 @@ package config
 import (
 	"encoding/json"
 	"strings"
-	"sync"
 	"testing"
 
 	"go.bison9.com/agent/modelspec"
@@ -55,63 +54,71 @@ func TestGetModelConfig_EmptyList(t *testing.T) {
 	}
 }
 
-func TestGetModelConfig_RoundRobin(t *testing.T) {
+// An older config that repeats a name runs on the first enabled entry with
+// it, every time, as the catalogue does.
+func TestGetModelConfig_RepeatedNameIsTheFirstEnabled(t *testing.T) {
 	cfg := &Config{
 		Models: []modelspec.Model{
-			{ModelName: "lb-model", Model: "openai/gpt-4o-1", Enabled: true},
-			{ModelName: "lb-model", Model: "openai/gpt-4o-2", Enabled: true},
-			{ModelName: "lb-model", Model: "openai/gpt-4o-3", Enabled: true},
+			{ModelName: "shared", Model: "gpt-4o-off", Enabled: false},
+			{ModelName: "shared", Model: "gpt-4o-1", Enabled: true},
+			{ModelName: "shared", Model: "gpt-4o-2", Enabled: true},
 		},
 	}
-
-	// Test round-robin distribution
-	results := make(map[string]int)
-	for range 30 {
-		result, err := cfg.GetModelConfig("lb-model")
+	for range 5 {
+		got, err := cfg.GetModelConfig("shared")
 		if err != nil {
 			t.Fatalf("GetModelConfig() error = %v", err)
 		}
-		results[result.Model]++
-	}
-
-	// Each model should appear roughly 10 times (30 calls / 3 models)
-	for model, count := range results {
-		if count < 5 || count > 15 {
-			t.Errorf("Model %s appeared %d times, expected ~10", model, count)
+		if got.Model != "gpt-4o-1" {
+			t.Fatalf("Model = %q, want gpt-4o-1", got.Model)
 		}
 	}
 }
 
-func TestGetModelConfig_Concurrent(t *testing.T) {
-	cfg := &Config{
-		Models: []modelspec.Model{
-			{ModelName: "concurrent-model", Model: "openai/gpt-4o-1", Enabled: true},
-			{ModelName: "concurrent-model", Model: "openai/gpt-4o-2", Enabled: true},
-		},
+// The model returned is a copy: changing it leaves the config alone.
+func TestGetModelConfig_ReturnsACopy(t *testing.T) {
+	cfg := &Config{Models: []modelspec.Model{{ModelName: "m", Model: "gpt-4o", Enabled: true}}}
+	got, err := cfg.GetModelConfig("m")
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	const goroutines = 100
-	const iterations = 10
-
-	var wg sync.WaitGroup
-	errors := make(chan error, goroutines*iterations)
-
-	for range goroutines {
-		wg.Go(func() {
-			for range iterations {
-				_, err := cfg.GetModelConfig("concurrent-model")
-				if err != nil {
-					errors <- err
-				}
-			}
-		})
+	got.Model = "changed"
+	if cfg.Models[0].Model != "gpt-4o" {
+		t.Fatalf("config model = %q, want gpt-4o", cfg.Models[0].Model)
 	}
+}
 
-	wg.Wait()
-	close(errors)
+func TestSameModelName(t *testing.T) {
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{
+		{"gpt-4", "gpt-4", true},
+		{"gpt-4", " gpt-4 ", true},
+		{"gpt-4", "GPT-4", false},
+		{"gpt-4", "gpt-4o", false},
+	} {
+		if got := SameModelName(tc.a, tc.b); got != tc.want {
+			t.Errorf("SameModelName(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
+		}
+	}
+}
 
-	for err := range errors {
-		t.Errorf("Concurrent GetModelConfig() error: %v", err)
+func TestModelInUse(t *testing.T) {
+	cfg := &Config{Models: []modelspec.Model{
+		{ModelName: "a", Enabled: true},
+		{ModelName: "b", Enabled: false},
+		{ModelName: "b", Enabled: true},
+		{ModelName: "c", Enabled: false},
+		{ModelName: "c", Enabled: false},
+	}}
+	for name, want := range map[string]int{"a": 0, "b": 2, "c": 3, "missing": -1} {
+		if got := cfg.ModelInUse(name); got != want {
+			t.Errorf("ModelInUse(%q) = %d, want %d", name, got, want)
+		}
+	}
+	if !cfg.ModelNameTaken("b", 1) || cfg.ModelNameTaken("a", 0) || !cfg.ModelNameTaken("a", -1) {
+		t.Error("ModelNameTaken does not skip the entry given")
 	}
 }
 
@@ -266,8 +273,7 @@ func TestConfig_ValidateModelList(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			// Load balancing: multiple entries with same model_name are allowed
-			name: "duplicate model_name for load balancing",
+			name: "duplicate model_name",
 			config: &Config{
 				Providers: []modelspec.Provider{
 					{Name: "openai", Protocol: "openai-chat", BaseURL: "https://api.openai.com/v1"},
@@ -277,11 +283,11 @@ func TestConfig_ValidateModelList(t *testing.T) {
 					{ModelName: "gpt-4", Model: "gpt-4-turbo", Provider: "openai"},
 				},
 			},
-			wantErr: false, // Changed: duplicates are allowed for load balancing
+			wantErr: true,
+			errMsg:  `models[1]: duplicate model name "gpt-4": models[0] already has it`,
 		},
 		{
-			// Load balancing: non-adjacent entries with same model_name are also allowed
-			name: "duplicate model_name non-adjacent for load balancing",
+			name: "duplicate model_name non-adjacent, other provider",
 			config: &Config{
 				Providers: []modelspec.Provider{
 					{Name: "openai", Protocol: "openai-chat", BaseURL: "https://api.openai.com/v1"},
@@ -290,10 +296,38 @@ func TestConfig_ValidateModelList(t *testing.T) {
 				Models: []modelspec.Model{
 					{ModelName: "model-a", Model: "gpt-4o", Provider: "openai"},
 					{ModelName: "model-b", Model: "claude", Provider: "anthropic"},
-					{ModelName: "model-a", Model: "gpt-4-turbo", Provider: "openai"},
+					{ModelName: "model-a", Model: "claude", Provider: "anthropic"},
 				},
 			},
-			wantErr: false, // Changed: duplicates are allowed for load balancing
+			wantErr: true,
+			errMsg:  `models[2]: duplicate model name "model-a": models[0] already has it`,
+		},
+		{
+			name: "duplicate model_name once trimmed",
+			config: &Config{
+				Providers: []modelspec.Provider{
+					{Name: "openai", Protocol: "openai-chat", BaseURL: "https://api.openai.com/v1"},
+				},
+				Models: []modelspec.Model{
+					{ModelName: "gpt-4", Model: "gpt-4o", Provider: "openai"},
+					{ModelName: "gpt-4 ", Model: "gpt-4-turbo", Provider: "openai"},
+				},
+			},
+			wantErr: true,
+			errMsg:  `duplicate model name "gpt-4 "`,
+		},
+		{
+			name: "names differing in case are different models",
+			config: &Config{
+				Providers: []modelspec.Provider{
+					{Name: "openai", Protocol: "openai-chat", BaseURL: "https://api.openai.com/v1"},
+				},
+				Models: []modelspec.Model{
+					{ModelName: "gpt-4", Model: "gpt-4o", Provider: "openai"},
+					{ModelName: "GPT-4", Model: "gpt-4-turbo", Provider: "openai"},
+				},
+			},
+			wantErr: false,
 		},
 	}
 

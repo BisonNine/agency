@@ -54,6 +54,15 @@ func TestGlobalProvider_Definitions(t *testing.T) {
 		if d.DefaultAllow == nil || *d.DefaultAllow != want {
 			t.Errorf("%s: DefaultAllow = %v, want %v", d.Name, d.DefaultAllow, want)
 		}
+		// The tools that change something run alone in their batch; the
+		// ones that only read run beside each other.
+		reads := map[string]bool{
+			"read_bytes": true, "read_lines": true, "count": true, "view_image": true,
+			"list": true, "search_lines": true, "search_bytes": true, "glob": true,
+		}
+		if d.Exclusive == reads[d.Name] {
+			t.Errorf("%s: Exclusive = %v", d.Name, d.Exclusive)
+		}
 		if d.Category != "filesystem" || d.Description == "" || d.RawSchema == nil {
 			t.Errorf("%s: category %q, description %q, schema %v", d.Name, d.Category, d.Description, d.RawSchema)
 		}

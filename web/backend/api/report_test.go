@@ -223,3 +223,68 @@ func TestReportAssessment_EncryptedMatrixRooms(t *testing.T) {
 		})
 	}
 }
+
+// TestReportAssessment_IgnoredModels: Check Up reads the file, not the pruned
+// running copy, so a model entry the instance ignores is listed; once the
+// file is fixed and reloaded the row is gone.
+func TestReportAssessment_IgnoredModels(t *testing.T) {
+	configPath := setupTestEnv(t)
+	cfg, err := config.LoadConfig(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Models) == 0 {
+		t.Fatal("fixture has no models")
+	}
+	dup := cfg.Models[0]
+	dup.Model = "alice-duplicate"
+	cfg.Models = append(cfg.Models, dup)
+	if err = config.SaveConfig(configPath, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	h := NewHandler(configPath)
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux)
+	ignoredRow := func() *report.AssessmentRow {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/report/assessment", nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d, body: %s", rr.Code, rr.Body.String())
+		}
+		var got report.Assessment
+		if uerr := json.Unmarshal(rr.Body.Bytes(), &got); uerr != nil {
+			t.Fatal(uerr)
+		}
+		for i := range got.Assessment {
+			if got.Assessment[i].Item == "Ignored models" {
+				return &got.Assessment[i]
+			}
+		}
+		return nil
+	}
+
+	row := ignoredRow()
+	if row == nil {
+		t.Fatal("no Ignored models row for a duplicate model name")
+	}
+	if !row.Action || row.Link != "/models" || !strings.Contains(row.Status, "model alice-duplicate") {
+		t.Errorf("row = %+v, want marked, linked to /models and naming the ignored entry", *row)
+	}
+
+	cfg.Models[len(cfg.Models)-1].ModelName = dup.ModelName + "-renamed"
+	if err = config.SaveConfig(configPath, cfg); err != nil {
+		t.Fatal(err)
+	}
+	st, err := h.configStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = st.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if row := ignoredRow(); row != nil {
+		t.Errorf("Ignored models row after the reload fixed it: %+v", *row)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -396,5 +397,26 @@ func TestRedactArgs_ShellCtrlInput(t *testing.T) {
 	}
 	if _, has := got["text"]; has {
 		t.Errorf("the input text is kept: %v", got)
+	}
+}
+
+// Several edits in one call are logged as a count, never their text.
+func TestRedactArgs_EditFile_CountsEdits(t *testing.T) {
+	got := redactArgs("file_edit", map[string]any{
+		"path": "src/main.go",
+		"edits": []any{
+			map[string]any{"old_text": "secret one", "new_text": "secret two"},
+			map[string]any{"old_text": "a", "new_text": "b"},
+		},
+	})
+	m, ok := got.(map[string]any)
+	if !ok {
+		t.Fatalf("redactArgs returned %T, want map[string]any", got)
+	}
+	if m["edits"] != 2 {
+		t.Errorf("edits: %v, want 2", m["edits"])
+	}
+	if s := fmt.Sprint(m); strings.Contains(s, "secret") {
+		t.Errorf("edit text logged: %s", s)
 	}
 }

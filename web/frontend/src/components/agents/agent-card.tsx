@@ -127,6 +127,10 @@ export interface AgentCardProps {
   ccv3?: boolean
   onCCv3Change?: (v: boolean) => void
   cogmem?: boolean
+  /** The voice_replies switch: replies spoken to devices that ask for
+   *  audio. On unless set to false. */
+  voiceReplies?: boolean
+  onVoiceRepliesChange?: (v: boolean) => void
   allowedFolders?: AllowedFolderEntry[]
   onAllowedFoldersChange?: (folders: AllowedFolderEntry[]) => void
   /** Saved allowed folders the file tools skip (GET /api/agents/allowed-folders/ignored). */
@@ -220,6 +224,8 @@ export function AgentCard({
   ccv3 = false,
   onCCv3Change = undefined,
   cogmem = true,
+  voiceReplies = true,
+  onVoiceRepliesChange = undefined,
   allowedFolders = [],
   onAllowedFoldersChange = undefined,
   ignoredFolders = [],
@@ -961,6 +967,24 @@ export function AgentCard({
             </div>
             <p className="text-muted-foreground text-xs">
               {t("agents.cogmemHint")}
+            </p>
+          </div>
+        )}
+
+        {!human && onVoiceRepliesChange !== undefined && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-foreground text-sm font-semibold">
+                {t("agents.voiceReplies")}
+              </p>
+              <Switch
+                checked={voiceReplies}
+                onCheckedChange={onVoiceRepliesChange}
+                aria-label={t("agents.voiceReplies")}
+              />
+            </div>
+            <p className="text-muted-foreground text-xs">
+              {t("agents.voiceRepliesHint")}
             </p>
           </div>
         )}

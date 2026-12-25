@@ -108,12 +108,29 @@ describe("MCPServersPage with the config already cached", () => {
       tools: { mcp: { servers: Record<string, unknown> } }
     }
     expect(patch.tools.mcp.servers).toEqual({
-      alpha: { enabled: true, type: "http", url: "http://alpha:9001/mcp" },
+      alpha: {
+        enabled: true,
+        type: "http",
+        command: null,
+        args: null,
+        env: null,
+        env_file: null,
+        url: "http://alpha:9001/mcp",
+        headers: null,
+        tls_skip_verify: false,
+        reveal_together: false,
+      },
       beta: {
         enabled: false,
         type: "stdio",
         command: "npx",
         args: ["beta-mcp"],
+        env: null,
+        env_file: null,
+        url: null,
+        headers: null,
+        tls_skip_verify: false,
+        reveal_together: false,
       },
     })
   })

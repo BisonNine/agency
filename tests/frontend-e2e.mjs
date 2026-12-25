@@ -922,7 +922,8 @@ if (useGroup("F", "Agents — autosave and list realignment")) {
     // desktop check catches a return to that mode. The list is made long with
     // twenty temporary models, removed again afterwards.
     const c = await config()
-    const origModels = c.models ?? []
+    // Without any temporary models an interrupted earlier run left behind.
+    const origModels = (c.models ?? []).filter((m) => !m.model_name.startsWith("zz-e2e-scroll-"))
     const base = origModels.find((m) => m.enabled)
     if (!base) return "skipped, no enabled model to clone"
     const rail = (c.agents.list ?? []).map((a) => a.name || a.id).filter((n) => n !== PROBE)
@@ -1272,6 +1273,7 @@ if (useGroup("F", "Agents — autosave and list realignment")) {
   const CODING = [
     "file_list", "file_glob", "file_read_lines", "file_search_lines", "file_edit_lines",
     "file_insert_lines", "file_delete_lines", "file_edit", "file_write", "shell_exec", "agent_spawn",
+    "session_todo",
   ]
   let codeCreated = false
   // codeTools is e2e-code's saved tools list.
@@ -1301,13 +1303,13 @@ if (useGroup("F", "Agents — autosave and list realignment")) {
   const clickButton = (name) => (page) => page.getByRole("button", { name, exact: true }).first().click()
   const counts = (tools) => tools.reduce((m, t) => m.set(t, (m.get(t) ?? 0) + 1), new Map())
 
-  await check(17, "Coding tools grants the eleven tools and saves them", async () => {
+  await check(17, "Coding tools grants the twelve tools and saves them", async () => {
     await addAgent({ id: CODE, name: CODE, tools: ["time_now"] })
     codeCreated = true
     const tools = await onCodeCard(clickButton("Coding tools"))
     for (const t of CODING) assert(tools.includes(t), `tools = ${JSON.stringify(tools)}; ${t} missing`)
     assert(tools.includes("time_now"), `tools = ${JSON.stringify(tools)}; time_now was dropped`)
-    assert(tools.length === CODING.length + 1, `tools = ${JSON.stringify(tools)}; expected time_now and the eleven`)
+    assert(tools.length === CODING.length + 1, `tools = ${JSON.stringify(tools)}; expected time_now and the twelve`)
     return `${CODE}: ${tools.length} tools`
   })
 
@@ -1315,7 +1317,7 @@ if (useGroup("F", "Agents — autosave and list realignment")) {
     if (!codeCreated) return "skipped, never created"
     await setCodeTools(["time_now", "web_fetch", "file_*", "agent_spawn"])
     const tools = await onCodeCard(clickButton("Coding tools"))
-    const want = ["time_now", "web_fetch", "file_*", "agent_spawn", "shell_exec"]
+    const want = ["time_now", "web_fetch", "file_*", "agent_spawn", "shell_exec", "session_todo"]
     assert(JSON.stringify(tools) === JSON.stringify(want), `tools = ${JSON.stringify(tools)}, want ${JSON.stringify(want)}`)
     const again = await onCodeCard(clickButton("Coding tools"))
     assert(JSON.stringify(again) === JSON.stringify(want), `a second click changed tools to ${JSON.stringify(again)}`)
@@ -1873,7 +1875,9 @@ if (useGroup("U", "Task models page — six lists: add, reorder, list settings, 
         // only takes a speech model.
         const kind = grants.find((k) => want[k] && A && (k !== "stt" || isSpeech(enabled.find((o) => o.name === A))))
         if (kind) {
-          r = await tmPut({ ...s, [kind]: [{ model: A }] })
+          // A Text to speech entry carries a voice: A's provider may need one.
+          const entry = kind === "tts" ? { model: A, tts_defaults: { voice: "alloy" } } : { model: A }
+          r = await tmPut({ ...s, [kind]: [entry] })
           assert(r.status === 200, `adding ${A} to ${kind} = ${r.status}`)
           ;({ close, page } = await open("/agents"))
           await select(page)

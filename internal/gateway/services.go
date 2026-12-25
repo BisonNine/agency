@@ -368,7 +368,7 @@ func wireChannelManager(services *gatewayServices, agentLoop *agent.AgentLoop) {
 // channelBuildHook wires what the gateway provides into each channel the
 // manager builds, at start and whenever a reload rebuilds it: the device
 // channel's agent querier (agents.list, chat.history for operator clients),
-// the HTTPS listener's certificate for channels.device.tls, and the default
+// its voice-reply speaker, the HTTPS listener's certificate for channels.device.tls, and the default
 // device user (operator.name, else the admin account's username from the
 // credentials file at credentialsPath); and the WebUI channel's operator
 // name. All live for the whole process, so a kept channel keeps what it was
@@ -378,6 +378,7 @@ func channelBuildHook(al *agent.AgentLoop, certs *tlscert.Manager, credentialsPa
 		switch name {
 		case "device":
 			injectDeviceAgentQuerier(ch, al)
+			injectDeviceReplySpeaker(ch, al)
 			injectDeviceTLS(ch, certs)
 			injectDeviceDefaultUser(ch, al, credentialsPath)
 		case "webui":

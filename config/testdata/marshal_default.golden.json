@@ -127,8 +127,8 @@
     },
     {
       "name": "xAI",
-      "protocol": "openai-chat",
-      "base_url": "https://api.x.ai/v1"
+      "protocol": "openai-responses",
+      "base_url": "https://api.grok.com/v1"
     }
   ],
   "models": [
@@ -436,16 +436,6 @@
       "vision": "tool_response",
       "enabled": false,
       "reasoning_effort": "medium"
-    },
-    {
-      "model_name": "Grok 4.7 None",
-      "model": "grok-4.7",
-      "provider": "xAI",
-      "context_window": 500000,
-      "thinking_level": "off",
-      "vision": "tool_response",
-      "enabled": false,
-      "reasoning_effort": "none"
     },
     {
       "model_name": "OpenRouter GPT 5.5",

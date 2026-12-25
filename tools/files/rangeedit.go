@@ -149,6 +149,8 @@ func (t *rangeEditTool) Execute(_ context.Context, args map[string]any) *toolkit
 	if err := checkWrite(t.sysFs, path); err != nil {
 		return errResult(err)
 	}
+	// Held from the read to the write: see lockFiles.
+	defer lockFiles(t.sysFs, path)()
 	content, err := t.sysFs.ReadFile(path)
 	if err != nil {
 		return errResult(err)

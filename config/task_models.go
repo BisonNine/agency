@@ -371,6 +371,65 @@ func TaskUseSupportFor(protocol string, use TaskUse) TaskUseSupport {
 	}
 }
 
+// SpeechNeedsVoice reports whether the speech API of a provider with this
+// protocol needs a voice on every speech call: OpenAI-style (openai-chat,
+// openai-responses) and ElevenLabs do, and their speech backends refuse a
+// call that names none; Gemini does not (the model picks one). It is the one
+// place this is decided; voice.TestSpeechNeedsVoice_MatchesBackends keeps it
+// in step with the backends voice.SpeechBackend chooses.
+func SpeechNeedsVoice(protocol string) bool {
+	switch protocol {
+	case "openai-chat", "openai-responses", modelspec.ElevenLabsProtocol:
+		return true
+	default:
+		return false
+	}
+}
+
+// TTSNoVoiceProblem is why a Text to speech entry that sets no voice can't
+// speak on a provider that needs one (SpeechNeedsVoice).
+const TTSNoVoiceProblem = "no voice is set, and this provider needs one"
+
+// TTSVoiceMissing reports whether the Text to speech entry for model sets no
+// voice while a provider with protocol needs one: a speech call that names
+// no voice of its own (a device voice reply) can't be made with it.
+func (t TaskModelsConfig) TTSVoiceMissing(model, protocol string) bool {
+	if !SpeechNeedsVoice(protocol) {
+		return false
+	}
+	e, _ := t.Entry(TaskUseTTS, model)
+	return e.TTSDefaults == nil || strings.TrimSpace(e.TTSDefaults.Voice) == ""
+}
+
+// ttsVoiceProblems returns, in list order, the Text to speech models that
+// set no voice while a model_list entry of that name, enabled or not, is on
+// a provider that needs one.
+func (c *Config) ttsVoiceProblems() []string {
+	var out []string
+	for _, name := range c.TaskModels.ModelsFor(TaskUseTTS) {
+		for i := range c.Models {
+			if c.Models[i].ModelName != name {
+				continue
+			}
+			if p, err := c.GetProvider(c.Models[i].Provider); err == nil && c.TaskModels.TTSVoiceMissing(name, p.Protocol) {
+				out = append(out, name)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// newTTSVoiceProblems refuses a Text to speech entry left with no voice on
+// a provider that needs one, only when this update brings it about: one
+// already in the file does not block an unrelated save.
+func newTTSVoiceProblems(before, next *Config) []error {
+	return newProblems(before.ttsVoiceProblems(), next.ttsVoiceProblems(), func(name string) string { return name },
+		func(name string) error {
+			return fmt.Errorf("Model %s in %s: this provider needs a voice. Enter one of its voice names.", name, TaskUseTTS.Label()) //nolint:staticcheck // ST1005: user-facing sentence
+		})
+}
+
 // AgentTaskModels is an agent's grant to use task models through
 // agent_spawn, one switch per kind. Absent = all off.
 type AgentTaskModels struct {
@@ -451,8 +510,9 @@ func (c *Config) taskModelUnsupported(name string, use TaskUse) bool {
 // TaskModelProblem says why the named task model can't serve use, judged
 // from the configuration alone: not on the Models page, disabled there, its
 // provider missing, or a provider that can't serve the use
-// (TaskUseSupportFor says No). "" when it can, as far as the configuration
-// tells.
+// (TaskUseSupportFor says No), or, for Text to speech, an entry that sets
+// no voice on a provider that needs one (TTSVoiceMissing). "" when it can,
+// as far as the configuration tells.
 func (c *Config) TaskModelProblem(name string, use TaskUse) string {
 	exists, problem := false, "disabled on the Models page"
 	for i := range c.Models {
@@ -470,6 +530,8 @@ func (c *Config) TaskModelProblem(name string, use TaskUse) string {
 			problem = "provider not configured"
 		case TaskUseSupportFor(p.Protocol, use) == TaskUseNo:
 			problem = "its provider can't serve " + use.Label()
+		case use == TaskUseTTS && c.TaskModels.TTSVoiceMissing(name, p.Protocol):
+			problem = TTSNoVoiceProblem
 		default:
 			return ""
 		}

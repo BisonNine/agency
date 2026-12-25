@@ -7,6 +7,7 @@ package maestro
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"reflect"
 
@@ -145,16 +146,31 @@ func (globalMaestroProvider) RegisterTools(deps toolspec.Deps) []toolspec.ToolDe
 		run, swap = runnerFor(deps.AgentID, runnerSpec{base: base, runCfg: runCfg, refDirs: refDirs, modes: modes},
 			disp, mcfg, mlog)
 	}
+	// A run's completion notices go to the agent's conversation through the
+	// loop's late-result delivery and are confirmed to Maestro once stored, so
+	// they survive a restart; without that delivery (outside the agent loop)
+	// they go to the call's Notify as before.
+	var (
+		target  func(*toolspec.ToolCall, mmaestro.CompletionInfo) json.RawMessage
+		deliver func(mmaestro.Delivery)
+	)
+	if cd.ResultCallback != nil {
+		h := noticeHost{dataDir: c.DataDir(), base: base, run: run, deliver: cd.ResultCallback}
+		target = completionTarget(h.dataDir, base, deps.AgentID, cd.ResultCallback)
+		deliver = h.deliverNotice
+	}
 	p := &mmaestro.Provider{}
 	defs := p.RegisterTools(toolspec.Deps{
 		Cfg:       mcfg,
 		AgentID:   deps.AgentID,
 		Workspace: workspace,
 		Host: mmaestro.HostDeps{
-			Logger:        mlog,
-			Runner:        run,
-			Dispatcher:    swap,
-			ImportAllowed: allowImport,
+			CompletionTarget: target,
+			Deliver:          deliver,
+			Logger:           mlog,
+			Runner:           run,
+			Dispatcher:       swap,
+			ImportAllowed:    allowImport,
 			// Tasks may name knowledge-base records to insert into their
 			// prompts only when the agent has knowledge bases.
 			Knowledge: knowledgeFor(c, deps.AgentID, workspace),

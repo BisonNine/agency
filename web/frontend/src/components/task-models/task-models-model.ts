@@ -95,6 +95,38 @@ export function unsupported(
   return option?.support[use] === "no"
 }
 
+/** voiceMissing reports whether a Text to speech entry sets no voice while
+ *  its model's provider needs one: it can't speak unless the call names a
+ *  voice. */
+export function voiceMissing(
+  entry: TaskModelEntry,
+  option: TaskModelOption | undefined,
+): boolean {
+  return option?.needs_voice === true && !entry.tts_defaults?.voice?.trim()
+}
+
+/** newVoiceProblems are the Text to speech models that set no voice their
+ *  provider needs, leaving out those already so in saved (the last saved
+ *  list): as the server, the page refuses only a problem an edit brings
+ *  about. */
+export function newVoiceProblems(
+  tts: TaskModelEntry[],
+  saved: TaskModelEntry[],
+  options: TaskModelOption[],
+): string[] {
+  const missing = (list: TaskModelEntry[]) =>
+    list
+      .filter((e) =>
+        voiceMissing(
+          e,
+          options.find((o) => o.name === e.model),
+        ),
+      )
+      .map((e) => e.model)
+  const had = new Set(missing(saved))
+  return missing(tts).filter((m) => !had.has(m))
+}
+
 /** parseResultChars reads the "Text in results" field: blank is the default
  *  (0), a whole number of 0 or more is itself, anything else is null. */
 export function parseResultChars(text: string): number | null {

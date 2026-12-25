@@ -235,6 +235,8 @@ func collectAssessment(ctx context.Context, cfg *config.Config, env Environment)
 	if dev := cfg.Channels.Device; dev.Enabled {
 		add(dev.AutoApprove, "Device auto-approve",
 			ifStr(dev.AutoApprove, "New devices are paired without approval; any client with the shared token joins.", "Devices need approval."))
+		r := replyAudioRow(cfg)
+		add(r.action, r.item, r.status)
 	}
 
 	d := cfg.Agents.Defaults
@@ -289,6 +291,12 @@ func collectAssessment(ctx context.Context, cfg *config.Config, env Environment)
 		}
 		add(true, "Shared knowledge base ("+agentNames(cfg, []string{m.Agent})[0]+")",
 			"Not used: folder "+strconv.Quote(m.Path)+" for "+strconv.Quote(m.Name)+" not found.")
+	}
+
+	// Model entries in the file the running instance drops: they look
+	// configured on the Models page but nothing can use them.
+	if r, ok := ignoredModelsRow(cfg); ok {
+		add(r.action, r.item, r.status)
 	}
 
 	// A built-in use with no task model: voice is not transcribed, images are
@@ -397,10 +405,10 @@ func collectAssessment(ctx context.Context, cfg *config.Config, env Environment)
 		ifStr(len(named) == 0, "None: every allow_from entry is a sender id.",
 			strings.Join(named, "; ")+". A username admits nobody (\"id|name\" still admits the id); list the sender's id."))
 
-	// Flag (never block) any agent that combines untrusted external input with
-	// high-impact tools or CLI bypass so the operator sees it on both Check Up
-	// and the PDF report.
-	for _, r := range untrustedExposureRows(cfg, dd) {
+	// Recommend (unmarked, never block) a review of any agent that can run
+	// commands and appears to accept input from sources other than the user,
+	// on both Check Up and the PDF report.
+	for _, r := range shellOutsideInputRows(cfg, dd) {
 		add(r.action, r.item, r.status)
 	}
 

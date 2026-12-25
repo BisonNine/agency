@@ -94,6 +94,7 @@ func NewDeviceChannel(cfg config.DeviceChannelConfig, dataDir string, logMessage
 		AutoApprove:   cfg.AutoApprove,
 		AllowOrigins:  cfg.AllowOrigins,
 		LogMessages:   logMessages,
+		ReplyAudio:    ReplyAudioOptions{MaxSeconds: cfg.ReplyAudioMaxSeconds()},
 	})
 	host := cfg.Host
 	if host == "" {
@@ -118,7 +119,7 @@ func NewDeviceChannel(cfg config.DeviceChannelConfig, dataDir string, logMessage
 		// agent the device may talk to (sessionScopeKeyFor), and the channel
 		// hands it on under the two keys that pin a turn's agent and session.
 		BaseChannel: channels.NewBaseChannel("device", cfg, b, allowFrom,
-			channels.WithMetadataKeys("device_id", bus.MetaSessionKey, "preresolved_agent_id")),
+			channels.WithMetadataKeys("device_id", bus.MetaSessionKey, "preresolved_agent_id", bus.MetaRunID)),
 		server:       srv,
 		store:        store,
 		host:         host,
@@ -142,7 +143,9 @@ func NewDeviceChannel(cfg config.DeviceChannelConfig, dataDir string, logMessage
 			CanonicalID: identity.BuildCanonicalID("device", deviceID),
 			DisplayName: dc.senderName(ctx, deviceID),
 		}
-		metadata := map[string]string{"platform": "device", "device_id": deviceID}
+		// The run id (the chat.send runId) is stored with the message and its
+		// reply, so chat.history can name the run each belongs to.
+		metadata := map[string]string{"platform": "device", "device_id": deviceID, bus.MetaRunID: idempotencyKey}
 		// Pin the conversation session (the selected agent's main conversation,
 		// the key chat.history reads). The agent is the session key's 2nd segment,
 		// which sessionScopeKeyFor has already resolved to an existing agent; the
@@ -317,6 +320,11 @@ func extForMIME(mime string) string {
 // internal/gateway (which owns the agent loop) after the channel is built.
 func (c *DeviceChannel) SetAgentQuerier(q AgentQuerier) { c.server.SetQuerier(q) }
 
+// SetReplySpeaker wires the speech synthesis voice replies are made with
+// into the protocol server. Injected from internal/gateway (which owns the
+// agent loop) after the channel is built.
+func (c *DeviceChannel) SetReplySpeaker(sp ReplySpeaker) { c.server.SetReplySpeaker(sp) }
+
 // AgentQuerier returns the accessor SetAgentQuerier installed, or nil.
 func (c *DeviceChannel) AgentQuerier() AgentQuerier { return c.server.querier }
 
@@ -464,10 +472,10 @@ func newDeviceServer(addr string, handler http.Handler) *http.Server {
 
 // Stop shuts down the device listener, closes every open device connection
 // (http.Server.Close does not track the hijacked WebSockets, so they would
-// otherwise stay attached to a dead channel) and closes the store. It returns
-// once the serve loop has exited, so the port is free for a restarted channel
-// to bind.
-func (c *DeviceChannel) Stop(_ context.Context) error {
+// otherwise stay attached to a dead channel) and waits for their handlers to
+// exit, bounded by ctx, then closes the store. It returns once the serve loop
+// has exited, so the port is free for a restarted channel to bind.
+func (c *DeviceChannel) Stop(ctx context.Context) error {
 	c.SetRunning(false)
 	if c.cancel != nil {
 		c.cancel()
@@ -475,7 +483,7 @@ func (c *DeviceChannel) Stop(_ context.Context) error {
 	if c.loopDone != nil {
 		<-c.loopDone
 	}
-	c.server.CloseAll()
+	c.server.CloseAll(ctx)
 	if c.store != nil {
 		utils.CloseQuietly(c.store)
 	}

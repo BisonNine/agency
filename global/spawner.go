@@ -54,13 +54,16 @@ type SpawnRequest struct {
 	Channel       string   // originating channel (for attribution / callback routing)
 	ChatID        string   // originating chat id
 	// Kind makes the spawn a task-model call (text, image, tts, stt) instead
-	// of a sub-agent: Model then names a task model of that kind, Task is
-	// the prompt (or the text to speak, or an optional transcription hint),
-	// Files and Media are its inputs, Voice and Format a speech call's.
+	// of a sub-agent: Model then names a model the call may use (a model of
+	// that kind's list; for text also one of the agent's own models), Task
+	// is the prompt (or the text to speak, or an optional transcription
+	// hint), Files and Media are its inputs, Voice and Format a speech
+	// call's, and Output where a text or transcription is saved.
 	Kind   string
 	Files  []string // workspace paths, read with the agent's file permission
 	Voice  string
 	Format string
+	Output string // workspace path of a new file, written with the agent's file permission
 	// Billing is the billing code the task, and the work it starts, is
 	// billed to instead of the spawning work's; "" ⇒ the spawning work's.
 	// It must pass accounting.CheckBillingCode.
@@ -135,6 +138,25 @@ type TaskCancelResult struct {
 	AlreadyFinished []TaskBrief `json:"already_finished,omitempty"`
 	// Unknown lists the uuids that name no task of the agent.
 	Unknown []string `json:"unknown,omitempty"`
+}
+
+// SpawnModel is one model agent_models lists: a model the owning agent may
+// give agent_spawn as 'model', and what for.
+type SpawnModel struct {
+	ID       string `json:"id,omitempty"`
+	Name     string `json:"name"`
+	Provider string `json:"provider,omitempty"`
+	// Uses are what the model may be named for: "agent" (a self-spawned
+	// sub-agent, agent_spawn without kind) and the task kinds (text, image,
+	// tts, stt).
+	Uses []string `json:"uses"`
+}
+
+// ModelLister is an optional capability of a Spawner: list the models the
+// owning agent may give agent_spawn (agent_models). kind "" lists every use;
+// "agent" or a task kind only that one.
+type ModelLister interface {
+	SpawnModels(ctx context.Context, kind string) ([]SpawnModel, error)
 }
 
 // TurnUsage is the resource accounting for one agent turn (all LLM iterations

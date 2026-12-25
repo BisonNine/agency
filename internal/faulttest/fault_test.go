@@ -216,6 +216,11 @@ func TestHang_TurnTimeoutFires(t *testing.T) {
 	waitFor(t, turnWait, "the hung request to be cut off", func() bool {
 		return primary.Hanging() == 0 && fallback.Hanging() == 0
 	})
+	// The turn's deadline, not the model's own timeout, ended the call: it
+	// is not held against the model.
+	if cd := l.cooldowns(); !strings.Contains(cd, noCooldowns) {
+		t.Errorf("cooldowns after the turn timed out:\n%s\nwant none", cd)
+	}
 
 	waitFor(t, turnWait, "goroutines to return to baseline", func() bool {
 		return runtime.NumGoroutine() <= base+2
@@ -398,5 +403,63 @@ func TestAuthFailure_ParksAlertsAndFailsOver(t *testing.T) {
 	}
 	if alerts[0].EventID != primaryProvider+"/"+primaryModel {
 		t.Errorf("alert event id = %q, want %s", alerts[0].EventID, primaryProvider+"/"+primaryModel)
+	}
+}
+
+// 7. A model that sends nothing for its request timeout (the idle limit of a
+// streamed call) is parked for a timeout and the fallback answers; the next
+// turn skips it and says why.
+func TestIdleTimeout_ParksAndFailsOver(t *testing.T) {
+	primary, fallback := stubprovider.New(t), stubprovider.New(t)
+	primary.SetDefault(stubprovider.Hang(0))
+	fallback.SetDefault(stubprovider.Reply("fallback ok"))
+	cfg := newConfig(t, primary, fallback)
+	cfg.Agents.Defaults.RequestTimeout = 1
+	l := startLoop(t, cfg, bus.NewMessageBus())
+
+	reply, notices := l.turn("hello")
+	if reply != "fallback ok" {
+		t.Errorf("reply = %q, want the fallback's", reply)
+	}
+	want := "⚠️ primary error: timeout" + tryingFallback
+	if len(notices) != 1 || !strings.HasPrefix(notices[0], "⚠️ primary error: timeout") || !strings.HasSuffix(notices[0], tryingFallback) {
+		t.Errorf("notices = %q, want one like %q", notices, want)
+	}
+	if cd := l.cooldowns(); !strings.Contains(cd, primaryParked+"timeout") {
+		t.Errorf("cooldowns:\n%s\nwant the primary parked for its timeout", cd)
+	}
+
+	reply, notices = l.turn("again")
+	if reply != "fallback ok" {
+		t.Errorf("second reply = %q, want the fallback's", reply)
+	}
+	if len(notices) != 1 || !strings.HasPrefix(notices[0], "⚠️ primary unavailable — timeout (retry in ") ||
+		!strings.HasSuffix(notices[0], "). Using fallback.") {
+		t.Errorf("second-turn notices = %q, want one skip notice", notices)
+	}
+	if primary.Count() != 1 {
+		t.Errorf("primary saw %d requests, want 1 (parked after its timeout)", primary.Count())
+	}
+}
+
+// 7b. The only model timing out is parked, but with no other model to call
+// it is still called: the turn's own timeout retry reaches it, and its
+// answer clears the park.
+func TestIdleTimeout_SoleModelIsALastResort(t *testing.T) {
+	primary := stubprovider.New(t)
+	primary.Script(stubprovider.Hang(0), stubprovider.Reply("primary ok"))
+	cfg := newConfig(t, primary, nil)
+	cfg.Agents.Defaults.RequestTimeout = 1
+	l := startLoop(t, cfg, bus.NewMessageBus())
+
+	reply, _ := l.turn("hello")
+	if reply != "primary ok" {
+		t.Errorf("reply = %q, want the retried primary's", reply)
+	}
+	if primary.Count() != 2 {
+		t.Errorf("primary saw %d requests, want 2 (the timeout, then the retry as a last resort)", primary.Count())
+	}
+	if cd := l.cooldowns(); !strings.Contains(cd, noCooldowns) {
+		t.Errorf("cooldowns after the last-resort answer:\n%s\nwant none", cd)
 	}
 }

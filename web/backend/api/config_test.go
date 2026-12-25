@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -267,6 +269,120 @@ func TestConfigSavesKeepPermissions(t *testing.T) {
 	got := serve(http.MethodGet, "")
 	serve(http.MethodPut, got.Body.String())
 	check("PUT of GET")
+}
+
+// The MCP server form's patch turns tls_skip_verify on and back off: the
+// WebUI sends the key as false to turn it off, which leaves no key on disk.
+func TestHandlePatchConfig_MCPServerTLSSkipVerify(t *testing.T) {
+	configPath := setupTestEnv(t)
+	h := NewHandler(configPath)
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux)
+
+	for _, on := range []bool{true, false} {
+		body := `{"tools":{"mcp":{"servers":{"alice":{"enabled":true,"type":"http",` +
+			`"url":"https://alice.example/mcp","tls_skip_verify":` + strconv.FormatBool(on) + `}}}}}`
+		req := httptest.NewRequest(http.MethodPatch, "/api/config", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("on=%v: status = %d, body=%s", on, rec.Code, rec.Body.String())
+		}
+		stored, err := h.currentConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := stored.Tools.MCP.Servers["alice"].TLSSkipVerify; got != on {
+			t.Errorf("on=%v: stored tls_skip_verify = %v", on, got)
+		}
+		raw, err := os.ReadFile(configPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(raw), `"tls_skip_verify"`); got != on {
+			t.Errorf("on=%v: key on disk = %v", on, got)
+		}
+	}
+}
+
+// The MCP server form sends every field it owns, an empty one as null: the
+// stored entry then holds exactly what the form shows, a header removed from
+// the form is removed from disk, the settings of the old type go when the type
+// changes, and another server is left as it was.
+func TestHandlePatchConfig_MCPServerFormClearsSettings(t *testing.T) {
+	configPath := setupTestEnv(t)
+	h := NewHandler(configPath)
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux)
+
+	bob := config.MCPServerConfig{
+		Enabled: true, Type: "stdio", Command: "npx", Args: []string{"-y", "bob-mcp"},
+		Env: map[string]string{"BOB_TOKEN": "b"}, EnvFile: "/etc/bob.env", RevealTogether: true,
+	}
+	steps := []struct {
+		name string
+		body string
+		want config.MCPServerConfig
+	}{
+		{
+			name: "seed",
+			body: `{"alice":{"enabled":true,"type":"http","url":"https://alice.example/mcp",` +
+				`"headers":{"Authorization":"Bearer a","X-Alice":"1"},"tls_skip_verify":true,"reveal_together":true},` +
+				`"bob":{"enabled":true,"type":"stdio","command":"npx","args":["-y","bob-mcp"],` +
+				`"env":{"BOB_TOKEN":"b"},"env_file":"/etc/bob.env","reveal_together":true}}`,
+			want: config.MCPServerConfig{
+				Enabled: true, Type: "http", URL: "https://alice.example/mcp",
+				Headers:       map[string]string{"Authorization": "Bearer a", "X-Alice": "1"},
+				TLSSkipVerify: true, RevealTogether: true,
+			},
+		},
+		{
+			name: "remove a header and turn off reveal together",
+			body: `{"alice":{"enabled":true,"type":"http","command":null,"args":null,"env":null,"env_file":null,` +
+				`"url":"https://alice.example/mcp","headers":{"Authorization":"Bearer a","X-Alice":null},` +
+				`"tls_skip_verify":true,"reveal_together":false}}`,
+			want: config.MCPServerConfig{
+				Enabled: true, Type: "http", URL: "https://alice.example/mcp",
+				Headers: map[string]string{"Authorization": "Bearer a"}, TLSSkipVerify: true,
+			},
+		},
+		{
+			name: "change the type to stdio",
+			body: `{"alice":{"enabled":true,"type":"stdio","command":"npx","args":null,"env":null,"env_file":null,` +
+				`"url":null,"headers":null,"tls_skip_verify":false,"reveal_together":false}}`,
+			want: config.MCPServerConfig{Enabled: true, Type: "stdio", Command: "npx"},
+		},
+	}
+	for _, step := range steps {
+		body := `{"tools":{"mcp":{"servers":` + step.body + `}}}`
+		req := httptest.NewRequest(http.MethodPatch, "/api/config", bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, body=%s", step.name, rec.Code, rec.Body.String())
+		}
+		stored, err := h.currentConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := stored.Tools.MCP.Servers["alice"]; !reflect.DeepEqual(got, step.want) {
+			t.Errorf("%s: alice = %+v, want %+v", step.name, got, step.want)
+		}
+		if got := stored.Tools.MCP.Servers["bob"]; !reflect.DeepEqual(got, bob) {
+			t.Errorf("%s: bob = %+v, want %+v", step.name, got, bob)
+		}
+	}
+	raw, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"X-Alice"`, `"tls_skip_verify"`, "alice.example"} {
+		if strings.Contains(string(raw), key) {
+			t.Errorf("%s still on disk", key)
+		}
+	}
 }
 
 // PATCH /api/config refuses a body naming any key the config does not have,

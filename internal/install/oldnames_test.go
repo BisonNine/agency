@@ -17,8 +17,8 @@ import (
 // more: an install under them is not seen, and install and uninstall touch
 // only the current names.
 const (
-	oldName  = "claw"                // rename-guard:old-name
-	oldLabel = "com.pivotllm.claweh" // rename-guard:old-name
+	oldName  = "claw"
+	oldLabel = "com.pivotllm.claweh"
 )
 
 // oldWord matches the old name anywhere but inside the openclaw alias.

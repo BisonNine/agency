@@ -70,7 +70,7 @@ func TestSearchTool_RegexMode(t *testing.T) {
 
 	t.Run("Empty Query Error", func(t *testing.T) {
 		res := tool.Execute(ctx, map[string]any{"regex": true})
-		if !res.IsError || !strings.Contains(res.ForLLM, "Missing or invalid 'query'") {
+		if !res.IsError || !strings.Contains(res.ForLLM, `"query" is required`) {
 			t.Errorf("Expected missing query error, got: %v", res.ForLLM)
 		}
 	})

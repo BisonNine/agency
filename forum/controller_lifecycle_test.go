@@ -711,7 +711,7 @@ func TestCtlSingleShotModerator(t *testing.T) {
 	_, st := f.run()
 	ctlWant(t, "status", st, StatusCompleted)
 	second := f.ctlOne("chair", "debate", 2, true).Message
-	ctlContains(t, "single_shot moderator", second, "BRIEF-PURPOSE", "PRIV-CHAIR", headingDecisions, "REASON-1",
+	ctlContains(t, "single_shot moderator", second, "BRIEF-PURPOSE", "PRIV-CHAIR", headingDecisions+"\n"+previousDecisionsTask+"\n", "REASON-1",
 		ctlMark("alice", "debate", 1), ctlMark("bob", "debate", 2))
 }
 

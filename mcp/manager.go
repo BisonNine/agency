@@ -8,9 +8,11 @@ package mcp
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -356,6 +358,34 @@ func buildStdioEnv(cfg config.MCPServerConfig) ([]string, error) {
 	return childenv.Merge(childenv.Base(), overlay), nil
 }
 
+// skipVerifyHTTPClient returns the HTTP client for a server configured with
+// tls_skip_verify: http.DefaultTransport's settings (proxy, dial and handshake
+// timeouts) without certificate validation, no overall timeout (the transports
+// stream), and the same-origin redirect rule of mcp-go's own default client,
+// which a custom client would otherwise lose, so headers never follow a
+// redirect to another host.
+func skipVerifyHTTPClient() (*http.Client, error) {
+	tr, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return nil, errors.New("default HTTP transport is not an *http.Transport")
+	}
+	tr = tr.Clone()
+	tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // operator's explicit per-server choice (tls_skip_verify)
+	return &http.Client{
+		Transport: tr,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return transport.ErrTooManyRedirects
+			}
+			if from := via[0].URL; req.URL.Scheme != from.Scheme || req.URL.Host != from.Host {
+				return fmt.Errorf("%w: %s://%s to %s://%s",
+					transport.ErrCrossOriginRedirect, from.Scheme, from.Host, req.URL.Scheme, req.URL.Host)
+			}
+			return nil
+		},
+	}, nil
+}
+
 // ConnectServer connects to a single MCP server. A failure extends the
 // server's retry backoff and may alert (see recordFailure); a success resets
 // both and alerts a recovery when the server was reported down.
@@ -391,15 +421,9 @@ func (m *Manager) connectServer(
 	// Auto-detect transport when not set: a URL means streamable HTTP (the modern
 	// remote default; a genuine SSE server must be typed "sse" explicitly), a
 	// command means stdio.
-	transportType := cfg.Type
+	transportType := cfg.Transport()
 	if transportType == "" {
-		if cfg.URL != "" {
-			transportType = "http"
-		} else if cfg.Command != "" {
-			transportType = "stdio"
-		} else {
-			return errors.New("either URL or command must be provided")
-		}
+		return errors.New("either URL or command must be provided")
 	}
 
 	var c *client.Client
@@ -422,6 +446,13 @@ func (m *Manager) connectServer(
 		if len(cfg.Headers) > 0 {
 			opts = append(opts, transport.WithHTTPHeaders(cfg.Headers))
 		}
+		if cfg.TLSSkipVerify {
+			hc, hcErr := skipVerifyHTTPClient()
+			if hcErr != nil {
+				return hcErr
+			}
+			opts = append(opts, transport.WithHTTPBasicClient(hc))
+		}
 		c, err = client.NewStreamableHttpClient(cfg.URL, opts...)
 		if err != nil {
 			return fmt.Errorf("failed to create HTTP client: %w", err)
@@ -435,6 +466,13 @@ func (m *Manager) connectServer(
 		var opts []transport.ClientOption
 		if len(cfg.Headers) > 0 {
 			opts = append(opts, client.WithHeaders(cfg.Headers))
+		}
+		if cfg.TLSSkipVerify {
+			hc, hcErr := skipVerifyHTTPClient()
+			if hcErr != nil {
+				return hcErr
+			}
+			opts = append(opts, client.WithHTTPClient(hc))
 		}
 		c, err = client.NewSSEMCPClient(cfg.URL, opts...)
 		if err != nil {
@@ -788,14 +826,14 @@ func (m *Manager) CallTool(
 	// tool error is returned as-is so a side-effecting call is never re-run after
 	// the server may already have processed it.
 	if !isConnectionError(err) {
-		return nil, fmt.Errorf("failed to call tool: %w", err)
+		return nil, &CallError{Op: "failed to call tool", Err: err}
 	}
 
 	logger.WarnCF("mcp", "MCP tool call failed on a dropped connection; reconnecting and retrying once",
 		map[string]any{"server": serverName, "tool": toolName, "error": err.Error(), "stderr": conn.stderr.last()})
 
 	if rerr := m.reconnect(callCtx, serverName, conn.cfg); rerr != nil {
-		return nil, fmt.Errorf("failed to call tool (reconnect failed): %w", errors.Join(err, rerr))
+		return nil, &CallError{Op: "failed to call tool (reconnect failed)", Err: errors.Join(err, rerr)}
 	}
 
 	m.mu.RLock()
@@ -807,10 +845,23 @@ func (m *Manager) CallTool(
 
 	result, err = newConn.Client.CallTool(callCtx, req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to call tool (after reconnect): %w", err)
+		return nil, &CallError{Op: "failed to call tool (after reconnect)", Err: err}
 	}
 	return result, nil
 }
+
+// CallError is a tool call the MCP client or the server failed. Err's text
+// can carry the server's own words (a JSON-RPC error message, an HTTP response
+// body), so a caller that shows it to a model marks it as untrusted; Op is
+// the manager's own description of what failed.
+type CallError struct {
+	Op  string
+	Err error
+}
+
+func (e *CallError) Error() string { return e.Op + ": " + e.Err.Error() }
+
+func (e *CallError) Unwrap() error { return e.Err }
 
 // errManagerStopping is returned when a connect or reconnect is refused
 // because the manager is shutting down or closed.

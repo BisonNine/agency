@@ -17,7 +17,7 @@ Sub-agents are useful for self-contained work (research, a long file review) or 
 
 ## Allow an agent to spawn
 
-1. Tick `agent_spawn` under **Internal tools** on the agent's card. Tick `agent_status` and `agent_list` too if the agent should check on its background tasks. `agent_cancel` comes with `agent_spawn` (it is not a box of its own); add it to the agent's **Denied tools** (`deny_tools`) to withhold it.
+1. Tick `agent_spawn` under **Internal tools** on the agent's card. Tick `agent_status` and `agent_list` too if the agent should check on its background tasks. `agent_cancel` and `agent_models` come with `agent_spawn` (they are not boxes of their own); add either to the agent's **Denied tools** (`deny_tools`) to withhold it.
 2. To let Alice spawn a copy of **another** agent, tick that agent under **Agent interaction** on her card (`subagents.allow_agents`; see [Messages between agents](./messaging.md#who-may-message-whom)). An agent may always spawn copies of itself once it has the tool.
 
 ## How the agent uses it
@@ -32,11 +32,20 @@ The `agent_spawn` tool takes:
 | `mode` | `callback` (default): run in the background and notify the agent when done. `wait`: run to the end and return the result directly. |
 | `name` | A short label for the task; required in `callback` mode. |
 | `agent_id` | Another agent to copy instead of itself; needs `allow_agents`. |
-| `model` | One of the copied agent's sub-agent models to run instead of the first one. |
+| `model` | One of the copied agent's sub-agent models to run instead of the first one, by its name or its [id](../providers/concepts.md#model-ids), never by the provider's API model string (the model entry's `model`). A model it can't use is refused, listing the id and name of each one it can. `agent_models` lists them beforehand (see below). |
 | `character_card` | A [character card](./character-cards.md) the sub-agent runs as, instead of the copied agent's own. The card must exist. |
 | `billing` | The [billing code](../admin/billing.md) for the sub-agent's work and everything it starts, instead of the agent's own: 1 to 64 letters, digits, `-`, `_` or `.`. |
 
+`agent_models` lists the models the agent may give `agent_spawn` as `model`, by the same rules `agent_spawn` applies: for each, its `id`, `name`, `provider` and `uses`, which are `agent` (a sub-agent of itself; the first is the default) and the task-model kinds it may use the model for (`text`, `image`, `tts`, `stt`). The optional `kind` argument (`agent` or a task-model kind) lists one use only. A sub-agent of another agent (`agent_id`) runs on that agent's models, which it does not list. For example:
+
+```json
+{"models":[{"id":"3fa9c1","name":"Flash","provider":"openrouter","uses":["agent","text"]},
+           {"id":"7b20e4","name":"Writer","provider":"anthropic","uses":["text"]}]}
+```
+
 In `callback` mode the result is written to the agent's `tasks/` folder and the agent is told where; `agent_status` and `agent_list` show progress. A task's status is `running`, `done`, `error` or `cancelled`.
+
+A `callback` task interrupted by a restart, a crash or a reboot is started again from the beginning, at most three times; after that it ends with the error "gave up after 3 interrupted restarts", and the agent is told, as for any finished task. A task started by one of the agent's own `callback` sub-agents (not one with `agent_id`) that was itself interrupted is not started again, since that sub-agent starts its own tasks again: it ends with an error saying so. A result that had not yet reached the agent when Agency stopped is delivered to the agent after the restart; the chat is not sent the task notification again. [Maestro](../maestro.md#when-a-run-ends-stops-or-is-interrupted) runs are resumed after a restart under the same limits.
 
 A sub-agent's model calls are billed to the agent's current [billing code](../admin/billing.md), or to the one `billing` names. The sub-agent may change its own code with its `billing` tool; the agent's code stays as it is, and a task restarted after a restart keeps the code it had.
 
@@ -75,7 +84,7 @@ A default self-spawn (`agent_spawn` without `agent_id` or `kind`) clones the cal
 
 When an agent with sensitive tools (such as `shell_exec` or `msg_send`) needs to summarise or analyse untrusted external text (an email body, a scraped page, an attachment), you have two ways to run that step without giving the model those tools:
 
-- **Call a task model (`kind: "text"`):** runs a single toolless model call and returns the text (see [Task models](../providers/task-models.md#agents-using-task-models)).
+- **Call a task model (`kind: "text"`):** runs a single toolless model call and returns the text, on the Generate text models or on one of the agent's own models named with `model` (see [Task models](../providers/task-models.md#agents-using-task-models)).
 - **Delegate to a restricted agent (`agent_id`):** create a dedicated agent (for example Bob) with only the read-only tools the task needs, allow Alice to reach Bob under **Agent interaction** (`subagents.allow_agents`), and pass `"agent_id": "bob"` to `agent_spawn` (or message Bob with `agent_message`). The sub-agent then runs with Bob's tools, models and folder scope rather than Alice's.
 
 ## Temporary agents

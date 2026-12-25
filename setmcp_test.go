@@ -62,7 +62,7 @@ func TestSetMCP_RegistersAgency(t *testing.T) {
 			t.Errorf("no call %q in:\n%s", want, calls)
 		}
 	}
-	if strings.Contains(strings.ReplaceAll(string(calls), "openclaw", ""), "claw") { // rename-guard:old-name
+	if strings.Contains(strings.ReplaceAll(string(calls), "openclaw", ""), "claw") {
 		t.Errorf("a CLI was given the old name:\n%s", calls)
 	}
 	cfg, err := os.ReadFile(filepath.Join(home, ".cursor", "mcp.json"))

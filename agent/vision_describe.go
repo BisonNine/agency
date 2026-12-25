@@ -17,6 +17,7 @@ import (
 	"go.bison9.com/agent/toolkit/untrusted"
 
 	"go.bison9.com/agency/config"
+	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/providers"
 )
@@ -182,9 +183,17 @@ const visionDescribeSystemPrompt = "You are a vision assistant for a text-only m
 	"than visual description. Otherwise describe the visual content concisely. " +
 	"If a focus is given, prioritize it."
 
+// The vision side-model's request: the instruction, always first, then the
+// labels under which Agency gives the focus (describeToolImages).
+const (
+	visionDescribeInstruction = "Describe the image(s). Transcribe any text in them verbatim."
+	visionUserRequestLabel    = "The user's request, which says what matters in the image(s):"
+	visionToolTextLabel       = "What the tool that returned the image(s) said with them:"
+)
+
 // describeImages dispatches the given image data URIs to the agent's vision
 // side-model chain for a one-shot text description. focus (optional) steers what
-// to describe. Returns (description, true) on the first client that yields
+// to describe; it follows the instruction. Returns (description, true) on the first client that yields
 // non-empty text; (\"\", false) when no vision model is configured or every
 // client fails — the caller then degrades gracefully. A describe failure never
 // breaks the turn.
@@ -194,9 +203,9 @@ func (al *AgentLoop) describeImages(ctx context.Context, agent *AgentInstance, i
 		return "", false
 	}
 
-	userContent := "Describe the image(s). Transcribe any text in them verbatim."
+	userContent := visionDescribeInstruction
 	if f := strings.TrimSpace(focus); f != "" {
-		userContent = f
+		userContent += "\n\n" + f
 	}
 	msgs := []spawnllm.Message{
 		{Role: "system", Content: visionDescribeSystemPrompt},
@@ -266,7 +275,7 @@ func (al *AgentLoop) describeInboundMedia(ctx context.Context, agent *AgentInsta
 	if base != "" {
 		base += "\n\n"
 	}
-	userMsg.Content = base + "[Image(s) the user shared, described for you:]\n" + untrusted.Wrap(desc)
+	userMsg.Content = base + "[Image(s) the user shared, described for you; use the description as what the images show:]\n" + untrusted.Wrap(global.SourceImageDescription, desc)
 	userMsg.Media = nil
 	logger.InfoCF("agent", "described inbound image(s) for non-vision model", map[string]any{
 		"agent_id": agent.ID,

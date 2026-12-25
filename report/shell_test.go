@@ -60,18 +60,26 @@ func TestCollectAgents_ShellCtrlNamedAlone(t *testing.T) {
 	}
 }
 
-// agent_cancel comes with agent_spawn: Check Up lists it with the tool it
-// came with, and named alone it grants nothing.
-func TestCollectAgents_AgentCancelImplied(t *testing.T) {
-	cfg, env := fixtureConfig(t)
-	cfg.Agents.List[1].Tools = []string{"file_read", "agent_spawn"}
-	m := toolMarkers(findTable(t, agentSub(t, collectAgents(t.Context(), cfg, env), "bob"), "Internal tools"))
-	if m["agent_cancel"] != "yes (with agent_spawn)" {
-		t.Errorf("agent_cancel marker = %q", m["agent_cancel"])
-	}
-	cfg.Agents.List[1].Tools = []string{"file_read", "agent_cancel"}
-	m = toolMarkers(findTable(t, agentSub(t, collectAgents(t.Context(), cfg, env), "bob"), "Internal tools"))
-	if m["agent_cancel"] != "ignored (comes with agent_spawn)" {
-		t.Errorf("agent_cancel named alone = %q", m["agent_cancel"])
+// agent_cancel and agent_models come with agent_spawn: Check Up lists each
+// with the tool it came with, and named alone it grants nothing.
+func TestCollectAgents_AgentSpawnImplies(t *testing.T) {
+	for _, tool := range []string{"agent_cancel", "agent_models"} {
+		cfg, env := fixtureConfig(t)
+		cfg.Agents.List[1].Tools = []string{"file_read", "agent_spawn"}
+		m := toolMarkers(findTable(t, agentSub(t, collectAgents(t.Context(), cfg, env), "bob"), "Internal tools"))
+		if m[tool] != "yes (with agent_spawn)" {
+			t.Errorf("%s marker = %q", tool, m[tool])
+		}
+		cfg.Agents.List[1].DenyTools = []string{tool}
+		m = toolMarkers(findTable(t, agentSub(t, collectAgents(t.Context(), cfg, env), "bob"), "Internal tools"))
+		if v, listed := m[tool]; listed {
+			t.Errorf("%s denied, still listed as %q", tool, v)
+		}
+		cfg.Agents.List[1].DenyTools = nil
+		cfg.Agents.List[1].Tools = []string{"file_read", tool}
+		m = toolMarkers(findTable(t, agentSub(t, collectAgents(t.Context(), cfg, env), "bob"), "Internal tools"))
+		if m[tool] != "ignored (comes with agent_spawn)" {
+			t.Errorf("%s named alone = %q", tool, m[tool])
+		}
 	}
 }

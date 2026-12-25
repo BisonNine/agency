@@ -64,15 +64,20 @@ echo "== Building agency and the stub model server"
 STUB_PORT="$(free_port)"
 GW_PORT="$(free_port)"
 MCP_PORT="$(free_port)"
+TLS_PORT="$(free_port)"
 
 echo "== Starting stub model server on :$STUB_PORT"
 "$TMP/stubllm" -listen "127.0.0.1:$STUB_PORT" > "$TMP/stubllm.log" 2>&1 &
 STUB_PID=$!
 
+# Agency refuses to start when its data directory or config is open to group
+# or others (security.permissions): create them owner-only.
+umask 077
 mkdir -p "$HOME_DIR/agents/$AGENT"
+chmod 700 "$HOME_DIR"
 cat > "$HOME_DIR/config.json" <<EOF
 {
-  "gateway": {"host": "127.0.0.1", "port": $GW_PORT},
+  "gateway": {"host": "127.0.0.1", "port": $GW_PORT, "tls_port": $TLS_PORT},
   "providers": [
     {"name": "stub", "protocol": "openai-chat", "base_url": "http://127.0.0.1:$STUB_PORT/v1", "api_key": "test"}
   ],
@@ -90,6 +95,7 @@ cat > "$HOME_DIR/config.json" <<EOF
   "mcp_host": {"enabled": true, "listen": "127.0.0.1:$MCP_PORT", "endpoint_path": "/mcp"}
 }
 EOF
+chmod 600 "$HOME_DIR/config.json"
 
 # Issue the service token before the gateway starts: it loads the token file
 # at startup and only re-reads it on its reload interval.

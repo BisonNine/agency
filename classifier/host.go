@@ -246,8 +246,12 @@ type Host struct {
 	// a failure notice and the results of the tools that show item data
 	// (classifier_activity, classifier_status, classifier_list,
 	// classifier_test, classifier_rerun) and a source's error in a refusal.
-	// Agency's is untrusted.Wrap. nil: the text is passed as it is (tests).
-	WrapUntrusted func(string) string
+	// source names where the text came from ("the tool mail_list", "an
+	// item to classify"); it is always a phrase written in this package.
+	// Agency's is untrusted.Wrap of untrusted.Strip (any block already in
+	// the text is flattened to its content first, so it is marked once). nil: the text
+	// is passed as it is (tests).
+	WrapUntrusted func(source, s string) string
 	// Neutralise strips model control tokens from untrusted item field names,
 	// values and retry quotes before they are placed in a classification
 	// prompt. Agency's is untrusted.Neutralise. nil: texts are kept as they
@@ -296,11 +300,11 @@ func (h *Host) redact(s string) string {
 	return h.Redact(s)
 }
 
-func (h *Host) wrapUntrusted(s string) string {
+func (h *Host) wrapUntrusted(source, s string) string {
 	if h.WrapUntrusted == nil {
 		return s
 	}
-	return h.WrapUntrusted(s)
+	return h.WrapUntrusted(source, s)
 }
 
 func (h *Host) neutralise(s string) string {

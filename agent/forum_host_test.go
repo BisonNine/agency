@@ -529,6 +529,19 @@ func TestForumHost_Agents(t *testing.T) {
 	if _, err := h.CreateClone(ctx, forum.CloneSpec{Source: "alice", Owner: "bob"}); err == nil {
 		t.Error("bob cloned alice without allow_agents")
 	}
+	// The provider's API model string, or a model that is not the agent's,
+	// selects no model: nothing is created.
+	for _, model := range []string{"alpha-wire", "ALPHA-WIRE", "nope"} {
+		if id, err := h.CreateClone(ctx, forum.CloneSpec{Source: "bob", Model: model, Owner: "alice"}); err == nil {
+			t.Errorf("CreateClone on model %q created %s", model, id)
+		}
+		if id, err := h.CreateFresh(ctx, forum.FreshSpec{Model: model, Mode: forum.FreshModeSingleShot, Owner: "alice"}); err == nil {
+			t.Errorf("CreateFresh on model %q created %s", model, id)
+		}
+	}
+	if temps := r.al.GetRegistry().ListTemp(); len(temps) != 0 {
+		t.Errorf("refused creations left temporary agents: %v", temps)
+	}
 }
 
 // TestForumHost_FreshModes: each forum fresh mode creates a temporary agent

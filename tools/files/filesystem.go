@@ -121,32 +121,39 @@ func untrustedWorkspacePath(parts []string) bool {
 }
 
 func (t *ReadFileTool) isUntrustedReadPath(path string) bool {
-	if t.workspace == "" {
+	return untrustedReadPath(t.workspace, t.patterns, path)
+}
+
+// untrustedReadPath is the rule isUntrustedReadPath describes, for a tool on
+// workspace whose allow-listed host paths are patterns. file_search_lines
+// and file_search_bytes mark matches by it too.
+func untrustedReadPath(workspace string, patterns []*regexp.Regexp, path string) bool {
+	if workspace == "" {
 		return false
 	}
-	for _, p := range t.patterns {
+	for _, p := range patterns {
 		if p.MatchString(path) {
 			return false
 		}
 	}
 	absTarget := filepath.Clean(path)
 	if !filepath.IsAbs(path) {
-		absTarget = filepath.Join(filepath.Clean(t.workspace), path)
+		absTarget = filepath.Join(filepath.Clean(workspace), path)
 	}
 	resolved := resolveExisting(absTarget)
-	for _, p := range t.patterns {
+	for _, p := range patterns {
 		if p.MatchString(resolved) {
 			return false
 		}
 	}
-	if rel, ok := under(t.workspace, resolved); ok {
+	if rel, ok := under(workspace, resolved); ok {
 		parts := splitPath(rel)
 		if len(parts) == 0 {
 			return false
 		}
 		return untrustedWorkspacePath(parts)
 	}
-	if rel, ok := under(t.workspace, absTarget); ok {
+	if rel, ok := under(workspace, absTarget); ok {
 		parts := splitPath(rel)
 		if len(parts) == 0 {
 			return false
@@ -363,7 +370,7 @@ func (t *ReadFileTool) Execute(ctx context.Context, args map[string]any) *toolki
 	// re-read the same front chunk instead of advancing the offset.
 	content := string(data)
 	if t.isUntrustedReadPath(path) {
-		content = untrusted.Wrap(content)
+		content = untrusted.Wrap(global.SourceUntrustedFile, content)
 	}
 	return toolkit.NewResult(content +
 		byteReadStatus(path, filepath.Base(path), offset, readEnd, length, totalSize, hasMore))
@@ -447,7 +454,7 @@ func (t *ReadFileTool) readLines(file io.Reader, path string, startLine, lineCou
 		map[string]any{"path": displayPath, "start_line": startLine, "lines": emitted, "more": moreLines})
 	content := b.String()
 	if t.isUntrustedReadPath(path) {
-		content = untrusted.Wrap(content)
+		content = untrusted.Wrap(global.SourceUntrustedFile, content)
 	}
 	return toolkit.NewResult(content +
 		lineReadStatus(path, displayPath, startLine, lastLine, bytesCapped || moreLines, bytesCapped))
@@ -587,6 +594,8 @@ func (t *WriteFileTool) Execute(ctx context.Context, args map[string]any) *toolk
 		return toolkit.ErrorResult("content is required")
 	}
 
+	// Held from the existence check to the write: see lockFiles.
+	defer lockFiles(t.sysFs, path)()
 	if !getBoolArg(args, "overwrite", false) {
 		if info, err := t.sysFs.Stat(path); err == nil && !info.IsDir() {
 			return toolkit.ErrorResult(fmt.Sprintf("file already exists: %s. Set overwrite: true to replace it.", path))
@@ -922,24 +931,64 @@ func (h *hostFs) WriteFileExclMode(path string, data []byte, mode os.FileMode) e
 	if err := modePolicy().MkdirAll(filepath.Dir(path)); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) //nolint:gosec // hostFs is the unrestricted backend, selected by buildBaseFs only when restrict is false
+	return writeExcl(exclOps{
+		openFile: os.OpenFile,
+		link:     os.Link,
+		remove:   os.Remove,
+		chmod:    os.Chmod,
+	}, path, data, mode)
+}
+
+// exclOps are the file operations writeExcl uses: the host's, or those of a
+// sandbox's root.
+type exclOps struct {
+	openFile func(name string, flag int, perm os.FileMode) (*os.File, error)
+	link     func(oldname, newname string) error
+	remove   func(name string) error
+	chmod    func(name string, mode os.FileMode) error
+}
+
+// writeExcl creates path holding data with exactly mode, never replacing
+// anything there (fs.ErrExist), so that path never holds part of data, even
+// after a crash: data is written and synced in a temp file beside path, the
+// temp file is linked to path (which fails when anything is there) and then
+// removed. Where the file system has no hard links, path is written
+// directly, still never replacing anything.
+func writeExcl(ops exclOps, path string, data []byte, mode os.FileMode) error {
+	tmp := filepath.Join(filepath.Dir(path), fmt.Sprintf(".tmp-%d-%d-%d", os.Getpid(), time.Now().UnixNano(), tmpFileSeq.Add(1)))
+	if err := writeNew(ops, tmp, data, mode); err != nil {
+		return err
+	}
+	err := ops.link(tmp, path)
+	discardPartial(nil, ops.remove, tmp)
+	if err == nil || errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	logger.WarnCF("tool", "hard link not possible; writing the new file directly", map[string]any{"path": path, "error": err.Error()})
+	return writeNew(ops, path, data, mode)
+}
+
+// writeNew creates path (never replacing anything there) holding data with
+// exactly mode, synced; a failed write removes what it created.
+func writeNew(ops exclOps, path string, data []byte, mode os.FileMode) error {
+	f, err := ops.openFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err
 	}
 	if _, err := f.Write(data); err != nil {
-		discardPartial(f, os.Remove, path)
+		discardPartial(f, ops.remove, path)
 		return err
 	}
 	if err := f.Sync(); err != nil {
-		discardPartial(f, os.Remove, path)
+		discardPartial(f, ops.remove, path)
 		return err
 	}
 	if err := f.Close(); err != nil {
-		discardPartial(nil, os.Remove, path)
+		discardPartial(nil, ops.remove, path)
 		return err
 	}
-	if err := os.Chmod(path, mode); err != nil {
-		discardPartial(nil, os.Remove, path)
+	if err := ops.chmod(path, mode); err != nil {
+		discardPartial(nil, ops.remove, path)
 		return err
 	}
 	return nil
@@ -1159,27 +1208,7 @@ func (r *sandboxFs) WriteFileExclMode(path string, data []byte, mode os.FileMode
 				return fmt.Errorf("failed to create parent directories: %w", err)
 			}
 		}
-		f, err := root.OpenFile(relPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
-		if err != nil {
-			return err
-		}
-		if _, err := f.Write(data); err != nil {
-			discardPartial(f, root.Remove, relPath)
-			return err
-		}
-		if err := f.Sync(); err != nil {
-			discardPartial(f, root.Remove, relPath)
-			return err
-		}
-		if err := f.Close(); err != nil {
-			discardPartial(nil, root.Remove, relPath)
-			return err
-		}
-		if err := root.Chmod(relPath, mode); err != nil {
-			discardPartial(nil, root.Remove, relPath)
-			return err
-		}
-		return nil
+		return writeExcl(exclOps{openFile: root.OpenFile, link: root.Link, remove: root.Remove, chmod: root.Chmod}, relPath, data, mode)
 	})
 }
 

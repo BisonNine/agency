@@ -56,16 +56,34 @@ func TestSpawner_RunSync_ReturnsContentAndUsage(t *testing.T) {
 
 func TestSpawner_RunSync_KnownModelPassesThrough(t *testing.T) {
 	sp, mu, models := newRunSyncSpawner(t)
-	// Alias and model name both match, case-insensitively.
-	for _, m := range []string{"Pro", "pro", "claude-x"} {
+	// The model name matches, case-insensitively.
+	for _, m := range []string{"Pro", "pro"} {
 		if _, err := sp.RunSync(context.Background(), "task", m); err != nil {
 			t.Fatalf("RunSync(%q): %v", m, err)
 		}
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(*models) != 3 || (*models)[0] != "Pro" || (*models)[1] != "pro" || (*models)[2] != "claude-x" {
+	if len(*models) != 2 || (*models)[0] != "Pro" || (*models)[1] != "pro" {
 		t.Fatalf("runFull saw models %v, want the requested hints passed through", *models)
+	}
+}
+
+// A Maestro llm_model_id that is the provider's API model string of one of
+// the worker models is refused like an unknown model, permanently, and no
+// worker runs.
+func TestSpawner_RunSync_APIModelStringIsPermanent(t *testing.T) {
+	sp, mu, models := newRunSyncSpawner(t)
+	for _, m := range []string{"claude-x", "CLAUDE-X"} {
+		res, err := sp.RunSync(context.Background(), "task", m)
+		if res != nil || !errors.Is(err, global.ErrModelNotAvailable) {
+			t.Fatalf("RunSync(%q) = %+v / %v, want ErrModelNotAvailable", m, res, err)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(*models) != 0 {
+		t.Errorf("runFull must not be invoked for an API model string, saw %v", *models)
 	}
 }
 

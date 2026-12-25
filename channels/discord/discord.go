@@ -25,6 +25,7 @@ import (
 	"go.bison9.com/agency/bus"
 	"go.bison9.com/agency/channels"
 	"go.bison9.com/agency/config"
+	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/identity"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/media"
@@ -475,7 +476,7 @@ func (c *DiscordChannel) handleMessage(s *discordgo.Session, m *discordgo.Messag
 			}
 			refContent = c.resolveChannelRefs(s, refContent)
 			content = fmt.Sprintf("[quoted message from %s]\n%s\n\n%s",
-				channels.CleanLabel(refAuthor), untrusted.Wrap(refContent), content)
+				channels.CleanLabel(refAuthor), untrusted.Wrap(global.SourceRepliedToMessage, refContent), content)
 			logger.DebugCF("discord", "Quoted message handed on as untrusted content", map[string]any{
 				"message_id": m.ID, "quoted_chars": len(refContent),
 			})
@@ -678,7 +679,7 @@ func (c *DiscordChannel) resolveDiscordRefs(s *discordgo.Session, text string, g
 		if msg.Author != nil {
 			author = msg.Author.Username
 		}
-		fmt.Fprintf(&textSb581, "\n[linked message from %s]\n%s", channels.CleanLabel(author), untrusted.Wrap(msg.Content))
+		fmt.Fprintf(&textSb581, "\n[linked message from %s]\n%s", channels.CleanLabel(author), untrusted.Wrap(global.SourceLinkedMessage, msg.Content))
 		logger.DebugCF("discord", "Linked message handed on as untrusted content", map[string]any{
 			"channel_id": channelID, "linked_message_id": messageID,
 		})

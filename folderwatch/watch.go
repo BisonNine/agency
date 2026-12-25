@@ -367,7 +367,7 @@ func (w *Watcher) notify(cfg *config.Config, agent *config.AgentConfig, folder, 
 		SenderID: "folder-notify",
 		Internal: true,
 		ChatID:   chatID,
-		Content:  "New file in " + agent.DisplayName() + "'s allowed folder " + folder + ":\n" + untrusted.Wrap(file),
+		Content:  "New file in " + agent.DisplayName() + "'s allowed folder " + folder + ":\n" + untrusted.Wrap(global.SourceWatchedFileName, file),
 		Peer:     bus.Peer{Kind: peerKind, ID: chatID},
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -40,6 +40,20 @@ type cause struct {
 	detail  string
 }
 
+// source names where c's detail came from, for Host.WrapUntrusted: the tool
+// or the model it names, else sourceClassifierRun.
+func (c cause) source() string {
+	switch {
+	case c.subject == "":
+		return sourceClassifierRun
+	case c.role == roleModel && strings.HasPrefix(c.subject, "the "):
+		return c.subject
+	case c.role == roleModel:
+		return "the " + c.subject
+	}
+	return "the tool " + c.subject
+}
+
 // Roles, as errors and notices name them.
 const (
 	roleSource = "source"

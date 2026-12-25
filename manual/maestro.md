@@ -85,6 +85,54 @@ runs the agent without Maestro until the object form is set.
   starting workers cannot run away.
 - A worker whose tool calls all failed counts as a failed attempt.
 
+## When a run ends, stops or is interrupted
+
+A run (`maestro_task_run`) goes on in the background. When it ends, the
+agent gets a notice in its main conversation, one per task set, and the chat
+the run was started from gets a short summary. The notice reaches the agent
+even if Agency restarts between the run's end and the moment the agent's
+conversation stores it. The chat gets the summary once. If Agency stops
+while it is handing the notice over, the agent may get it a second time
+after the restart, without a new summary in the chat.
+
+**Restarts and reboots.** A run cut off by a restart, a crash or a reboot
+is resumed automatically, about a minute after Agency starts and at least
+5 minutes after the run last started. The model call that was cut off does
+not count against the task's limits. A run is resumed at most 3 times; if
+it is interrupted again, the agent is told it was interrupted and not
+resumed, and that `maestro_task_run` continues it. A run is not resumed when
+the agent that started it is gone, no longer has Maestro or now works in
+another workspace, when it was started by a sub-agent task that was itself
+interrupted (that task starts again from the beginning and starts its own
+run), or when its record was not written by this Agency for that workspace
+and project (a record changed or copied by hand, or a project renamed while
+Agency was stopped). `maestro_task_status` lists such runs under `runs`,
+with the reason. If Agency's signing key (`internal/maestro-target.key` in
+the data directory) is missing or damaged, interrupted runs and their
+notices are left as they are, and the log says what to do.
+
+**Agents that share a workspace** share its Maestro projects and runs. An
+agent that can write the workspace's `maestro/` folder can read, change,
+stop or delete the others' projects and runs. It can edit the tasks another
+agent's run works on, and that run then does them as that agent, with that
+agent's tools; it can also edit the text of a notice owed to another agent,
+and bring back a run of another agent after it has ended.
+Give agents that must not act as each other separate workspaces.
+
+**Stopping a run.** The agent can stop a run with `maestro_task_stop`
+(project, optionally the task set's `path`). The run starts nothing new;
+model calls already out finish and are kept, or, with `force`, are
+cancelled and not counted. The agent then gets a notice that the run was
+stopped. It is not an error: unfinished tasks wait, and `maestro_task_run`
+continues them. `maestro_task_stop` on a project with nothing running says
+`Nothing is running in project <name>.` and changes nothing. It comes with
+the Maestro suite, like `maestro_task_run`; **Denied tools** can remove it.
+
+**Results are marked as data.** The text of task results, task records,
+reports, project files, lists, logs and other models' answers comes to the
+agent in one block marked as data from outside, not instructions, as web
+pages and command output do.
+
 ## What Maestro can read
 
 - Maestro's reference library holds its own guide and the agent's

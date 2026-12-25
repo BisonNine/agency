@@ -7,12 +7,14 @@ package skills
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"go.bison9.com/agent/toolkit"
 	"go.bison9.com/agent/toolkit/untrusted"
 
+	"go.bison9.com/agency/global"
 	skillspkg "go.bison9.com/agency/skills"
 )
 
@@ -77,14 +79,14 @@ func (t *FindSkillsTool) Execute(ctx context.Context, args map[string]any) *tool
 	// Check cache first.
 	if t.cache != nil {
 		if cached, hit := t.cache.Get(query); hit {
-			return toolkit.SilentResult(untrusted.Wrap(formatSearchResults(query, cached, true)))
+			return toolkit.SilentResult(untrusted.Wrap(global.SourceSkillsSearch, formatSearchResults(query, cached, true)))
 		}
 	}
 
 	// Search all registries.
 	results, err := t.registryMgr.SearchAll(ctx, query, limit)
 	if err != nil {
-		return toolkit.ErrorResult(fmt.Sprintf("skill search failed: %v", err))
+		return toolkit.ErrorResult(searchErrorText(err))
 	}
 
 	// Cache the results.
@@ -92,7 +94,20 @@ func (t *FindSkillsTool) Execute(ctx context.Context, args map[string]any) *tool
 		t.cache.Put(query, results)
 	}
 
-	return toolkit.SilentResult(untrusted.Wrap(formatSearchResults(query, results, false)))
+	return toolkit.SilentResult(untrusted.Wrap(global.SourceSkillsSearch, formatSearchResults(query, results, false)))
+}
+
+// searchErrorText is the model's text for a failed search: "skill search
+// failed: " and the error, with a registry's response body marked as
+// untrusted. The body ends err's text: every wrapper around the HTTPError
+// only adds a prefix.
+func searchErrorText(err error) string {
+	if he, ok := errors.AsType[*skillspkg.HTTPError](err); ok {
+		if ours, found := strings.CutSuffix(err.Error(), ": "+he.Body); found {
+			return "skill search failed: " + ours + ":\n" + untrusted.Wrap(global.SourceSkillsRegistry, he.Body)
+		}
+	}
+	return "skill search failed: " + err.Error()
 }
 
 func formatSearchResults(query string, results []skillspkg.SearchResult, cached bool) string {

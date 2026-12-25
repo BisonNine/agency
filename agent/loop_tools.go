@@ -28,6 +28,7 @@ import (
 	"go.bison9.com/agency/routing"
 	"go.bison9.com/agency/tools"
 	toolsagents "go.bison9.com/agency/tools/agents"
+	toolsmaestro "go.bison9.com/agency/tools/maestro"
 	toolsmsg "go.bison9.com/agency/tools/msg"
 )
 
@@ -143,6 +144,7 @@ func (al *AgentLoop) registerAgentTools(
 		Origin: func(ctx context.Context) string {
 			return originFor(ctx, currentAgent)
 		},
+		ResultCallback: al.deliverLateResult,
 	}
 
 	// Progressive discovery is a single global switch (default off). When on,
@@ -222,24 +224,28 @@ func (al *AgentLoop) newSpawner(
 	candidateResolver func(string) ([]models.Candidate, bool),
 	spawnAllowlist func(callerID, targetID string) bool,
 ) *toolsagents.Spawner {
+	// The models a self-spawn may run are the ones a text task-model call
+	// may also name.
+	selfCandidates := func() []models.Candidate { return al.workerCandidates(currentAgent) }
 	spawnMgr := toolsagents.NewSubagentManager(toolsagents.SubagentManagerConfig{
 		Workspace:         currentAgent.Workspace,
 		Live:              al.taskLive,
 		Tasks:             al.tasks,
 		ShuttingDown:      al.stopping.Load,
-		SelfResolver:      func() []models.Candidate { return al.workerCandidates(currentAgent) },
+		SelfResolver:      selfCandidates,
 		CallerAgentID:     agentID,
 		CandidateResolver: candidateResolver,
 		WorkerModelsSet:   al.hasWorkerModels,
 		RunFull:           al.runSubagentTask,
 		Alerter:           al.Alerter(),
-		TaskRunner:        &taskModelHost{al: al, clone: cloneMarker(currentAgent), id: currentAgent.Identity()},
+		TaskRunner:        &taskModelHost{al: al, clone: cloneMarker(currentAgent), id: currentAgent.Identity(), ownModels: selfCandidates},
 		Billing: func(ctx context.Context) string {
 			return al.billingFor(ctx, currentAgent, "")
 		},
 		Origin: func(ctx context.Context) string {
 			return originFor(ctx, currentAgent)
 		},
+		Config: al.GetConfig,
 	})
 	currentAgent.spawnMgr = spawnMgr
 	spawner := toolsagents.NewSpawner(spawnMgr)
@@ -562,19 +568,65 @@ func (al *AgentLoop) runTaskSupervision() {
 			return al.taskPointerCallback(rec.Channel, rec.ChatID, rec.OwnerAgentID, rec.SpawnDepth, rec.ReplyBilling, rec.ReplyOrigin)
 		})
 	}
+
+	// Maestro runs interrupted by a restart resume, under the same limits;
+	// one started in a task that was interrupted too is left alone, as a
+	// sub-agent task is.
+	toolsmaestro.Supervise(al.GetConfig(), al.deliverLateResult, tasksInterrupted(managers))
 }
 
-// taskPointerCallback builds the completion callback for a relaunched task: it
+// tasksInterrupted reports that a task was interrupted, for work it started
+// at since, wherever its record is: a task spawned with agent_id is in the
+// spawner's folder, not the worker's. Task ids are UUIDs, so at most one
+// folder has it.
+func tasksInterrupted(managers []*toolsagents.SubagentManager) func(taskID string, since time.Time) bool {
+	return func(taskID string, since time.Time) bool {
+		for _, m := range managers {
+			if m.TaskInterrupted(taskID, since) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+// taskPointerCallback builds the completion callback for a task the
+// supervisor relaunched, gave up on or delivers again after a restart: it
 // publishes the compact completion pointer to the task's origin channel (the
-// agent reads the referenced result file). Mirrors the inline async-tool callback
+// agent reads the referenced result file), with the receipt on the callback's
+// context (tools.ResultReceipt). Mirrors the inline async-tool callback
 // used for the initial in-turn spawn. spawnDepth is the spawning turn's depth,
 // carried on the re-injected message so the re-entered turn is not lower;
 // replyBilling and replyOrigin, the spawning turn's inherited billing code
 // and origin ("" when it had none), are the re-entered turn's.
 func (al *AgentLoop) taskPointerCallback(channel, chatID, ownerAgentID string, spawnDepth int, replyBilling, replyOrigin string) toolkit.AsyncCallback {
+	return al.lateResultCallback("async:agent_spawn", tools.ResultTarget{
+		Channel: channel, ChatID: chatID, Agent: ownerAgentID,
+		Depth: spawnDepth, Billing: replyBilling, Origin: replyOrigin,
+	})
+}
+
+// lateResultCallback is tools.ToolDeps.ResultCallback: the callback that
+// delivers a late result to t, as taskPointerCallback describes, from sender.
+func (al *AgentLoop) lateResultCallback(sender string, t tools.ResultTarget) toolkit.AsyncCallback {
 	return func(cbCtx context.Context, result *toolkit.Result) {
+		if err := al.deliverLateResult(cbCtx, sender, t, result); err != nil {
+			return // logged; a pointer has no one else to tell
+		}
+	}
+}
+
+// deliverLateResult delivers a late tool result from sender to t: its
+// ForUser to the chat (unless Silent), its ForLLM to the agent's main
+// conversation. The receipt on cbCtx (tools.WithResultReceipt) fires once the
+// agent's message is stored. It returns the error of handing the message to
+// the agent, already logged; a failed chat summary is only logged.
+func (al *AgentLoop) deliverLateResult(cbCtx context.Context, sender string, t tools.ResultTarget, result *toolkit.Result) error {
+	channel, chatID, ownerAgentID := t.Channel, t.ChatID, t.Agent
+	spawnDepth, replyBilling, replyOrigin := t.Depth, t.Billing, t.Origin
+	{
 		if result == nil {
-			return
+			return nil
 		}
 		// A task started by an asked turn has no chat for user-facing output.
 		if !result.Silent && result.ForUser != "" && channel != constants.AgentMessageChannel {
@@ -596,16 +648,17 @@ func (al *AgentLoop) taskPointerCallback(channel, chatID, ownerAgentID string, s
 			content = result.Err.Error()
 		}
 		if content == "" {
-			return
+			return nil
 		}
 		pubCtx, pubCancel := context.WithTimeout(context.WithoutCancel(cbCtx), publishTimeout)
 		msg := bus.InboundMessage{
 			Channel:  "system",
-			SenderID: "async:agent_spawn",
+			SenderID: sender,
 			Internal: true,
 			ChatID:   chatID,
 			Content:  content,
 			Metadata: map[string]string{bus.MetaOriginChannel: channel},
+			OnStored: tools.ResultReceipt(cbCtx),
 		}
 		if ownerAgentID != "" {
 			msg.Metadata[metadataKeyPreresolvedAgentID] = ownerAgentID
@@ -614,13 +667,15 @@ func (al *AgentLoop) taskPointerCallback(channel, chatID, ownerAgentID string, s
 		msg.Metadata = bus.SetSpawnDepth(msg.Metadata, spawnDepth)
 		msg.Metadata = bus.SetBilling(msg.Metadata, replyBilling)
 		msg.Metadata = bus.SetOrigin(msg.Metadata, replyOrigin)
-		if err := al.bus.PublishInbound(pubCtx, msg); err != nil {
+		err := al.bus.PublishInbound(pubCtx, msg)
+		pubCancel()
+		if err != nil {
 			logger.WarnCF("agent", "Failed to publish async task result to agent", map[string]any{
 				"channel": channel,
 				"error":   err.Error(),
 			})
 		}
-		pubCancel()
+		return err
 	}
 }
 

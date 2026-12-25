@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -240,5 +241,55 @@ func TestSubagentSpawn_NoWorkerModelRefused(t *testing.T) {
 	}
 	if temps := al.GetRegistry().ListTemp(); len(temps) != 0 {
 		t.Fatalf("a refused spawn created clones: %v", temps)
+	}
+}
+
+// An agent never chooses a model by the provider's API model string, and a
+// model string that names none of its worker models never reaches a
+// provider: Spawn, RunSync (Maestro) and the runner refuse it, make no clone
+// and call no model. Two worker models sharing one API model string are each
+// reached by name.
+func TestSubagentSpawn_APIModelStringRefused(t *testing.T) {
+	restore := logger.RedirectForTest(&safeBufLoop{})
+	defer restore()
+
+	cfg := workerTestConfig(t)
+	cfg.Models[3].Model = "two-wire" // four shares two's API model string
+	al, rec := newWorkerLoop(t, cfg)
+	spawner := toolsagents.NewSpawner(spawnMgrOf(t, al, "alice"))
+	for _, model := range []string{"two-wire", "TWO-WIRE", "four-wire", "one-wire", "five"} {
+		res, err := spawner.Spawn(context.Background(), global.SpawnRequest{Mode: global.SpawnAndWait, Task: "do it", Model: model})
+		if err != nil || res == nil || !res.IsError {
+			t.Fatalf("Spawn(%q) = %v %+v, want a refusal", model, err, res)
+		}
+		if _, err = spawner.RunSync(context.Background(), "do it", model); !errors.Is(err, global.ErrModelNotAvailable) {
+			t.Fatalf("RunSync(%q) = %v, want ErrModelNotAvailable", model, err)
+		}
+		_, release, err := al.runSubagentTask(context.Background(), "alice", "do it", model, "", nil)
+		release()
+		if !errors.Is(err, global.ErrModelNotAvailable) {
+			t.Fatalf("runSubagentTask(%q) = %v, want ErrModelNotAvailable", model, err)
+		}
+	}
+	if temps := al.GetRegistry().ListTemp(); len(temps) != 0 {
+		t.Fatalf("a refused spawn created clones: %v", temps)
+	}
+	rec.provider.mu.Lock()
+	called := slices.Clone(rec.provider.models)
+	rec.provider.mu.Unlock()
+	if len(called) != 0 {
+		t.Fatalf("a refused spawn called models %v", called)
+	}
+
+	for _, model := range []string{"two", " FOUR "} {
+		res, err := spawner.Spawn(context.Background(), global.SpawnRequest{Mode: global.SpawnAndWait, Task: "do it", Model: model})
+		if err != nil || res.IsError {
+			t.Fatalf("Spawn(%q): %v %+v", model, err, res)
+		}
+		want := strings.ToLower(strings.TrimSpace(model))
+		rec.check(t, []string{want}, want, "two-wire")
+		rec.provider.mu.Lock()
+		rec.provider.models = nil
+		rec.provider.mu.Unlock()
 	}
 }

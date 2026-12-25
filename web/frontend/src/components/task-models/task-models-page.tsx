@@ -40,10 +40,12 @@ import {
   addModel,
   availableModels,
   moveRow,
+  newVoiceProblems,
   parseResultChars,
   removeRow,
   taskModelsPayload,
   unsupported,
+  voiceMissing,
 } from "./task-models-model"
 
 export const TASK_MODELS_QUERY_KEY = ["task-models"]
@@ -116,7 +118,9 @@ export function TaskModelsPage() {
   const pendingSave = useRef(false)
 
   // doSave writes the whole block, with the last valid limit when the field
-  // holds an invalid one (the field shows why). The saved block then becomes
+  // holds an invalid one (the field shows why). Nothing is saved while a Text
+  // to speech entry this page changed lacks the voice its provider needs (the
+  // field says so); the next edit tries again. The saved block then becomes
   // the cached one, after cancelling any fetch in flight, so a refetch that
   // started before the save (a quick return to the page) can't bring back
   // the old lists. The Agents page, whose classifier models follow the
@@ -124,6 +128,17 @@ export function TaskModelsPage() {
   const doSave = async () => {
     pendingSave.current = false
     const s = stateRef.current
+    const cached = queryClient.getQueryData<TaskModelsResponse>(
+      TASK_MODELS_QUERY_KEY,
+    )
+    if (
+      newVoiceProblems(
+        s.lists.tts,
+        cached?.task_models.tts ?? [],
+        cached?.models ?? [],
+      ).length > 0
+    )
+      return
     const block = taskModelsPayload(s.lists, s.validChars, s.echo)
     setStatus("saving")
     try {
@@ -424,7 +439,11 @@ function ListSection({ use, list, options, onChange }: ListSectionProps) {
                       id={`${idBase}-voice`}
                       aria-label={`Voice for ${entry.model}`}
                       value={entry.tts_defaults?.voice ?? ""}
-                      placeholder="The model's default"
+                      placeholder={
+                        option?.needs_voice
+                          ? "Required for this provider"
+                          : "The model's default"
+                      }
                       onChange={(e) =>
                         changeEntry(i, (r) => ({
                           ...r,
@@ -435,6 +454,15 @@ function ListSection({ use, list, options, onChange }: ListSectionProps) {
                         }))
                       }
                     />
+                    {voiceMissing(entry, option) && (
+                      <p
+                        data-testid={`task-model-voice-needed-${entry.model}`}
+                        className="text-destructive text-xs"
+                      >
+                        This provider needs a voice. Enter one of its voice
+                        names.
+                      </p>
+                    )}
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor={`${idBase}-format`}>Format</Label>

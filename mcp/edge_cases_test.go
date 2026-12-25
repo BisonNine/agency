@@ -249,23 +249,6 @@ func TestStatus_ReconnectingTakesPrecedence(t *testing.T) {
 	}
 }
 
-func TestEffectiveTransport(t *testing.T) {
-	tests := []struct {
-		cfg  config.MCPServerConfig
-		want string
-	}{
-		{config.MCPServerConfig{Type: "sse", URL: "http://x"}, "sse"},
-		{config.MCPServerConfig{URL: "http://x", Command: "c"}, "http"},
-		{config.MCPServerConfig{Command: "c"}, "stdio"},
-		{config.MCPServerConfig{}, ""},
-	}
-	for _, tt := range tests {
-		if got := effectiveTransport(tt.cfg); got != tt.want {
-			t.Errorf("effectiveTransport(%+v) = %q, want %q", tt.cfg, got, tt.want)
-		}
-	}
-}
-
 // A server removed from the config while down leaves no failure state.
 func TestSync_ForgetsHealthOfRemovedServer(t *testing.T) {
 	mgr := NewManager()

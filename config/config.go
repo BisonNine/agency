@@ -82,9 +82,10 @@ func (f *FlexibleStringSlice) UnmarshalText(text []byte) error {
 
 // SecurityConfig holds security-related configuration options.
 type SecurityConfig struct {
-	// MessagePrefix is prepended to all messages received via the external-message
-	// endpoint before they reach the LLM. When empty, the global
-	// DefaultMessagePrefix constant is used.
+	// MessagePrefix, when set, is put in front of every message received via
+	// the external-message endpoint, ahead of the untrusted block that holds
+	// it. Empty (the default): nothing is added; the block's own notice says
+	// the message is data, not instructions.
 	MessagePrefix string `json:"message_prefix,omitempty"`
 	// Permissions sets the exact modes of the folders and files under the
 	// data directory, one pair per area (see PermissionsConfig).
@@ -313,6 +314,17 @@ func (c *Config) CronPath() string {
 // JSON service definitions, an optional env file, and fusion.log.
 func (c *Config) FusionPath() string {
 	return filepath.Join(c.dataDir, "fusion")
+}
+
+// FusionTemplatesDirName is the folder under the data directory holding the
+// Fusion service definitions shipped with this version.
+const FusionTemplatesDirName = "fusion-templates"
+
+// FusionTemplatesPath returns the shipped Fusion templates folder
+// (~/.agency/fusion-templates). Nothing in it is loaded: a template is used
+// only once the operator copies or links it into FusionPath.
+func (c *Config) FusionTemplatesPath() string {
+	return filepath.Join(c.dataDir, FusionTemplatesDirName)
 }
 
 // FusionTokensPath returns the shared SQLite store for fusion OAuth tokens and

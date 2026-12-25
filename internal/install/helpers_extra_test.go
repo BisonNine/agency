@@ -289,7 +289,7 @@ func TestSmallHelpers(t *testing.T) {
 		t.Errorf("serviceManagerName(darwin) = %q", got)
 	}
 	// A user service without a known account still says how to proceed.
-	err := checkExistingMode(&ExistingInstall{ServiceType: "systemd-user", ServicePath: "/home/x/.config/systemd/user/agency.service"}, true)
+	err := checkExistingMode(&ExistingInstall{ServiceType: "systemd-user", ServicePath: "/home/x/.config/systemd/user/agency.service"}, true, "")
 	if err == nil || !strings.Contains(err.Error(), "as the user it belongs to") {
 		t.Errorf("err = %v", err)
 	}

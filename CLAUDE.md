@@ -1,8 +1,8 @@
 # Agency — project instructions for Claude Code
 
 Agency (`go.bison9.com/agency`, binary `agency`, `main.go` at the root) is an
-independent Go project forked from sipeed/picoclaw on 2026-03-20; it is not a
-picoclaw fork for upstream PRs. One process serves the agent runtime, the
+independent Go project (its origin is told in the README); it takes no
+upstream PRs. One process serves the agent runtime, the
 WebUI, the API and the MCP host. Detailed architecture and invariants:
 **`docs/architecture.md`** — read the section for the area you touch.
 
@@ -43,9 +43,11 @@ internal changes.
 The product name lives only in `app/app.go`; a rename must be an edit there
 only. Use `app.Name()` (identity), `app.ShortName()` (prose), `app.BinaryName()`
 (what to type). Fixed on-disk/protocol identifiers are constants in
-`global/identifiers.go`, never derived from the name. Two guards in `make test`
-fail on the old product name anywhere in the tree. Details: architecture doc,
-"Product name".
+`global/identifiers.go`, never derived from the name. Details: architecture
+doc, "Product name".
+
+Never edit the README section "Who wrote this, and why?": it is the author's
+own story, in the author's words.
 
 ## Invariants (each has a guard test)
 

@@ -1,6 +1,6 @@
 # Upgrading
 
-This page explains how to upgrade Agency, and what to check after upgrading to 0.6.0 and 0.6.4.
+This page explains how to upgrade Agency, and what to check after upgrading to 0.6.0, 0.6.4 and 0.6.14.
 
 ## Upgrade on Debian or Ubuntu (`apt`)
 
@@ -151,3 +151,9 @@ which provider and model ID to use.
 1. Run `agency version` to confirm the new version.
 2. Open [Check up](../admin/checkup.md) and act on any marked rows.
 3. Check `logs/error.log` in the data directory (see [Logs](../admin/logs.md)) for warnings such as "unknown config key", which name settings that no longer apply.
+
+## Upgrading to 0.6.14
+
+### Agents granted every tool get session_todo
+
+An agent whose tools list is `"*"`, or holds an entry such as `session_*`, also gets the new `session_todo` tool, the agent's own task list for a conversation. To keep it from such an agent, add `session_todo` to its **Denied tools**. See [Coding tools](../agents/tools-and-skills.md#coding-tools).

@@ -49,6 +49,11 @@ type InboundMessage struct {
 	// agent loop runs a chat's queued messages as one turn); their reply is
 	// this message's.
 	Merged []string `json:"-"`
+	// OnStored, when set, is called once the turn handling the message has
+	// stored it in the agent's conversation, or the message is dropped for
+	// good: a background result whose record waits for that
+	// (tools.ResultReceipt). A message merged with others calls each one's.
+	OnStored func() `json:"-"`
 }
 
 type OutboundMessage struct {
@@ -115,6 +120,11 @@ const (
 	// chain of work, which its accounting records name (origin_agent).
 	// Without it the turn's origin is its own agent.
 	MetaOrigin = "origin_agent"
+	// MetaRunID is the id under which the client that sent the message
+	// follows its turn (a device's chat.send runId). It is stored with the
+	// message and with the turn's reply, so the client can match them in the
+	// session's history.
+	MetaRunID = "run_id"
 )
 
 // SetSpawnDepth records depth under MetaSpawnDepth in meta (allocated when

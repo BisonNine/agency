@@ -202,7 +202,7 @@ func (t *toolSuite) untrustedResult(v any) (*toolspec.Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	res.ForLLM = t.svc.host.wrapUntrusted(res.ForLLM)
+	res.ForLLM = t.svc.host.wrapUntrusted(sourceClassifierData, res.ForLLM)
 	return res, nil
 }
 

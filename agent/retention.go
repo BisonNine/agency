@@ -19,6 +19,7 @@ import (
 	"go.bison9.com/agent/ctxengine/session"
 
 	"go.bison9.com/agency/cogmemhost"
+	"go.bison9.com/agency/internal/todolist"
 	"go.bison9.com/agency/logger"
 	"go.bison9.com/agency/routing"
 )
@@ -201,6 +202,10 @@ func pruneSessions(dir string, store session.SessionStore, now time.Time, days i
 		if err := memory.DeleteSession(dir, st.Key); err != nil {
 			rep.errors = append(rep.errors, fmt.Errorf("retention: %s: %w", st.Key, err))
 			continue
+		}
+		// The conversation's task list goes with its archive.
+		if err := todolist.Remove(dir, st.Key); err != nil {
+			rep.errors = append(rep.errors, fmt.Errorf("retention: %s: task list: %w", st.Key, err))
 		}
 		rep.deleted = append(rep.deleted, st.Key)
 	}

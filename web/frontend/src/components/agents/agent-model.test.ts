@@ -146,9 +146,9 @@ describe("mcp access", () => {
 
   it("leaves entries owned by a Fusion service to the Fusion list", () => {
     const rows = mcpAccessView(
-      ["github", "wxca", "microsoft365_calendar", "old"],
+      ["github", "forecast", "microsoft365_calendar", "old"],
       servers,
-      ["wxca", "microsoft365"],
+      ["forecast", "microsoft365"],
     )
     expect(rows.slice(2)).toEqual([
       { name: "old", checked: true, configured: false },
@@ -157,12 +157,12 @@ describe("mcp access", () => {
 })
 
 describe("fusion services", () => {
-  const services = ["microsoft365", "wxca"]
+  const services = ["microsoft365", "forecast"]
 
   it("checks named services case-insensitively and ignores MCP entries", () => {
-    expect(fusionAccessView(["WXCA", "github"], services)).toEqual([
+    expect(fusionAccessView(["FORECAST", "github"], services)).toEqual([
       { name: "microsoft365", checked: false, configured: true },
-      { name: "wxca", checked: true, configured: true },
+      { name: "forecast", checked: true, configured: true },
     ])
   })
 
@@ -170,41 +170,41 @@ describe("fusion services", () => {
     const rows = fusionAccessView(["microsoft365_calendar"], services)
     expect(rows).toEqual([
       { name: "microsoft365", checked: false, configured: true },
-      { name: "wxca", checked: false, configured: true },
+      { name: "forecast", checked: false, configured: true },
       { name: "microsoft365_calendar", checked: true, configured: true },
     ])
   })
 
   it("ticking a service adds it beside the MCP entries", () => {
-    expect(toggleAccessEntry(["github"], "wxca")).toEqual(["github", "wxca"])
+    expect(toggleAccessEntry(["github"], "forecast")).toEqual(["github", "forecast"])
   })
 
   it("a name that is both a server and a service is one entry shown in both lists", () => {
-    const servers = ["simpledoc", "github"]
-    const both = ["simpledoc", ...services]
-    let entries = ["simpledoc"]
+    const servers = ["docbox", "github"]
+    const both = ["docbox", ...services]
+    let entries = ["docbox"]
     expect(mcpAccessView(entries, servers, both)[0]).toEqual({
-      name: "simpledoc",
+      name: "docbox",
       checked: true,
       configured: true,
     })
     expect(fusionAccessView(entries, both)[0]).toEqual({
-      name: "simpledoc",
+      name: "docbox",
       checked: true,
       configured: true,
     })
     // Unticking it in either list removes the one entry, so both rows clear.
-    entries = toggleAccessEntry(entries, "simpledoc")
+    entries = toggleAccessEntry(entries, "docbox")
     expect(entries).toEqual([])
     expect(mcpAccessView(entries, servers, both)[0].checked).toBe(false)
     expect(fusionAccessView(entries, both)[0].checked).toBe(false)
     // Ticking it again restores both.
-    entries = toggleAccessEntry(entries, "simpledoc")
+    entries = toggleAccessEntry(entries, "docbox")
     expect(fusionAccessView(entries, both)[0].checked).toBe(true)
   })
 
   it("toggling removes case-insensitively and never duplicates", () => {
-    expect(toggleAccessEntry(["WXCA", "github"], "wxca")).toEqual(["github"])
+    expect(toggleAccessEntry(["FORECAST", "github"], "forecast")).toEqual(["github"])
     expect(toggleAccessEntry(["github"], "github")).toEqual([])
   })
 })
@@ -527,6 +527,53 @@ describe("agentsPayload", () => {
     expect(kept.agents.list[0].ccv3).toBe(true)
   })
 
+  it("toggling Voice replies to devices on Alice writes voice_replies false, and on again omits it", () => {
+    const toggle = (cfg: ReturnType<typeof parseAgentsConfig>) =>
+      // As handleToggleVoiceReplies applies it: only Alice's switch flips.
+      (
+        agentsPayload({
+          ...cfg,
+          list: (cfg.list ?? []).map((a) =>
+            a.id === "alice"
+              ? { ...a, voice_replies: a.voice_replies === false }
+              : a,
+          ),
+        }) as { agents: { list: Record<string, unknown>[] } }
+      ).agents.list
+
+    // Absent reads as on.
+    const cfg = parseAgentsConfig(loaded)
+    expect(cfg.list?.map((a) => a.voice_replies)).toEqual([true, true])
+    const off = Object.fromEntries(toggle(cfg).map((a) => [a.id, a]))
+    expect(off.alice.voice_replies).toBe(false)
+    expect(off.bob).not.toHaveProperty("voice_replies")
+    for (const id of ["alice", "bob"]) {
+      expect(off[id]).toMatchObject(unedited(id))
+    }
+
+    // Loaded off, the switch reads it; a save that does not touch it keeps
+    // it; turning it on removes the key.
+    const withOff = structuredClone(loaded)
+    Object.assign(withOff.agents.list[0], { voice_replies: false })
+    const cfgOff = parseAgentsConfig(withOff)
+    expect(cfgOff.list?.[0].voice_replies).toBe(false)
+    const kept = agentsPayload(cfgOff) as {
+      agents: { list: Record<string, unknown>[] }
+    }
+    expect(kept.agents.list[0].voice_replies).toBe(false)
+    const on = Object.fromEntries(toggle(cfgOff).map((a) => [a.id, a]))
+    expect(on.alice).not.toHaveProperty("voice_replies")
+    expect(on.alice).toMatchObject(unedited("alice"))
+
+    // An explicit true loads as on and is saved as absent (the default).
+    const withOn = structuredClone(loaded)
+    Object.assign(withOn.agents.list[0], { voice_replies: true })
+    const saved = agentsPayload(parseAgentsConfig(withOn)) as {
+      agents: { list: Record<string, unknown>[] }
+    }
+    expect(saved.agents.list[0]).not.toHaveProperty("voice_replies")
+  })
+
   it("toggling Allow classifiers writes the agent's first model, and off drops the block", () => {
     const toggle = (cfg: ReturnType<typeof parseAgentsConfig>, id: string) =>
       // As handleToggleClassifiers applies it.
@@ -628,7 +675,7 @@ describe("agentsPayload", () => {
     const hidden = {
       skills: ["triage"],
       tools: ["file_read"],
-      mcp_tools: ["simpledoc"],
+      mcp_tools: ["docbox"],
       deny_tools: ["shell_exec"],
       summarization_models: ["fast"],
       cogmem: false,
@@ -1096,7 +1143,7 @@ describe("toolGranted", () => {
 })
 
 describe("Coding tools", () => {
-  it("is the eleven tools", () => {
+  it("is the twelve tools", () => {
     expect(CODING_TOOLS).toEqual([
       "file_list",
       "file_glob",
@@ -1109,10 +1156,11 @@ describe("Coding tools", () => {
       "file_write",
       "shell_exec",
       "agent_spawn",
+      "session_todo",
     ])
   })
 
-  it("adds all eleven to an empty list", () => {
+  it("adds all twelve to an empty list", () => {
     expect(withCodingTools([])).toEqual(CODING_TOOLS)
   })
 
@@ -1138,6 +1186,7 @@ describe("Coding tools", () => {
       "file_*",
       "shell_exec",
       "agent_spawn",
+      "session_todo",
     ])
   })
 })

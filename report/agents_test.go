@@ -9,8 +9,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	mcpfusion "go.bison9.com/mcpfusion/fusion"
 
 	"go.bison9.com/agency/ccv3"
 )
@@ -307,6 +310,14 @@ func TestCollectAgents_CharacterCard(t *testing.T) {
 	}
 }
 
+func TestCollectData_FusionTemplates(t *testing.T) {
+	cfg, env := fixtureConfig(t)
+	_, r := findRow(t, findTable(t, collectData(t.Context(), cfg, env), "Storage"), "Fusion templates")
+	if r[1] != cfg.FusionTemplatesPath() || !strings.Contains(r[2], "not loaded until copied or linked into "+cfg.FusionPath()) {
+		t.Errorf("fusion templates row = %v", r)
+	}
+}
+
 func TestCollectData_CharacterCards(t *testing.T) {
 	cfg, env := fixtureConfig(t)
 	tb := findTable(t, collectData(t.Context(), cfg, env), "Storage")
@@ -327,5 +338,46 @@ func TestCollectData_CharacterCards(t *testing.T) {
 	_, r = findRow(t, findTable(t, collectData(t.Context(), cfg, env), "Storage"), "Character cards")
 	if r[2] != "1 cards, 1 invalid files" {
 		t.Errorf("cards row = %v", r)
+	}
+}
+
+// The Fusion config warnings row lists each load warning on a line of its
+// own, naming the file by its name in the Fusion folder, and is highlighted;
+// with none it says so and is not highlighted. Both carry the advice.
+func TestCollectData_FusionConfigWarnings(t *testing.T) {
+	cfg, env := fixtureConfig(t)
+	const advice = "A warning names a rule in a Fusion file that is ignored or does not fit its parameter; " +
+		"the file still loads. Correct the file and restart Agency."
+
+	table := findTable(t, collectData(t.Context(), cfg, env), "Storage")
+	i, r := findRow(t, table, "Fusion config warnings")
+	if r[1] != cfg.FusionPath() || r[2] != "none\n"+advice {
+		t.Errorf("row without warnings = %q", r)
+	}
+	if slices.Contains(table.Highlight, i) {
+		t.Error("row without warnings is highlighted")
+	}
+
+	env.FusionWarnings = []mcpfusion.ConfigWarning{
+		{
+			File: filepath.Join(cfg.FusionPath(), "records.json"), Service: "records", Tool: "records_search",
+			Parameter: "color", Keys: []string{"enum"},
+			Message: `"enum" is ignored outside "validation"; move it under "validation" to enforce it, or delete it`,
+		},
+		{
+			File: filepath.Join(cfg.FusionPath(), "tools.json"), CommandGroup: "tools", Tool: "tools_count",
+			Parameter: "limit", Keys: []string{"default"}, Message: "default 0 is below the minimum 1",
+		},
+	}
+	table = findTable(t, collectData(t.Context(), cfg, env), "Storage")
+	i, r = findRow(t, table, "Fusion config warnings")
+	want := bullet + `records.json: service records, tool records_search, parameter color: "enum" is ignored outside "validation"; ` +
+		`move it under "validation" to enforce it, or delete it` + "\n" +
+		bullet + "tools.json: command group tools, tool tools_count, parameter limit: default 0 is below the minimum 1\n" + advice
+	if r[2] != want {
+		t.Errorf("row with warnings = %q, want %q", r[2], want)
+	}
+	if !slices.Contains(table.Highlight, i) {
+		t.Error("row with warnings is not highlighted")
 	}
 }

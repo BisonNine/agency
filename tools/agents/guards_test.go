@@ -10,8 +10,6 @@ import (
 	"errors"
 	"testing"
 
-	"go.bison9.com/agent/models"
-
 	"go.bison9.com/agency/global"
 )
 
@@ -64,13 +62,10 @@ func TestBlankTaskRefused(t *testing.T) {
 	}
 }
 
-func TestFriendlyModeAndCandidateNames(t *testing.T) {
+func TestFriendlyMode(t *testing.T) {
 	for in, want := range map[string]string{"wait": "wait", "callback": "background", "other": "other"} {
 		if got := friendlyMode(in); got != want {
 			t.Errorf("friendlyMode(%q) = %q", in, got)
 		}
-	}
-	if got := candidateNames([]models.Candidate{{Name: "fast"}, {Model: "vendor/model-x"}}); got != "fast, vendor/model-x" {
-		t.Errorf("candidateNames = %q", got)
 	}
 }

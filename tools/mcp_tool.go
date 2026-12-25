@@ -16,6 +16,9 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"go.bison9.com/agent/toolkit"
 	"go.bison9.com/agent/toolkit/untrusted"
+
+	"go.bison9.com/agency/global"
+	agencymcp "go.bison9.com/agency/mcp"
 )
 
 // MCPManager defines the interface for MCP manager operations
@@ -249,8 +252,16 @@ func emptyObjectSchema() map[string]any {
 
 // Execute executes the MCP tool
 func (t *MCPTool) Execute(ctx context.Context, args map[string]any) *toolkit.Result {
+	source := global.SourceMCPTool(t.Name())
 	result, err := t.manager.CallTool(ctx, t.serverName, t.tool.Name, args)
 	if err != nil {
+		// The client's error can carry the server's words (a JSON-RPC error
+		// message, a response body): that part is marked, the manager's own
+		// description of what failed stays outside the block.
+		if callErr, ok := errors.AsType[*agencymcp.CallError](err); ok {
+			return toolkit.ErrorResult("MCP tool execution failed: " + callErr.Op + ":\n" +
+				untrusted.Wrap(source, callErr.Err.Error())).WithError(err)
+		}
 		return toolkit.ErrorResult(fmt.Sprintf("MCP tool execution failed: %v", err)).WithError(err)
 	}
 
@@ -263,7 +274,7 @@ func (t *MCPTool) Execute(ctx context.Context, args map[string]any) *toolkit.Res
 	// external server and can echo attacker-controlled input, so fence it too.
 	if result.IsError {
 		errMsg, _ := extractContent(result.Content)
-		return toolkit.ErrorResult("MCP tool returned error:\n" + untrusted.Wrap(errMsg)).
+		return toolkit.ErrorResult("MCP tool returned error:\n" + untrusted.Wrap(source, errMsg)).
 			WithError(fmt.Errorf("MCP tool error: %s", errMsg))
 	}
 
@@ -274,7 +285,7 @@ func (t *MCPTool) Execute(ctx context.Context, args map[string]any) *toolkit.Res
 	output, images := extractContent(result.Content)
 
 	return &toolkit.Result{
-		ForLLM:  untrusted.Wrap(output),
+		ForLLM:  untrusted.Wrap(source, output),
 		Images:  images,
 		IsError: false,
 	}

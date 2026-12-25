@@ -113,7 +113,8 @@ type SpeechClient interface {
 // JSON transcription body is chosen by spawnllm from the host), Gemini or
 // ElevenLabs. A non-empty problem is why the provider cannot serve speech.
 // These rules belong to the HTTP backends only; config and the Task models
-// page do not apply them.
+// page do not apply them. Which backends need a voice to speak is
+// config.SpeechNeedsVoice, kept in step with these by a test.
 func SpeechBackend(p *modelspec.Provider) (SpeechClient, string) {
 	return SpeechBackendWith(p)
 }

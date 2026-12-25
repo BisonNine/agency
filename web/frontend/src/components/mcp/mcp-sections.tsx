@@ -506,6 +506,13 @@ export function ServerFields({
               spellCheck={false}
             />
           </Field>
+          <SwitchCardField
+            label={t("pages.mcp.server_tls_skip_verify")}
+            hint={t("pages.mcp.server_tls_skip_verify_hint")}
+            checked={s.tlsSkipVerify}
+            onCheckedChange={(c) => onChange({ tlsSkipVerify: c })}
+            layout="setting-row"
+          />
         </>
       ) : (
         <>

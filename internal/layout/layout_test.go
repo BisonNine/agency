@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"go.bison9.com/agency/config"
+	"go.bison9.com/agency/internal/fusiontemplates"
 )
 
 // newConfig returns the default config with AGENCY_HOME at a fresh temp dir.
@@ -139,5 +140,43 @@ func TestPrepareContinuesPastAFailedChmod(t *testing.T) {
 	}
 	for _, dir := range []string{"internal", "bin", "skills", "cards", "common"} {
 		assertPrivateDir(t, filepath.Join(home, dir))
+	}
+}
+
+// Every start refreshes fusion-templates/ to the templates the binary ships,
+// with the default area's modes: this is how each install route (package,
+// install, upgrade, a copied binary) brings them up to date.
+func TestPrepareRefreshesFusionTemplates(t *testing.T) {
+	cfg, home := newConfig(t)
+	Prepare(cfg)
+
+	dir := filepath.Join(home, config.FusionTemplatesDirName)
+	assertPrivateDir(t, dir)
+	for _, name := range fusiontemplates.Names() {
+		p := filepath.Join(dir, name)
+		fi, err := os.Stat(p)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+			t.Errorf("%s mode = %04o, want 0600", name, fi.Mode().Perm())
+		}
+	}
+
+	edited := filepath.Join(dir, "clock.json")
+	if err := os.WriteFile(edited, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	Prepare(cfg)
+	want, err := fusiontemplates.Read("clock.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(edited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Error("the next start did not put the shipped clock.json back")
 	}
 }

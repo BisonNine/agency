@@ -76,12 +76,18 @@ type TaskRecord struct {
 	// async context and process restarts; the worker runs at SpawnDepth+1.
 	SpawnDepth int `json:"spawn_depth,omitempty"`
 	// Kind is set for a task-model call (text, image, tts, stt) instead of
-	// a sub-agent; Task is then its prompt and Files, Voice and Format its
-	// other arguments.
+	// a sub-agent; Task is then its prompt and Files, Voice, Format and
+	// Output its other arguments.
 	Kind   string   `json:"kind,omitempty"`
 	Files  []string `json:"files,omitempty"`
 	Voice  string   `json:"voice,omitempty"`
 	Format string   `json:"format,omitempty"`
+	Output string   `json:"output,omitempty"`
+	// OutputDigests are the SHA-256 digests of the texts the task wrote, or
+	// was about to write, to Output: each is recorded before its write, so
+	// after an interruption a file at Output with one of them is known to be
+	// the task's own, and its relaunch replaces it.
+	OutputDigests []string `json:"output_digests,omitempty"`
 	// Parent is the id of the task this one was started in (a worker's own
 	// task); empty for a task a turn started. Cancelling the parent
 	// cancels it too.
@@ -104,6 +110,15 @@ type TaskRecord struct {
 	// ReplyOrigin is the inherited origin of the turn that started the task,
 	// beside ReplyBilling; empty when that turn had none.
 	ReplyOrigin string `json:"reply_origin_agent,omitempty"`
+	// AwaitingDelivery marks a finished background task whose result has
+	// been handed on but not yet stored in the conversation it goes to; it
+	// is cleared once it is. The supervisor's first pass after a restart
+	// delivers the result of each record that still has it. Only a task
+	// whose result goes to a conversation sets it: never a wait task (its
+	// result returns in the call), a cancelled one (it sends none) or one
+	// whose result has no chat. A record written before it existed counts as
+	// delivered.
+	AwaitingDelivery bool `json:"awaiting_delivery,omitempty"`
 }
 
 // TaskResults is the worker's output payload, persisted to <uuid>-results.json.
@@ -160,6 +175,19 @@ func readStatus(dir, uuid string) (*TaskRecord, error) {
 		return nil, err
 	}
 	return &rec, nil
+}
+
+// readResults loads a task's results file.
+func readResults(dir, uuid string) (*TaskResults, error) {
+	data, err := os.ReadFile(resultsPath(dir, uuid))
+	if err != nil {
+		return nil, err
+	}
+	var res TaskResults
+	if err := json.Unmarshal(data, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
 }
 
 // writeResults persists the worker output payload.

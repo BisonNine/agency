@@ -69,10 +69,10 @@ BEARER_URL="${SERVER_URL}${BEARER_ENDPOINT}"
 # Note: search_tools and get_tool_details are omitted here because they only register
 # when tools.discovery.enabled=true, which the test config does not set.
 # Every tool the test config exposes that is guaranteed to register (no live
-# model required). agent_spawn/agent_status/agent_list/agent_message/agent_cancel (subagent capability) are
+# model required). agent_spawn/agent_status/agent_list/agent_message/agent_cancel/agent_models (subagent capability) are
 # also exposed but only probed when actually present in the catalogue, so this
 # script stays portable.
-EXPECTED_TOOLS="file_read_bytes file_read_lines file_count file_view_image file_write file_edit file_edit_lines file_edit_bytes file_insert_lines file_insert_bytes file_delete_lines file_delete_bytes file_append file_list file_glob file_search_lines file_search_bytes file_copy file_delete file_move file_mkdir file_rmdir web_fetch web_search msg_send msg_send_file session_messages session_search session_compact session_info session_summary_list session_summary_get session_clear shell_exec shell_ctrl skill_find skill_install cron_schedule cogmem_domain_get cogmem_memory_search cogmem_domain_list cogmem_explain cogmem_memory_create cogmem_memory_attach cogmem_domain_update cogmem_memory_retire cogmem_domain_create cogmem_domain_archive cogmem_domain_migrate cogmem_memory_forget cogmem_consolidate cogmem_status cogmem_export common_list common_get common_put common_delete time_now billing"
+EXPECTED_TOOLS="file_read_bytes file_read_lines file_count file_view_image file_write file_edit file_edit_lines file_edit_bytes file_insert_lines file_insert_bytes file_delete_lines file_delete_bytes file_append file_list file_glob file_search_lines file_search_bytes file_copy file_delete file_move file_mkdir file_rmdir web_fetch web_search msg_send msg_send_file session_messages session_search session_compact session_info session_summary_list session_summary_get session_clear session_todo shell_exec shell_ctrl skill_find skill_install cron_schedule cogmem_domain_get cogmem_memory_search cogmem_domain_list cogmem_explain cogmem_memory_create cogmem_memory_attach cogmem_domain_update cogmem_memory_retire cogmem_domain_create cogmem_domain_archive cogmem_domain_migrate cogmem_memory_forget cogmem_consolidate cogmem_status cogmem_export common_list common_get common_put common_delete time_now billing"
 EXPECTED_TOOL_COUNT=38
 
 # Namespace prefixes that must have at least one tool in the catalogue.
@@ -83,6 +83,8 @@ EXPECTED_NAMESPACES="file_ web_ session_ msg_ shell_ skill_ cron_ cogmem_ common
 # Writes are confined to <workspace>/files by the read-only-workspace default
 # (WorkspaceWriteSubdir), so the scratch file must live under files/.
 SCRATCH_REL="files/agency_mcp_test_$$.txt"
+# The scratch file of the file_edit edits probes (section 4e4).
+EDITS_REL="files/agency_mcp_edits_$$.txt"
 
 # Colors
 # ANSI-C quoting ($'..') puts the escape byte in the variable so plain echo
@@ -487,6 +489,7 @@ check_tool "1.9"  "session_messages"
 check_tool "1.10" "session_search"
 check_tool "1.11" "session_compact"
 check_tool "1.12" "session_info"
+check_tool "1.12b" "session_todo"
 check_tool "1.13" "cogmem_domain_create"
 check_tool "1.14" "cogmem_memory_create"
 check_tool "1.14b" "cogmem_memory_attach"
@@ -737,7 +740,7 @@ else
         run_test_ok_auth "4b.1e shell_ctrl list shows the job" \
             "shell_ctrl" '{"action":"list"}' "$JOB_ID running"
         run_test_ok_auth "4b.1f shell_ctrl wait returns at the matching line" \
-            "shell_ctrl" "$(printf '{"action":"wait","id":"%s","until":"mcp-job-line-2","seconds":20}' "$JOB_ID")" "printed a line matching until: mcp-job-line-2"
+            "shell_ctrl" "$(printf '{"action":"wait","id":"%s","until":"mcp-job-line-2","seconds":20}' "$JOB_ID")" "printed a line matching until:"
         run_test_ok_auth "4b.1g shell_ctrl stop ends the job" \
             "shell_ctrl" "$(printf '{"action":"stop","id":"%s"}' "$JOB_ID")" "Stopped job $JOB_ID"
         run_test_ok_auth "4b.1h shell_ctrl list shows it stopped" \
@@ -769,7 +772,7 @@ else
         "msg_send_file" '{"files":[{"path":"no-such-file"}]}'
 
     run_test_err_msg_auth "4b.4a msg_send_file — the old \"path\" argument is refused" \
-        "msg_send_file" '{"path":"no-such-file"}' 'is no longer accepted'
+        "msg_send_file" '{"path":"no-such-file"}' '"files" is required'
 
     run_test_err_msg_auth "4b.4c msg_send_file — more than 10 files refused" \
         "msg_send_file" '{"files":[{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"},{"path":"a"}]}' \
@@ -837,6 +840,18 @@ else
             "agent_cancel" '{}' "uuid or all is required"
     else
         echo "  4b.10 agent_cancel not registered on this host (skipped)"
+    fi
+
+    # agent_models comes with agent_spawn: it lists the models the agent may
+    # give agent_spawn (a JSON list, possibly empty); an unknown kind is
+    # refused.
+    if grep -qw "agent_models" <<<"$LIST_OUT"; then
+        run_test_ok_auth "4b.12 agent_models — lists the models" \
+            "agent_models" '{}' '"models":['
+        run_test_err_msg_auth "4b.13 agent_models — unknown kind refused" \
+            "agent_models" '{"kind":"video"}' "kind must be one of agent, text, image, tts, stt."
+    else
+        echo "  4b.12 agent_models not registered on this host (skipped)"
     fi
 
     #---------------------------------------------------------------------------
@@ -988,6 +1003,38 @@ else
     run_test_err_msg_auth "4e2.4 billing refuses an invalid code" \
         "billing" '{"code":"not a code"}' "Invalid billing code"
 
+    # --- 4e3. session_todo ------------------------------------------------
+    # Hermetic: the task list of the token's conversation, written whole,
+    # read back, refused when malformed, and cleared.
+    echo "  4e3. session_todo"
+    run_test_ok_auth "4e3.1 session_todo writes the list" \
+        "session_todo" '{"items":[{"text":"Read the handler","status":"done"},{"text":"Change it","status":"in_progress"},{"text":"Run the tests"}]}' \
+        "Task list (1 of 3 done)"
+    run_test_ok_auth "4e3.2 session_todo reads the list it wrote" \
+        "session_todo" '{}' "2. [in progress] Change it"
+    run_test_err_msg_auth "4e3.3 session_todo refuses an unknown status" \
+        "session_todo" '{"items":[{"text":"x","status":"blocked"}]}' "status must be pending, in_progress or done"
+    run_test_ok_auth "4e3.4 a refused write left the list as it was" \
+        "session_todo" '{}' "3. [pending] Run the tests"
+    run_test_ok_auth "4e3.5 session_todo clears the list" \
+        "session_todo" '{"items":[]}' "The task list is empty."
+
+    # --- 4e4. file_edit with several edits -----------------------------------
+    # Hermetic: a scratch file changed by one call with two edits (the second
+    # matches what the first wrote), and a call whose second edit cannot be
+    # applied leaves the file as it was.
+    echo "  4e4. file_edit edits"
+    run_test_ok_auth "4e4.1 file_write creates the scratch file" \
+        "file_write" "{\"path\":\"$EDITS_REL\",\"content\":\"alpha\\nbeta\\n\",\"overwrite\":true}" "File written"
+    run_test_ok_auth "4e4.2 file_edit applies two edits in order" \
+        "file_edit" "{\"path\":\"$EDITS_REL\",\"edits\":[{\"old_text\":\"alpha\",\"new_text\":\"gamma\"},{\"old_text\":\"gamma\",\"new_text\":\"delta\"}]}" "(2 edits)"
+    run_test_err_msg_auth "4e4.3 file_edit applies none when one edit fails" \
+        "file_edit" "{\"path\":\"$EDITS_REL\",\"edits\":[{\"old_text\":\"beta\",\"new_text\":\"BETA\"},{\"old_text\":\"missing\",\"new_text\":\"x\"}]}" "edit 2 of 2 could not be applied"
+    run_test_ok_auth "4e4.4 the file holds the two edits and nothing of the failed call" \
+        "file_read_lines" "{\"path\":\"$EDITS_REL\"}" "beta"
+    run_test_ok_auth "4e4.5 file_delete removes the scratch file" \
+        "file_delete" "{\"path\":\"$EDITS_REL\",\"sure\":true}" "deleted"
+
     #---------------------------------------------------------------------------
     # Section 4f: A listen job is a persistent callback: one cron_schedule call
     # creates it, and from then on the gateway calls the watched tool in the
@@ -1088,7 +1135,7 @@ else
         run_test_ok_auth "4g.2 forum_status lists no forums" \
             "forum_status" '{}' "[]"
         run_test_err_msg_auth "4g.3 forum_validate refuses a call without an id" \
-            "forum_validate" '{}' "The id argument is required"
+            "forum_validate" '{}' '"id" is required'
         run_test_err_msg_auth "4g.4 forum_launch refuses an unknown forum" \
             "forum_launch" "{\"id\":\"$FORUM_ID\"}" "was not found"
         run_test_err_msg_auth "4g.5 forum_pause refuses an unknown forum" \
@@ -1509,17 +1556,48 @@ if [ -n "$CONFIG_FILE" ] && [ -f "$CONFIG_FILE" ]; then
 fi
 
 ################################################################################
-# 8. Fusion service gating on the running binary
+# 8. Fusion service gating and a command call on the running binary
 ################################################################################
-# The gate's instance defines one Fusion service (FUSION_SERVICE). The agent
-# behind SESSION_TOKEN lists it in mcp_tools; the agent behind
-# UNGRANTED_SERVICE_TOKEN has Fusion on and lists nothing. The first must be
-# able to call the service's tools, the second must be refused with the
-# not-enabled message. Pins the per-agent gating end to end, so a refactor that
-# stops consulting mcp_tools for Fusion tools fails here, not in production.
+# The gate's instance defines one local Fusion command service (FUSION_SERVICE,
+# from tests/fusion/test.json), whose tools run tests/fusion/fusiontest.sh: no
+# network. Its echo tool takes "name" (required, an argument), "note"
+# (optional, an argument) and "style" (optional, the environment, default
+# "plain"); the script prints "fusiontest: ok" and one "key=value" line per
+# parameter, "(none)" for one it did not get. The agent behind SESSION_TOKEN
+# lists the service in mcp_tools; the agent behind UNGRANTED_SERVICE_TOKEN has
+# Fusion on and lists nothing. The first must be able to call the tool and get
+# the script's real output, the second must be refused with the not-enabled
+# message. Pins the per-agent gating and the MCP -> Fusion -> command path end
+# to end, so a refactor that stops consulting mcp_tools for Fusion tools, or
+# breaks how parameters reach a command, fails here, not in production. A call
+# naming a static parameter, or an argument the tool does not define, must be
+# refused before anything runs (MCPFusion 0.4.20 and later). Its fail tool
+# exits 3, which must come back as an error result holding the exit code and
+# the command's output (MCPFusion 0.4.21 and later).
+
+# fusion_expect <name> <output> <line>... passes when the output is a
+# successful run of the script (exit code 0, the marker line) and holds every
+# <line> as a whole line.
+fusion_expect() {
+    local test_name="$1" out="$2"
+    shift 2
+    local missing=""
+    for want in "Exit Code: 0" "fusiontest: ok" "$@"; do
+        grep -qxF "$want" <<<"$out" || missing="$missing [$want]"
+    done
+    if [ -z "$missing" ] && ! grep -qiE "Tool call failed|not enabled for this agent" <<<"$out"; then
+        echo "    ${GREEN}PASS${NC}: $test_name"
+        PASS_COUNT=$((PASS_COUNT + 1))
+    else
+        echo "    ${RED}FAIL${NC}: $test_name; missing:${missing:- none, but the call was refused}"
+        echo "$out" | sed -n '/Tool Call Result/,$p' | head -20 | sed 's/^/      /'
+        FAIL_COUNT=$((FAIL_COUNT + 1))
+    fi
+}
+
 if [ -n "$FUSION_SERVICE" ]; then
-    print_section "8. Fusion service gating ($FUSION_SERVICE)"
-    FUSION_TOOL="${FUSION_SERVICE}_city_search"
+    print_section "8. Fusion service gating and a command call ($FUSION_SERVICE)"
+    FUSION_TOOL="${FUSION_SERVICE}_echo"
 
     echo "  8.1 tools/list publishes the granted agent's Fusion tools"
     if grep -qF "$FUSION_TOOL" <<<"$LIST_OUT"; then
@@ -1530,19 +1608,11 @@ if [ -n "$FUSION_SERVICE" ]; then
         FAIL_COUNT=$((FAIL_COUNT + 1))
     fi
 
-    echo "  8.2 the agent listing the service may call its tools"
+    echo "  8.2 the agent listing the service may call its tools and gets the command's output"
     if [ -n "$SESSION_TOKEN" ]; then
-        fg=$(probe_call_auth "$FUSION_TOOL" '{"q":"Ottawa"}')
-        if grep -qi "not enabled for this agent" <<<"$fg"; then
-            echo "    ${RED}FAIL${NC}: refused although mcp_tools lists $FUSION_SERVICE"
-            echo "$fg" | head -5 | sed 's/^/      /'
-            FAIL_COUNT=$((FAIL_COUNT + 1))
-        else
-            # The call reached the Fusion handler; a network failure past that
-            # point is not a gating result.
-            echo "    ${GREEN}PASS${NC}: call reached the Fusion tool"
-            PASS_COUNT=$((PASS_COUNT + 1))
-        fi
+        fg=$(probe_call_auth "$FUSION_TOOL" '{"name":"Alice","note":"hello world"}')
+        fusion_expect "the script ran with the required name and the optional note" "$fg" \
+            "name=Alice" "note=hello world"
     else
         echo "    SKIP: needs SESSION_TOKEN"
     fi
@@ -1550,8 +1620,8 @@ if [ -n "$FUSION_SERVICE" ]; then
     echo "  8.3 the agent listing no service is refused"
     if [ -n "$UNGRANTED_SERVICE_TOKEN" ]; then
         ug=$("$PROBE_PATH" -url "$FULL_URL" -transport http \
-            -call "$FUSION_TOOL" -params "$(printf '{"q":"Ottawa","session_token":"%s"}' "$UNGRANTED_SERVICE_TOKEN")" 2>&1)
-        if grep -qi "not enabled for this agent" <<<"$ug"; then
+            -call "$FUSION_TOOL" -params "$(printf '{"name":"Bob","session_token":"%s"}' "$UNGRANTED_SERVICE_TOKEN")" 2>&1)
+        if grep -qi "not enabled for this agent" <<<"$ug" && ! grep -qxF "fusiontest: ok" <<<"$ug"; then
             echo "    ${GREEN}PASS${NC}: refused with the not-enabled message"
             PASS_COUNT=$((PASS_COUNT + 1))
         else
@@ -1561,6 +1631,123 @@ if [ -n "$FUSION_SERVICE" ]; then
         fi
     else
         echo "    SKIP: needs UNGRANTED_SERVICE_TOKEN"
+    fi
+
+    echo "  8.4 optional parameters left out: the note is absent, the style takes its default"
+    if [ -n "$SESSION_TOKEN" ]; then
+        fd=$(probe_call_auth "$FUSION_TOOL" '{"name":"Bob"}')
+        fusion_expect "note absent and style at its default" "$fd" \
+            "name=Bob" "note=(none)" "style=plain"
+    else
+        echo "    SKIP: needs SESSION_TOKEN"
+    fi
+
+    echo "  8.5 an optional parameter given reaches the command through the environment"
+    if [ -n "$SESSION_TOKEN" ]; then
+        fs=$(probe_call_auth "$FUSION_TOOL" '{"name":"Alice","style":"loud"}')
+        fusion_expect "style passed in the environment" "$fs" \
+            "name=Alice" "note=(none)" "style=loud"
+    else
+        echo "    SKIP: needs SESSION_TOKEN"
+    fi
+
+    echo "  8.6 a call without the required parameter is refused before the command runs"
+    if [ -n "$SESSION_TOKEN" ]; then
+        fr=$(probe_call_auth "$FUSION_TOOL" '{"note":"no name"}')
+        if grep -qF "Tool call failed" <<<"$fr" && grep -qF '"name" is required' <<<"$fr" \
+            && ! grep -qxF "fusiontest: ok" <<<"$fr"; then
+            echo "    ${GREEN}PASS${NC}: refused with: \"name\" is required"
+            PASS_COUNT=$((PASS_COUNT + 1))
+        else
+            echo "    ${RED}FAIL${NC}: expected a refusal containing: \"name\" is required"
+            echo "$fr" | sed -n '/Tool Call Result/,$p' | head -10 | sed 's/^/      /'
+            FAIL_COUNT=$((FAIL_COUNT + 1))
+        fi
+    else
+        echo "    SKIP: needs SESSION_TOKEN"
+    fi
+
+    # fusion_refused <name> <output> <argument> passes when the call was
+    # refused naming <argument> and no command ran: neither the script's
+    # marker nor a command's exit code is in the output, nor the line
+    # /bin/echo would print for the tool's arguments.
+    fusion_refused() {
+        local test_name="$1" out="$2" arg="$3"
+        if grep -qF "Tool call failed" <<<"$out" \
+            && grep -qF "validation failed for argument $arg:" <<<"$out" \
+            && ! grep -qxF "fusiontest: ok" <<<"$out" \
+            && ! grep -qF "Exit Code:" <<<"$out" \
+            && ! grep -qxF -- "--name Alice" <<<"$out"; then
+            echo "    ${GREEN}PASS${NC}: $test_name"
+            PASS_COUNT=$((PASS_COUNT + 1))
+        else
+            echo "    ${RED}FAIL${NC}: $test_name; expected a refusal naming \"$arg\" and no command run"
+            echo "$out" | sed -n '/Tool Call Result/,$p' | head -20 | sed 's/^/      /'
+            FAIL_COUNT=$((FAIL_COUNT + 1))
+        fi
+    }
+
+    echo "  8.7 a call setting a static parameter is refused and the substitute program does not run"
+    if [ -n "$SESSION_TOKEN" ]; then
+        # "executable" is static in tests/fusion/test.json. Were the caller's
+        # value used, /bin/echo would run and print "--name Alice".
+        fx=$(probe_call_auth "$FUSION_TOOL" '{"name":"Alice","executable":"/bin/echo"}')
+        fusion_refused "static executable refused, /bin/echo not run" "$fx" "executable"
+    else
+        echo "    SKIP: needs SESSION_TOKEN"
+    fi
+
+    echo "  8.8 a call with an argument the tool does not define is refused before the command runs"
+    if [ -n "$SESSION_TOKEN" ]; then
+        fu=$(probe_call_auth "$FUSION_TOOL" '{"name":"Alice","colour":"red"}')
+        fusion_refused "undefined argument refused, command not run" "$fu" "colour"
+    else
+        echo "    SKIP: needs SESSION_TOKEN"
+    fi
+
+    echo "  8.9 a command that exits non-zero is an error result carrying its exit code and output"
+    if [ -n "$SESSION_TOKEN" ]; then
+        # fusiontest_fail prints a line on each stream and exits 3
+        # (MCPFusion 0.4.21 and later: a failed command is an error result).
+        ff=$(probe_call_auth "${FUSION_SERVICE}_fail" '{}')
+        missing=""
+        for want in "command exited with code 3" "Exit Code: 3" "fusiontest: failing" "fusiontest: failure detail"; do
+            grep -qF "$want" <<<"$ff" || missing="$missing [$want]"
+        done
+        if grep -qF "Tool call failed" <<<"$ff" && [ -z "$missing" ]; then
+            echo "    ${GREEN}PASS${NC}: error result with the exit code and both output streams"
+            PASS_COUNT=$((PASS_COUNT + 1))
+        else
+            echo "    ${RED}FAIL${NC}: expected an error result; missing:${missing:- none, but the call did not fail}"
+            echo "$ff" | sed -n '/Tool Call Result/,$p' | head -20 | sed 's/^/      /'
+            FAIL_COUNT=$((FAIL_COUNT + 1))
+        fi
+    else
+        echo "    SKIP: needs SESSION_TOKEN"
+    fi
+fi
+
+################################################################################
+# The agent behind UNGRANTED_SERVICE_TOKEN (alice) has Maestro on. task_stop
+# comes with the suite: on a project with nothing running it says so and
+# changes nothing.
+
+if [ -n "$UNGRANTED_SERVICE_TOKEN" ]; then
+    print_section "9. Maestro task_stop (service token of an agent with Maestro)"
+    MAESTRO_PROJECT="probe-stop-$$"
+    mp=$("$PROBE_PATH" -url "$FULL_URL" -transport http \
+        -call maestro_project_create -params "$(printf '{"name":"%s","title":"Probe","disclaimer_template":"none","session_token":"%s"}' "$MAESTRO_PROJECT" "$UNGRANTED_SERVICE_TOKEN")" 2>&1)
+    echo "  9.1 task_stop with nothing running says so"
+    ms=$("$PROBE_PATH" -url "$FULL_URL" -transport http \
+        -call maestro_task_stop -params "$(printf '{"project":"%s","session_token":"%s"}' "$MAESTRO_PROJECT" "$UNGRANTED_SERVICE_TOKEN")" 2>&1)
+    if grep -qF "Nothing is running in project $MAESTRO_PROJECT." <<<"$ms" && ! grep -qi "Tool call failed" <<<"$ms"; then
+        echo "    ${GREEN}PASS${NC}: nothing is running"
+        PASS_COUNT=$((PASS_COUNT + 1))
+    else
+        echo "    ${RED}FAIL${NC}: task_stop did not report an idle project"
+        echo "$mp" | head -5 | sed 's/^/      /'
+        echo "$ms" | head -10 | sed 's/^/      /'
+        FAIL_COUNT=$((FAIL_COUNT + 1))
     fi
 fi
 

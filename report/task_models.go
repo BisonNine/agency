@@ -6,6 +6,8 @@
 package report
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 
 	"go.bison9.com/agency/config"
@@ -15,8 +17,9 @@ import (
 // Item names of the task-model assessment rows; the WebUI links them to the
 // Task models page (assessmentLinks).
 const (
-	itemSTT    = "Speech to text"
-	itemVision = "Vision"
+	itemSTT        = "Speech to text"
+	itemVision     = "Vision"
+	itemReplyAudio = "Device voice replies"
 )
 
 // taskModelsLink is the WebUI page where the task model lists are kept.
@@ -24,11 +27,23 @@ const taskModelsLink = "/task-models"
 
 // taskModelsTable is one row per list, in page order: its models in
 // fallback order and those whose provider cannot serve the use (known from
-// the protocol), highlighted.
+// the protocol), highlighted. In Text to speech, an entry that sets no voice
+// on a provider that needs one is named there too, with why.
 func taskModelsTable(cfg *config.Config) Table {
 	t := Table{Caption: "Task models", Columns: []string{"List", "Models", "Provider cannot serve"}}
 	for _, use := range config.TaskUses {
 		bad := cfg.TaskModelsUnsupported(use)
+		if use == config.TaskUseTTS {
+			bad = nil
+			for _, name := range cfg.TaskModels.ModelsFor(use) {
+				switch p := cfg.TaskModelProblem(name, use); {
+				case p == config.TTSNoVoiceProblem:
+					bad = append(bad, name+" ("+p+")")
+				case slices.Contains(cfg.TaskModelsUnsupported(use), name):
+					bad = append(bad, name)
+				}
+			}
+		}
 		if len(bad) > 0 {
 			t.Highlight = append(t.Highlight, len(t.Rows))
 		}
@@ -106,3 +121,45 @@ func taskModelGrant(a *config.AgentConfig) string {
 
 // spawnTool is the tool an agent calls task models with.
 const spawnTool = "agent_spawn"
+
+// replyAudioRow is the device voice replies row: off with why when Text to
+// speech has no model, marked naming each model and why when none of them
+// can be used, else on with the models in fallback order and the length
+// limit, naming the agents that have voice replies switched off.
+func replyAudioRow(cfg *config.Config) assessRow {
+	names := cfg.TaskModels.ModelsFor(config.TaskUseTTS)
+	if len(names) == 0 {
+		return assessRow{false, itemReplyAudio, "Off: no " + config.TaskUseTTS.Label() + " model is set on the Task models page."}
+	}
+	var usable []string
+	var unusable []voice.UnusableModel
+	for _, name := range names {
+		if p := cfg.TaskModelProblem(name, config.TaskUseTTS); p != "" {
+			unusable = append(unusable, voice.UnusableModel{Model: name, Reason: p})
+		} else {
+			usable = append(usable, name)
+		}
+	}
+	if len(usable) == 0 {
+		return assessRow{true, itemReplyAudio, noUsableModel(unusable)}
+	}
+	models := "model " + usable[0]
+	if len(usable) > 1 {
+		models = "models " + strings.Join(usable, ", ") + " in that order"
+	}
+	limit := "no length limit"
+	if s := cfg.Channels.Device.ReplyAudioMaxSeconds(); s > 0 {
+		limit = "up to " + strconv.Itoa(s) + " seconds a reply"
+	}
+	var off []string
+	for _, a := range enabledAgents(cfg) {
+		if !a.VoiceRepliesOn() && !cfg.IsHumanAgent(a.ID) {
+			off = append(off, a.ID)
+		}
+	}
+	status := "On for devices that ask: " + models + ", " + limit
+	if len(off) > 0 {
+		status += "; off for " + strings.Join(agentNames(cfg, off), ", ")
+	}
+	return assessRow{false, itemReplyAudio, status + "."}
+}

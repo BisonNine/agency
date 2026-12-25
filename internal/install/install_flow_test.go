@@ -489,3 +489,32 @@ func TestInstall_LinuxAptBinaryInPlace(t *testing.T) {
 		})
 	}
 }
+
+// An installer that is the installed binary itself copies nothing and says
+// so, never "Installed binary": that line would claim a new version went in.
+// The service is still registered, so the run repairs the service.
+func TestInstall_RunningBinaryAlreadyInstalled(t *testing.T) {
+	e := newInstallEnv(t, "linux", false)
+	binDir := filepath.Join(e.tu.HomeDir, "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target := TargetBinaryPath(binDir)
+	if err := os.WriteFile(target, []byte("old binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.exe = target
+	out, err := e.install(t, "", 0, "", "", binDir)
+	if err != nil {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+	if got, rerr := os.ReadFile(target); rerr != nil || string(got) != "old binary" {
+		t.Errorf("binary = %q, %v", got, rerr)
+	}
+	if !strings.Contains(out, "Binary not changed: this installer is "+target+" itself") || strings.Contains(out, "Installed binary:") {
+		t.Errorf("output:\n%s", out)
+	}
+	if len(e.register) != 1 || e.register[0] != target {
+		t.Errorf("registrations = %v", e.register)
+	}
+}

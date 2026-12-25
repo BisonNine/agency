@@ -114,6 +114,11 @@ type AgentConfig struct {
 	// TaskModels grants the agent task models of each kind through
 	// agent_spawn's kind argument. Absent = all off.
 	TaskModels *AgentTaskModels `json:"task_models,omitempty"`
+	// VoiceReplies speaks the agent's replies to the devices that ask for
+	// audio, with the Text to speech list (device_reply_audio.go). Optional
+	// so the default is ON: nil or true speaks them, false sends text only.
+	// Independent of TaskModels.TTS, which is about agent_spawn.
+	VoiceReplies *bool `json:"voice_replies,omitempty"`
 
 	// CharacterCard names a card in the character-card library
 	// (<AGENCY_HOME>/cards/<id>.json, Config.CardsPath) that is rendered into
@@ -204,7 +209,7 @@ type AgentConfig struct {
 	// tool's <server>_<tool> name (the published mcp_<server>_<tool> with the
 	// mcp_ prefix stripped) or a Fusion tool's <service>_<tool> name: an entry
 	// allows the tool when it equals or is a prefix of that name. So "github"
-	// admits every tool on the github server, "wxca" every tool of the wxca
+	// admits every tool on the github server, "metar" every tool of the metar
 	// Fusion service, "microsoft365_calendar" one group of the microsoft365
 	// service. Empty ⇒ the agent gets no MCP tools and, Fusion on or off, no
 	// Fusion tools. The mcp_ prefix and wildcards are never needed.
@@ -349,7 +354,7 @@ func MatchToolPattern(patterns []string, name string) bool {
 // that list; a denied tool is never allowed.
 //
 // shell_exec is allowed only when the list names it exactly, and a tool in
-// ImpliedTools (shell_ctrl, agent_cancel) only through the tool that implies
+// ImpliedTools (shell_ctrl, agent_cancel, agent_models) only through the tool that implies
 // it.
 func (a *AgentConfig) IsToolAllowed(name string) bool {
 	if a == nil {
@@ -403,6 +408,12 @@ const AgentSpawnTool = "agent_spawn"
 // has it too (see ImpliedTools), and deny_tools can remove it.
 const AgentCancelTool = "agent_cancel"
 
+// AgentModelsTool is the published name of the tool that lists the models an
+// agent may give agent_spawn. It is never granted on its own: an agent
+// granted agent_spawn has it too (see ImpliedTools), and deny_tools can
+// remove it.
+const AgentModelsTool = "agent_models"
+
 // ImpliedTools lists the tools a grant brings with it: an agent allowed the
 // key tool is allowed each tool in its list, unless deny_tools names it. A
 // tool listed here is granted only that way; naming it in the tools list, a
@@ -410,7 +421,7 @@ const AgentCancelTool = "agent_cancel"
 // it came with.
 var ImpliedTools = map[string][]string{
 	ShellExecTool:  {ShellCtrlTool},
-	AgentSpawnTool: {AgentCancelTool},
+	AgentSpawnTool: {AgentCancelTool, AgentModelsTool},
 }
 
 // GrantingTool returns the tool whose grant implies name, if name is granted
@@ -482,7 +493,7 @@ func (a *AgentConfig) MCPToolAllowed(name string) bool {
 // FusionToolAllowed reports whether a Fusion tool (named <service>_<tool>, no
 // mcp_ prefix) is granted to this agent: the Fusion suite must be on and an
 // MCPTools entry must equal or prefix the name under matchMCPEntry's rule, so
-// "wxca" admits every wxca tool and "microsoft365_calendar" one group of the
+// "metar" admits every metar tool and "microsoft365_calendar" one group of the
 // microsoft365 service. Fusion on with no matching entry admits nothing.
 // DenyTools is applied by the caller through IsToolDenied, as for every suite
 // tool.
@@ -516,7 +527,7 @@ func matchMCPEntry(entries []string, bare string) bool {
 // too: underscores are collapsed, a leading mcp_ is stripped, and an entry admits
 // the tool when it equals or is a prefix of the result (case-insensitive). A "*"
 // entry exposes everything; an empty list exposes nothing. So "file" or
-// "session_info" match local tools, and "fusion"/"fusion_wxca" match upstream MCP
+// "session_info" match local tools, and "fusion"/"fusion_metar" match upstream MCP
 // tools without the mcp_ prefix or a glob.
 func MatchVisibility(patterns []string, name string) bool {
 	if len(patterns) == 0 {

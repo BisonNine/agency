@@ -182,7 +182,8 @@ type MCPServerConfig struct {
 	Env map[string]string `json:"env,omitempty"`
 	// EnvFile is the path to a file containing environment variables (stdio only)
 	EnvFile string `json:"env_file,omitempty"`
-	// Type is "stdio", "sse", or "http" (default: stdio if command is set, sse if url is set)
+	// Type is "stdio", "sse", or "http" (default: http if url is set, else stdio
+	// if command is set; see Transport)
 	Type string `json:"type,omitempty"`
 	// URL is used for SSE/HTTP transport
 	URL string `json:"url,omitempty"`
@@ -192,6 +193,26 @@ type MCPServerConfig struct {
 	// of this server's tools load all of them, so a small cohesive server is
 	// loaded in one call instead of tool-by-tool. Ignored when discovery is off.
 	RevealTogether bool `json:"reveal_together,omitempty"`
+	// TLSSkipVerify skips certificate validation for this server's HTTPS
+	// connection (sse/http only), for a server with a self-signed certificate.
+	// The connection is still encrypted, but the server's identity is not checked.
+	TLSSkipVerify bool `json:"tls_skip_verify,omitempty"`
+}
+
+// Transport returns the transport the server connects over: its type, or when
+// none is set, "http" for a server with a URL and "stdio" for one with a
+// command. It returns "" for a server with neither, which cannot connect.
+func (s MCPServerConfig) Transport() string {
+	if s.Type != "" {
+		return s.Type
+	}
+	if s.URL != "" {
+		return "http"
+	}
+	if s.Command != "" {
+		return "stdio"
+	}
+	return ""
 }
 
 // DefaultMCPLivenessProbeSeconds is the default interval of the per-server
@@ -254,7 +275,7 @@ type MCPHostConfig struct {
 	// — per-agent execution gating still applies on top at tools/call. Each entry
 	// is matched by MatchVisibility: equality-or-prefix after collapsing
 	// underscores and stripping a leading mcp_, so "file"/"session_info" catch
-	// local tools and "fusion"/"fusion_wxca" catch upstream MCP tools (no mcp_
+	// local tools and "fusion"/"fusion_metar" catch upstream MCP tools (no mcp_
 	// prefix or glob needed). "*" exposes everything; empty means "*" — every
 	// tool an agent is allowed is listed (mcpVisibilityList in
 	// internal/gateway/mcp_host.go), with per-agent gating still applied on

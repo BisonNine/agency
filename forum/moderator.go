@@ -175,13 +175,13 @@ func (c *forumController) writePreviousDecisions(b *strings.Builder, layerID str
 	if len(prev) == 0 {
 		return
 	}
-	fmt.Fprintf(b, "\n%s\n", headingDecisions)
+	fmt.Fprintf(b, "\n%s\n%s\n", headingDecisions, previousDecisionsTask)
 	for _, d := range prev {
 		data, err := json.Marshal(d.Decision)
 		if err != nil {
 			continue
 		}
-		fmt.Fprintf(b, "\n### After round %d\n%s\n", d.Round, fence("json", string(data)))
+		fmt.Fprintf(b, "\n### After round %d\n%s\n", d.Round, c.host.wrapUntrusted(sourceOwnReply, string(data)))
 	}
 }
 

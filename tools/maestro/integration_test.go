@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"go.bison9.com/agent/toolkit"
+	"go.bison9.com/agent/toolkit/untrusted"
 
 	"go.bison9.com/agency/config"
 	"go.bison9.com/agency/global"
@@ -82,6 +83,7 @@ type maestroHarness struct {
 	runner *scriptedRunner
 	ws     string
 	mount  string
+	cfg    *config.Config
 }
 
 func newMaestroHarness(t *testing.T) *maestroHarness {
@@ -91,6 +93,13 @@ func newMaestroHarness(t *testing.T) *maestroHarness {
 
 // newMaestroHarnessWith is newMaestroHarness with a caller-chosen maestro block.
 func newMaestroHarnessWith(t *testing.T, mc *config.MaestroConfig) *maestroHarness {
+	t.Helper()
+	return buildMaestroHarness(t, mc, nil)
+}
+
+// buildMaestroHarness is newMaestroHarnessWith with the agent loop's late-result
+// delivery (ToolDeps.ResultCallback) when cb is set.
+func buildMaestroHarness(t *testing.T, mc *config.MaestroConfig, cb resultDeliverFunc) *maestroHarness {
 	t.Helper()
 	ws := t.TempDir()
 	mount := filepath.Join(t.TempDir(), "standards")
@@ -110,11 +119,12 @@ func newMaestroHarnessWith(t *testing.T, mc *config.MaestroConfig) *maestroHarne
 	runner := &scriptedRunner{}
 
 	built := tools.NamespacedProvider("maestro", GlobalProvider).Build(tools.ToolDeps{
-		Cfg:       cfg,
-		AgentCfg:  &cfg.Agents.List[0],
-		AgentID:   "alice",
-		Workspace: ws,
-		Spawn:     runner,
+		Cfg:            cfg,
+		AgentCfg:       &cfg.Agents.List[0],
+		AgentID:        "alice",
+		Workspace:      ws,
+		Spawn:          runner,
+		ResultCallback: cb,
 	})
 	if len(built) == 0 {
 		t.Fatal("no maestro tools built")
@@ -130,7 +140,7 @@ func newMaestroHarnessWith(t *testing.T, mc *config.MaestroConfig) *maestroHarne
 			waitIdle(t, e.runner)
 		}
 	})
-	h := &maestroHarness{t: t, tools: map[string]toolkit.Tool{}, runner: runner, ws: ws, mount: mount}
+	h := &maestroHarness{t: t, tools: map[string]toolkit.Tool{}, runner: runner, ws: ws, mount: mount, cfg: cfg}
 	for _, tl := range built {
 		h.tools[tl.Name()] = tl
 	}
@@ -190,10 +200,20 @@ func (h *maestroHarness) callCtx(ctx context.Context, name string, args map[stri
 	return res.ForLLM
 }
 
+// callJSON calls a tool whose result is JSON. Maestro returns a result that
+// holds other models' or files' text as one untrusted block around the JSON;
+// it is unwrapped first, and must not be wrapped twice.
 func (h *maestroHarness) callJSON(name string, args map[string]any) map[string]any {
 	h.t.Helper()
+	text := h.call(name, args, false)
+	if inner, ok := untrusted.Unwrap(text); ok {
+		if _, nested := untrusted.Unwrap(inner); nested {
+			h.t.Fatalf("%s: result wrapped twice: %s", name, text)
+		}
+		text = inner
+	}
 	var out map[string]any
-	if err := json.Unmarshal([]byte(h.call(name, args, false)), &out); err != nil {
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
 		h.t.Fatalf("%s: not JSON: %v", name, err)
 	}
 	return out

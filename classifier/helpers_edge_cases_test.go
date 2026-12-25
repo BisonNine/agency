@@ -268,7 +268,7 @@ func TestHostDefaults(t *testing.T) {
 	if got := h.ceilings(); got != (Ceilings{}) {
 		t.Errorf("ceilings() with none = %+v", got)
 	}
-	if got := h.wrapUntrusted("x"); got != "x" {
+	if got := h.wrapUntrusted("a source", "x"); got != "x" {
 		t.Errorf("wrapUntrusted with none = %q", got)
 	}
 	if got := ClassifierID(context.Background()); got != "" {

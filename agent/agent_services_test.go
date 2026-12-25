@@ -184,9 +184,10 @@ func TestAgentServices_CreateFresh(t *testing.T) {
 	reg := al.GetRegistry()
 	alice := newAgentServices(al, "alice")
 
-	// The model must be one of the caller's own (alpha, beta); gamma is only
-	// bob's default.
-	for _, model := range []string{"", "  ", "gamma", "nope"} {
+	// The model must be one of the caller's own (alpha, beta), by name; gamma
+	// is only bob's default, and beta-wire is beta's provider API model
+	// string, which never selects a model.
+	for _, model := range []string{"", "  ", "gamma", "nope", "beta-wire", "BETA-WIRE"} {
 		if _, err := alice.CreateFresh(model); err == nil {
 			t.Fatalf("CreateFresh(%q) succeeded; want refused (no model / not alice's)", model)
 		}
@@ -223,7 +224,7 @@ func TestAgentServices_CreateFresh(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			id, err := alice.CreateFresh("beta-wire", tc.opts...)
+			id, err := alice.CreateFresh(" Beta ", tc.opts...)
 			if err != nil {
 				t.Fatalf("CreateFresh: %v", err)
 			}

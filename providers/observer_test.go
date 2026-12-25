@@ -20,6 +20,7 @@ import (
 	"go.bison9.com/agent/models/modelstest"
 	"go.bison9.com/agent/modelspec"
 	"go.bison9.com/agent/spawnllm"
+	"go.bison9.com/agent/spawnllm/common"
 
 	"go.bison9.com/agency/alerts"
 	"go.bison9.com/agency/config"
@@ -309,5 +310,39 @@ func TestModelAlerts_NoAlerterIsFine(t *testing.T) {
 	r.fail(t, "openai", spawnllm.FailoverAuth)
 	if info, _ := r.cat.Get("m@openai"); info.Health.Available {
 		t.Fatal("model should be parked")
+	}
+}
+
+// A sole model that keeps timing out is still called (a last resort), its
+// park escalates as any failure's does, and it alerts once, when settled,
+// with no HTTP status in the text; the next timeouts are held.
+func TestModelAlerts_RepeatedTimeoutsOfASoleModel(t *testing.T) {
+	r := newAlertRig(t)
+	timeout := func() {
+		t.Helper()
+		r.client.Script("m", modelstest.Fail(&common.IdleTimeoutError{Limit: 300 * time.Second}))
+		_, err := ModelSet(r.cat, "m@openai").Begin(models.Chat).Chat(context.Background(),
+			accounting.Identity{Agent: "alice", Name: "Alice", BillingCode: "default"}, models.Request{})
+		if err == nil {
+			t.Fatal("a timed-out call succeeded")
+		}
+	}
+	for range 3 {
+		timeout()
+	}
+	if got := r.rec.got(); len(got) != 0 {
+		t.Fatalf("alerted before the escalation steps were used up: %+v", got)
+	}
+	if n := len(r.client.Calls()); n != 3 {
+		t.Fatalf("the sole model was called %d times, want 3 (each call a last resort)", n)
+	}
+	timeout()
+	timeout()
+	got := r.rec.got()
+	if len(got) != 1 || got[0].Title != alertModelParked {
+		t.Fatalf("want one parked alert, got %+v", got)
+	}
+	if want := "openai/m parked for 10m0s after 4 consecutive failure(s): timeout"; got[0].Description != want {
+		t.Fatalf("description = %q, want %q", got[0].Description, want)
 	}
 }

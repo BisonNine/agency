@@ -10,10 +10,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.bison9.com/agency/config"
 )
 
 func TestCollectExternal_MCPServers(t *testing.T) {
 	cfg, env := fixtureConfig(t)
+	cfg.Tools.MCP.Servers["selfsigned"] = config.MCPServerConfig{
+		Type: "http", URL: "https://bob.example/mcp", TLSSkipVerify: true,
+	}
 	s := collectExternal(t.Context(), cfg, env)
 	tb := findTable(t, s, "MCP servers (tools.mcp.servers)")
 
@@ -38,9 +43,38 @@ func TestCollectExternal_MCPServers(t *testing.T) {
 	if local[5] != "(no agent)" {
 		t.Errorf("local agents = %q", local[5])
 	}
+	_, unchecked := findRow(t, tb, "selfsigned")
+	if unchecked[2] != "http, certificate check off" {
+		t.Errorf("selfsigned transport = %q", unchecked[2])
+	}
 	txt := tableText(tb)
 	if strings.Contains(txt, secretHeader) || strings.Contains(txt, secretMCPEnv) {
 		t.Error("MCP header or env value leaked")
+	}
+}
+
+// Check Up shows the transport the connection really uses: a server with a
+// URL and no type connects over http, and the certificate switch is named only
+// for a server that connects over a URL.
+func TestCollectExternal_MCPServerTransport(t *testing.T) {
+	cfg, env := fixtureConfig(t)
+	cfg.Tools.MCP.Servers["untyped"] = config.MCPServerConfig{URL: "https://alice.example/mcp"}
+	cfg.Tools.MCP.Servers["untypedcmd"] = config.MCPServerConfig{Command: "npx"}
+	cfg.Tools.MCP.Servers["sse"] = config.MCPServerConfig{Type: "sse", URL: "https://bob.example/sse", TLSSkipVerify: true}
+	cfg.Tools.MCP.Servers["stalecert"] = config.MCPServerConfig{Type: "stdio", Command: "npx", TLSSkipVerify: true}
+	cfg.Tools.MCP.Servers["empty"] = config.MCPServerConfig{}
+	tb := findTable(t, collectExternal(t.Context(), cfg, env), "MCP servers (tools.mcp.servers)")
+
+	for name, want := range map[string]string{
+		"untyped":    "http",
+		"untypedcmd": "stdio",
+		"sse":        "sse, certificate check off",
+		"stalecert":  "stdio",
+		"empty":      none,
+	} {
+		if _, r := findRow(t, tb, name); r[2] != want {
+			t.Errorf("%s transport = %q, want %q", name, r[2], want)
+		}
 	}
 }
 

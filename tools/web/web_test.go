@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.bison9.com/agency/global"
 	"go.bison9.com/agency/logger"
 )
 
@@ -211,7 +212,7 @@ func TestWebTool_WebFetch_Truncation(t *testing.T) {
 
 	// ForLLM should contain truncated content (not the full 20000 chars)
 	resultMap := make(map[string]any)
-	if err := json.Unmarshal([]byte(untrustedBody(t, result.ForLLM)), &resultMap); err != nil {
+	if err := json.Unmarshal([]byte(untrustedBody(t, global.SourceWebPage, result.ForLLM)), &resultMap); err != nil {
 		t.Fatalf("ForLLM is not JSON: %v", err)
 	}
 	if text, ok := resultMap["text"].(string); ok {

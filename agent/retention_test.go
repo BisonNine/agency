@@ -15,6 +15,8 @@ import (
 	"go.bison9.com/agent/ctxengine/memory"
 	"go.bison9.com/agent/ctxengine/session"
 	"go.bison9.com/agent/spawnllm"
+
+	"go.bison9.com/agency/internal/todolist"
 )
 
 // seedRetentionArchive writes one message to key's archive through the real
@@ -271,5 +273,34 @@ func TestReleaseSession(t *testing.T) {
 	}
 	if !buildingCM.closed.Load() || tl.al.sessionOpen(ag.ID, building) {
 		t.Fatal("session not released once the slot was free")
+	}
+}
+
+// TestPruneSessions_RemovesTheTaskList: a conversation's task list
+// (session_todo) goes with its archive, and the list of a conversation that
+// is kept stays.
+func TestPruneSessions_RemovesTheTaskList(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "sessions")
+	now := time.Now()
+	const oldKey, newKey = "agent:alice:telegram:direct:1", "agent:alice:telegram:direct:2"
+	seedRetentionArchive(t, dir, oldKey, now.Add(-40*24*time.Hour), false)
+	seedRetentionArchive(t, dir, newKey, now.Add(-2*24*time.Hour), false)
+	items := []todolist.Item{{Text: "Run the tests", Status: todolist.Pending}}
+	for _, key := range []string{oldKey, newKey} {
+		if err := todolist.Save(dir, key, items, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rep := pruneSessions(dir, nil, now, 30, nil)
+
+	if !slices.Equal(rep.deleted, []string{oldKey}) || len(rep.errors) != 0 {
+		t.Fatalf("deleted %v (errors %v), want [%s]", rep.deleted, rep.errors, oldKey)
+	}
+	if _, err := os.Stat(todolist.Path(dir, oldKey)); !os.IsNotExist(err) {
+		t.Fatalf("the deleted conversation's task list is still on disk: %v", err)
+	}
+	if got, err := todolist.Load(dir, newKey); err != nil || !slices.Equal(got, items) {
+		t.Fatalf("the kept conversation's task list = %+v, %v", got, err)
 	}
 }
