@@ -29,7 +29,7 @@ The `agent_spawn` tool takes:
 | Argument | Meaning |
 |---|---|
 | `task` | The instructions for the sub-agent (required). |
-| `mode` | `callback` (default): run in the background and notify the agent when done. `wait`: run to the end and return the result directly. |
+| `mode` | `callback` (default): run in the background and notify the agent when done. `wait`: run to the end before the call returns. Either way the agent gets a notice naming the result file, `tasks/<uuid>-results.json`, and reads the sub-agent's output there; it is never returned inline. |
 | `name` | A short label for the task; required in `callback` mode. |
 | `agent_id` | Another agent to copy instead of itself; needs `allow_agents`. |
 | `model` | One of the copied agent's sub-agent models to run instead of the first one, by its name or its [id](../providers/concepts.md#model-ids), never by the provider's API model string (the model entry's `model`). A model it can't use is refused, listing the id and name of each one it can. `agent_models` lists them beforehand (see below). |
