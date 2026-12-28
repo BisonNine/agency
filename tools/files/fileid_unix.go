@@ -8,8 +8,8 @@
 package files
 
 import (
+	"fmt"
 	"os"
-	"strconv"
 	"syscall"
 )
 
@@ -20,5 +20,5 @@ func fileID(info os.FileInfo) string {
 	if !ok {
 		return ""
 	}
-	return "id:" + strconv.FormatUint(uint64(st.Dev), 10) + ":" + strconv.FormatUint(uint64(st.Ino), 10) //nolint:unconvert // Dev and Ino differ in width across unix platforms
+	return fmt.Sprintf("id:%d:%d", st.Dev, st.Ino)
 }
