@@ -61,6 +61,10 @@ type SubagentManager struct {
 	// the host offers none.
 	taskRunner TaskModelRunner
 
+	// taskFiles reads the files a sub-agent's task takes (agent_spawn's
+	// files without a kind); nil: such a spawn is refused.
+	taskFiles TaskFileReader
+
 	// billing is the billing code of the work spawning on a context (the
 	// host's resolver); nil: the inherited code on the context, else the
 	// default.
@@ -105,6 +109,9 @@ type SubagentManagerConfig struct {
 	Alerter alerter.Alerter
 	// TaskRunner runs task-model calls (agent_spawn with a kind).
 	TaskRunner TaskModelRunner
+	// TaskFiles reads the files a sub-agent's task takes (agent_spawn's
+	// files without a kind). Nil: such a spawn is refused.
+	TaskFiles TaskFileReader
 	// ShuttingDown reports that the process is stopping: a wait task whose
 	// turn stops waiting then is cancelled, not detached (the turn is
 	// replayed on restart). Nil: never.
@@ -179,6 +186,7 @@ func NewSubagentManager(cfg SubagentManagerConfig) *SubagentManager {
 		workerModelsSet:   cfg.WorkerModelsSet,
 		runFull:           cfg.RunFull,
 		taskRunner:        cfg.TaskRunner,
+		taskFiles:         cfg.TaskFiles,
 		billing:           cfg.Billing,
 		origin:            cfg.Origin,
 		config:            cfg.Config,
@@ -281,7 +289,7 @@ func (sm *SubagentManager) SpawnCallback(
 	cb toolkit.AsyncCallback,
 	parentDepth int,
 ) (string, error) {
-	return sm.spawnCallback(context.Background(), spawnOrigin{depth: parentDepth}, task, name, agentID, originChannel, originChatID, model, characterCard, media, cb)
+	return sm.spawnCallback(context.Background(), spawnOrigin{depth: parentDepth}, task, name, agentID, originChannel, originChatID, model, characterCard, media, nil, cb)
 }
 
 // spawnOrigin is what a task takes from the turn that starts it: its
@@ -338,12 +346,13 @@ func (sm *SubagentManager) billingOf(ctx context.Context) string {
 	return global.DefaultBilling
 }
 
-// spawnCallback is SpawnCallback for a task started from origin.
+// spawnCallback is SpawnCallback for a task started from origin; files are
+// the launcher's files added to the task (see taskWithFiles).
 func (sm *SubagentManager) spawnCallback(
 	ctx context.Context,
 	origin spawnOrigin,
 	task, name, agentID, originChannel, originChatID, model, characterCard string,
-	media []string,
+	media, files []string,
 	cb toolkit.AsyncCallback,
 ) (string, error) {
 	if strings.TrimSpace(task) == "" {
@@ -361,6 +370,7 @@ func (sm *SubagentManager) spawnCallback(
 		Model:         model,
 		CharacterCard: characterCard,
 		Media:         media,
+		Files:         files,
 		Channel:       originChannel,
 		ChatID:        originChatID,
 		Status:        StatusRunning,
@@ -801,6 +811,17 @@ func (sm *SubagentManager) Run(
 	media []string,
 	onDetach toolkit.AsyncCallback,
 ) (*toolkit.Result, error) {
+	return sm.run(ctx, task, label, agentID, channel, chatID, model, characterCard, media, nil, onDetach)
+}
+
+// run is Run with files, the launcher's files added to the task (see
+// taskWithFiles).
+func (sm *SubagentManager) run(
+	ctx context.Context,
+	task, label, agentID, channel, chatID, model, characterCard string,
+	media, files []string,
+	onDetach toolkit.AsyncCallback,
+) (*toolkit.Result, error) {
 	if strings.TrimSpace(task) == "" {
 		return nil, errors.New("task is required")
 	}
@@ -825,6 +846,7 @@ func (sm *SubagentManager) Run(
 		Model:         model,
 		CharacterCard: characterCard,
 		Media:         media,
+		Files:         files,
 		Channel:       channel,
 		ChatID:        chatID,
 		Status:        StatusRunning,

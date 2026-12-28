@@ -239,6 +239,7 @@ func (al *AgentLoop) newSpawner(
 		RunFull:           al.runSubagentTask,
 		Alerter:           al.Alerter(),
 		TaskRunner:        &taskModelHost{al: al, clone: cloneMarker(currentAgent), id: currentAgent.Identity(), ownModels: selfCandidates},
+		TaskFiles:         &taskFileHost{al: al},
 		Billing: func(ctx context.Context) string {
 			return al.billingFor(ctx, currentAgent, "")
 		},

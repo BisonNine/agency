@@ -132,6 +132,13 @@ func (r *Reader) ReadFileLimit(path string, limit int) (data []byte, more bool, 
 	return data, false, nil
 }
 
+// Untrusted reports whether the file tools would mark what they read at
+// path (workspace-relative or absolute) as untrusted content: a file in
+// tmp/, tasks/, forums/ or files/tool-output/, or outside the workspace.
+func (r *Reader) Untrusted(path string) bool {
+	return untrustedReadPath(r.workspace, r.allow, path)
+}
+
 // Resolve returns the absolute host path of ref (workspace-relative, such as
 // "maestro/x.md", or absolute) when the agent may read it through the file
 // tools, and an error otherwise (or when it does not exist).

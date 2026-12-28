@@ -59,6 +59,19 @@ A cancelled task's status is `cancelled` and it sends no result. What it had wri
 
 [Maestro](../maestro.md) tasks also run as sub-agents of the agent that dispatches them.
 
+## Giving a sub-agent files
+
+A sub-agent starts with only the task it is given. When the task needs the content of files, Alice does not have to read them and copy the text into the task: `agent_spawn` takes `files`, a list of up to 10 paths in her folder, such as `files/brief.md`, and Agency adds each file's content to the task under its path. Several sub-agents given the same list start with the same text.
+
+- The files must be text files inside Alice's `files/` folder. A link that leads out of `files/` is refused.
+- They are read with Alice's permission, so Alice needs a file-reading tool. A sub-agent of another agent (`agent_id`) receives the content even though it cannot open Alice's files itself.
+- Each file may hold 256 KB, and all of them together 1 MB.
+- A file that is missing, is not text, is too large or is outside `files/` refuses the spawn, and Alice is told which file.
+- The files are read when the sub-agent starts. A background task that is relaunched after a restart reads them again as they are then, and fails if one can no longer be used.
+- A file under `files/tool-output/` is passed to the sub-agent as untrusted content, as the file tools pass it.
+
+With `kind`, `files` are a task model's inputs instead (see [Task models](../providers/task-models.md#agents-using-task-models)). Maestro tasks and messages to other agents do not take files.
+
 ## Sub-agent models
 
 **Sub-Agent models (tried in order)** on the agent's card (`subagents.models`) is the model chain its sub-agents run on. A sub-agent starts on the first worker model and falls back along the list; a `model` given to `agent_spawn` must be one of them, and a sub-agent of another agent (`agent_id`) uses that agent's worker models. Maestro tasks follow the same rule.

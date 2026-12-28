@@ -77,7 +77,8 @@ type TaskRecord struct {
 	SpawnDepth int `json:"spawn_depth,omitempty"`
 	// Kind is set for a task-model call (text, image, tts, stt) instead of
 	// a sub-agent; Task is then its prompt and Files, Voice, Format and
-	// Output its other arguments.
+	// Output its other arguments. Without a Kind, Files are the launcher's
+	// files added to the sub-agent's task, read at each launch.
 	Kind   string   `json:"kind,omitempty"`
 	Files  []string `json:"files,omitempty"`
 	Voice  string   `json:"voice,omitempty"`

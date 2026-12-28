@@ -57,7 +57,7 @@ func TestBlankTaskRefused(t *testing.T) {
 	if _, err := sm.Run(ctx, " ", "", "", "", "", "", "", nil, nil); err == nil || err.Error() != "task is required" {
 		t.Errorf("Run: %v", err)
 	}
-	if _, err := sm.spawnCallback(ctx, spawnOrigin{}, "\n", "n", "", "", "", "", "", nil, nil); err == nil || err.Error() != "task is required" {
+	if _, err := sm.spawnCallback(ctx, spawnOrigin{}, "\n", "n", "", "", "", "", "", nil, nil, nil); err == nil || err.Error() != "task is required" {
 		t.Errorf("spawnCallback: %v", err)
 	}
 }

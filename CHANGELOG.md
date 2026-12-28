@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.6.15]
+
+### Added
+
+- **`agent_spawn` takes `files` for a sub-agent.** Without `kind`, `files`
+  (up to 10 workspace paths, such as `files/brief.md`) names text files in the
+  spawning agent's `files/` folder, and their content is added to the
+  sub-agent's task, each under its path. The spawning agent no longer has to
+  read the files and copy them into `task`, and several sub-agents given the
+  same list get the same text. The files are read with the spawning agent's
+  file permission (it needs a file-reading tool), so a sub-agent of another
+  agent (`agent_id`) receives content it could not open itself. Each file may
+  hold 256 KB and all together 1 MB. A file that is missing, is not text, is
+  too large, or is outside `files/` (a link leading out included) refuses the
+  spawn and names the file. The files are read when the sub-agent starts; a
+  background task relaunched after a restart reads them again, and fails with
+  the file's name if one can no longer be used. A file under
+  `files/tool-output/` is passed as untrusted content, as the file tools pass
+  it. With `kind`, `files` works as before.
+
+### Changed
+
+- `agent_spawn` without `kind` used to refuse `files` with "files, voice and
+  format are for task models: give kind too." It now refuses only `voice` and
+  `format`, with "voice and format are for task models: give kind too."
+
 ## [0.6.14]
 
 ### Updated

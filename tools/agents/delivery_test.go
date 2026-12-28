@@ -145,7 +145,7 @@ func TestComplete_ResultOwedUntilStored(t *testing.T) {
 				ctx = tools.CallContext(ctx, tc.channel, "42")
 			}
 			got := make(chan context.Context, 1)
-			id, err := mgr.spawnCallback(ctx, mgr.originOf(ctx), "work", "job", "", tc.channel, "42", "", "", nil,
+			id, err := mgr.spawnCallback(ctx, mgr.originOf(ctx), "work", "job", "", tc.channel, "42", "", "", nil, nil,
 				func(cbCtx context.Context, _ *toolkit.Result) { got <- cbCtx })
 			if err != nil {
 				t.Fatal(err)
@@ -267,7 +267,7 @@ func TestSupervise_NoRedeliveryOfResultHandedOnHere(t *testing.T) {
 	mgr, ws := newTestManager(t)
 	ctx := tools.CallContext(context.Background(), "telegram", "42")
 	done := make(chan struct{})
-	id, err := mgr.spawnCallback(ctx, mgr.originOf(ctx), "work", "job", "", "telegram", "42", "", "", nil,
+	id, err := mgr.spawnCallback(ctx, mgr.originOf(ctx), "work", "job", "", "telegram", "42", "", "", nil, nil,
 		func(context.Context, *toolkit.Result) { close(done) })
 	if err != nil {
 		t.Fatal(err)

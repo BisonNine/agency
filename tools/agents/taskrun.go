@@ -199,13 +199,23 @@ func (sm *SubagentManager) runRecord(ctx context.Context, tr *taskRun, resumed b
 		return
 	}
 
-	taskText := rec.Task
-	if resumed {
-		taskText = interruptionNote + "\n\n" + rec.Task
-	}
 	if sm.runFull == nil {
 		sm.complete(ctx, tr, func() *toolkit.Result { return sm.recordResults(rec, "", 0, errRunnerNotConfigured()) }, "", nil)
 		return
+	}
+	// The launcher's files are read now, at each launch: a relaunch gets
+	// them as they are then, and fails when one can no longer be used.
+	taskFiles, err := sm.readTaskFiles(rec.Files)
+	if err != nil {
+		logger.WarnCF("subagent", "subagent.run.failed", map[string]any{
+			"uuid": rec.UUID, "name": rec.Name, "agent": sm.targetAgent(rec.AgentID), "mode": h.Info().Mode, "error": err.Error(),
+		})
+		sm.complete(ctx, tr, func() *toolkit.Result { return sm.recordResults(rec, "", 0, err) }, "", nil)
+		return
+	}
+	taskText := taskWithFiles(rec.Task, taskFiles)
+	if resumed {
+		taskText = interruptionNote + "\n\n" + taskText
 	}
 
 	// Run a temporary clone of the agent; it is deleted once the result has

@@ -390,6 +390,23 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   session's archive is deleted (`pruneSessions`, the single-shot eviction,
   `internal/sessions` erase). Session-scoped: a call with no conversation (a service
   token) is refused. Not in **Default tools**.
+- **Sub-agent task files** (`tools/agents/taskfiles.go`, `agent/task_files.go`;
+  `manual/agents/subagents.md`): `agent_spawn`'s `files` without a `kind` are the
+  spawning agent's text files added to the worker's task. The paths are kept in
+  `TaskRecord.Files` (never the content) and read by `runRecord` at every launch,
+  a relaunch included, through `SubagentManagerConfig.TaskFiles`
+  (`TaskFileReader`; the host's `taskFileHost`): the owner's file permission as
+  for a task model's inputs (`toolsmsg.CanReadFiles`, `OpenReadable` on a
+  `files.Reader`), then text only (UTF-8, no NUL), inside the workspace's
+  `files/` with links resolved (`TaskFilesDir`), `MaxTaskFileBytes` each and
+  `MaxTaskFilesBytes` together, refused rather than cut. `Spawner.Spawn` reads
+  once before launching, so a file that can't be used refuses the spawn; a
+  failure at launch ends the task in an error. `taskWithFiles` writes the task,
+  Agency's sentence (`taskFilesIntro`) and each file under its path; a file the
+  file tools would mark (`files.Reader.Untrusted`, in practice
+  `files/tool-output/`) is an `untrusted.Wrap` block. A targeted spawn reads the
+  caller's files, not the target's. `SubagentManager.Run`, `SpawnCallback` and
+  `RunSync` (Maestro) take no files.
 - **Human agents** (`config/human.go`, `providers/human.go`, `agent/human.go`; `manual/agents/human-agents.md`): an agent whose model (matched by `model_name`) is on a provider with protocol `human` represents a person. It takes work only from asks: turns on `constants.AgentMessageChannel` with `reply_required`; the reply goes back to the asker through `runTurn`'s ask path; `runHumanTurn` drops anything else (a person writing to it is told "Bob only answers questions from agents."; device agent lists leave it out), and cron (`tools/schedule`) and `HandleExternalMessage` (`ErrHumanAgent`) refuse it at the source. An ask posts the latest user message to the agent's one default-binding chat (`CronTarget`) and returns the person's next text there (`askHuman`: one request per agent at a time, the timeout runs from posting and never outlasts the asker's deadline (`askRegistry.wait`), a request whose asker stops waiting is withdrawn in the chat and an answer that reaches no asker is acknowledged (`humanAnswerUnused`), while it waits the asker has lent its slot and the asked turn holds none (`turnSlot`), `/cancel` → `tools.OutcomePersonCancelled`, a request the channel could not post ends at once with `tools.OutcomePersonUnreachable` and a line from the channel's reason (`humanUnreachableError`: "Bob's chat is not set up." / "is unavailable." / "Bob's device is offline." / "Bob's chat can't be reached." / "Couldn't reach Bob's chat."), shutdown → cancelled and withdrawn, never replayed); nothing else of the turn runs, so no model sees the conversation (no tools at all, no cogmem, empty summarization chain, no vision or transcription). The person's chat is handled before any session: `Run` → `dispatchInbound` takes text answers in arrival order (`takeHumanAnswer`, the only place an answer is taken; it clears typing/placeholder via `channels.Manager.DismissInbound` in the background), `processSessionMessage` → `handleHumanChat` does the rest (only `/` is a command there; "Nothing is waiting for your answer.", "That request has already timed out.", "That request was withdrawn.", "Please answer with text.", "Bob is not running." for a set-aside agent, whose chat is known from config). `config.HumanProblems` is the rule set (only that model; exactly one binding, its default, naming one chat no other agent is bound to; never the default agent; a human model never a default/summarization/task/sub-agent model and its name never another model's): `Store.Update` refuses new violations except a missing chat, `runtimeConfig` and `agency agent` set violators aside (`PruneHumanProblems`), `GET /api/agents/human` feeds the Agents card notes and the System/Models page notes. The default agent (routing and agentreg) skips human agents; agentreg refuses cloning one or a temporary agent on a human model (`agentreg.ErrHuman`).
 - **Character cards** (`ccv3/`; `manual/agents/character-cards.md`):
   Character Card V3 documents in one library, `<AGENCY_HOME>/cards/<id>.json`

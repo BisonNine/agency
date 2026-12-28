@@ -53,7 +53,9 @@ const spawnToolDescription = "Spawn a subagent to handle a task, or, with 'kind'
 	"'wait' runs it to completion and returns the result immediately. Callback mode requires 'name', a short " +
 	"identifier for the task. 'media' attaches media:// refs (from '[attachment ref(s): …]' markers in the " +
 	"conversation) to the subagent's initial message — useful to hand an image you cannot view to a vision-capable " +
-	"agent or model for analysis. If your turn is interrupted while it waits, the task goes on and its result " +
+	"agent or model for analysis. Without 'kind', 'files' adds text files from your files/ folder to the subagent's " +
+	"task, each under its path: name them there instead of reading them yourself and copying their text into 'task'. " +
+	"If your turn is interrupted while it waits, the task goes on and its result " +
 	"arrives later as a background result."
 
 func spawnToolSchema() map[string]any {
@@ -99,7 +101,7 @@ func spawnToolSchema() map[string]any {
 				"type":        "array",
 				"items":       map[string]any{"type": "string"},
 				"maxItems":    MaxTaskFiles,
-				"description": "With kind: workspace paths of input files (text to use, images to edit, the audio to transcribe), as the file tools take them. You must be allowed to read them.",
+				"description": "Workspace paths of input files, as the file tools take them (such as files/brief.md). You must be allowed to read them. With kind: text to use, images to edit, the audio to transcribe. Without kind: text files inside your files/ folder, whose content is added to the subagent's task as it is when the subagent starts; each at most 256 KB, 1 MB together. A file that can't be used refuses the spawn.",
 			},
 			"output": map[string]any{
 				"type":        "string",
@@ -372,7 +374,8 @@ func parseMediaArg(v any) ([]string, string) {
 	return out, ""
 }
 
-// MaxTaskFiles is the most input files one task-model call takes.
+// MaxTaskFiles is the most files one spawn takes: a task-model call's
+// inputs, or the files added to a sub-agent's task.
 const MaxTaskFiles = 10
 
 // parseFilesArg reads the tool's "files" argument (workspace paths).

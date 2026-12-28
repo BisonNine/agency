@@ -97,8 +97,8 @@ func (s *Spawner) Spawn(ctx context.Context, req global.SpawnRequest) (*toolspec
 	if strings.TrimSpace(req.Output) != "" {
 		return &toolspec.Result{IsError: true, ForLLM: OutputKindsRefusal}, nil
 	}
-	if len(req.Files) > 0 || req.Voice != "" || req.Format != "" {
-		return &toolspec.Result{IsError: true, ForLLM: "files, voice and format are for task models: give kind too."}, nil
+	if req.Voice != "" || req.Format != "" {
+		return &toolspec.Result{IsError: true, ForLLM: "voice and format are for task models: give kind too."}, nil
 	}
 	if strings.TrimSpace(req.Task) == "" {
 		return &toolspec.Result{IsError: true, ForLLM: "task is required and must be a non-empty string"}, nil
@@ -123,6 +123,12 @@ func (s *Spawner) Spawn(ctx context.Context, req global.SpawnRequest) (*toolspec
 		return &toolspec.Result{IsError: true, ForLLM: fmt.Sprintf("Character card %q does not exist.", card)}, nil
 	}
 
+	// Files are the caller's, added to the worker's task: checked now, so a
+	// file that can't be used refuses the spawn, and read again at launch.
+	if _, err := s.mgr.readTaskFiles(req.Files); err != nil {
+		return &toolspec.Result{IsError: true, ForLLM: err.Error(), Err: toolkit.Refusal(err)}, nil
+	}
+
 	channel := req.Channel
 	if channel == "" {
 		channel = "cli"
@@ -134,7 +140,7 @@ func (s *Spawner) Spawn(ctx context.Context, req global.SpawnRequest) (*toolspec
 
 	switch req.Mode {
 	case global.SpawnAndWait:
-		res, err := s.mgr.Run(ctx, req.Task, req.Label, req.TargetAgentID, channel, chatID, req.Model, strings.TrimSpace(req.CharacterCard), req.Media, onResultCallback(req.OnResult))
+		res, err := s.mgr.run(ctx, req.Task, req.Label, req.TargetAgentID, channel, chatID, req.Model, strings.TrimSpace(req.CharacterCard), req.Media, req.Files, onResultCallback(req.OnResult))
 		if err != nil {
 			return &toolspec.Result{IsError: true, ForLLM: fmt.Sprintf("subagent execution failed: %v", err)}, nil
 		}
@@ -148,7 +154,7 @@ func (s *Spawner) Spawn(ctx context.Context, req global.SpawnRequest) (*toolspec
 		if name == "" {
 			return &toolspec.Result{IsError: true, ForLLM: "name is required for callback mode (a short identifier for the task)"}, nil
 		}
-		id, err := s.mgr.spawnCallback(ctx, s.mgr.originOf(ctx), req.Task, name, req.TargetAgentID, channel, chatID, req.Model, strings.TrimSpace(req.CharacterCard), req.Media, onResultCallback(req.OnResult))
+		id, err := s.mgr.spawnCallback(ctx, s.mgr.originOf(ctx), req.Task, name, req.TargetAgentID, channel, chatID, req.Model, strings.TrimSpace(req.CharacterCard), req.Media, req.Files, onResultCallback(req.OnResult))
 		if err != nil {
 			return &toolspec.Result{IsError: true, ForLLM: fmt.Sprintf("failed to spawn subagent: %v", err)}, nil
 		}

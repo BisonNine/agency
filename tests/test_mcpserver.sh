@@ -826,6 +826,11 @@ else
     if grep -qw "agent_spawn" <<<"$LIST_OUT"; then
         run_test_err_msg_auth "4b.9 agent_spawn kind — refused without a task-model grant" \
             "agent_spawn" '{"kind":"text","task":"probe","mode":"wait"}' "is not allowed to use task models for text"
+        # agent_spawn with files and no kind adds the agent's own files to
+        # the sub-agent's task; a file that does not exist refuses the spawn
+        # before any worker runs.
+        run_test_err_msg_auth "4b.9b agent_spawn files — a missing file refuses the spawn" \
+            "agent_spawn" '{"task":"probe","mode":"wait","files":["files/no-such-task-file.md"]}' "you can't read it, or it does not exist"
     else
         echo "  4b.9 agent_spawn not registered on this host (skipped)"
     fi
