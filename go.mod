@@ -4,14 +4,14 @@ go 1.27.5
 
 require (
 	github.com/a3tai/openclaw-go v1.20260325.0
-	github.com/adhocore/gronx v1.20.17
-	github.com/bmatcuk/doublestar/v4 v4.10.7
+	github.com/adhocore/gronx v1.20.18
+	github.com/bmatcuk/doublestar/v4 v4.10.9
 	github.com/bwmarrin/discordgo v0.29.0
 	github.com/caarlos0/env/v11 v11.4.2
 	github.com/ergochat/readline v0.1.3
 	github.com/go-git/go-git/v5 v5.19.5
 	github.com/go-pdf/fpdf v0.9.0
-	github.com/gomarkdown/markdown v0.0.0-20261220192338-9821ae84f0d4
+	github.com/gomarkdown/markdown v0.0.0-20261227231109-59453900a357
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/h2non/filetype v1.1.3
@@ -41,7 +41,7 @@ require (
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
-	github.com/bytedance/gopkg v0.1.4 // indirect
+	github.com/bytedance/gopkg v0.2.0 // indirect
 	github.com/bytedance/sonic v1.16.0 // indirect
 	github.com/bytedance/sonic/loader v0.5.3 // indirect
 	github.com/cloudwego/base64x v0.1.7 // indirect
@@ -61,14 +61,14 @@ require (
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/molecule-man/go-brrr v1.3.2-0.20261101111244-7f3bd1ff320b // indirect
-	github.com/ncruces/go-strftime v1.2.2 // indirect
+	github.com/ncruces/go-strftime v1.3.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/spf13/cast v1.11.0 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/tenebris-tech/x2md v0.0.3 // indirect
-	github.com/tidwall/gjson v1.22.0 // indirect
-	github.com/tidwall/match v1.2.0 // indirect
-	github.com/tidwall/pretty v1.3.1 // indirect
+	github.com/tidwall/gjson v1.22.2 // indirect
+	github.com/tidwall/match v1.2.3 // indirect
+	github.com/tidwall/pretty v1.4.0 // indirect
 	github.com/tidwall/sjson v1.2.12 // indirect
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
@@ -86,7 +86,7 @@ require (
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
-	modernc.org/libc v1.83.3 // indirect
+	modernc.org/libc v1.83.6 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.13.2 // indirect
 )
