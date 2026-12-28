@@ -188,7 +188,7 @@ func (t *EditFileTool) Execute(ctx context.Context, args map[string]any) *toolki
 		return errResult(refusal)
 	}
 	// Held from the read to the write: see lockFiles.
-	defer lockFiles(t.sysFs, path)()
+	defer lockFiles(path)()
 	content, err := t.sysFs.ReadFile(path)
 	if err != nil {
 		return errResult(err)
@@ -295,7 +295,7 @@ func (t *AppendFileTool) Execute(ctx context.Context, args map[string]any) *tool
 		return errResult(err)
 	}
 	// Held from the read to the write: see lockFiles.
-	defer lockFiles(t.sysFs, path)()
+	defer lockFiles(path)()
 	if getBoolArg(args, "backup", false) {
 		if _, err := backupExistingFile(t.sysFs, path); err != nil {
 			return errResult(err)

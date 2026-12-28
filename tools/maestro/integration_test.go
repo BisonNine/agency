@@ -130,14 +130,16 @@ func buildMaestroHarness(t *testing.T, mc *config.MaestroConfig, cb resultDelive
 		t.Fatal("no maestro tools built")
 	}
 	// A run goes on in the background after its tasks are done (it writes the
-	// report), so wait for it before the workspace is removed. Registered after
-	// the TempDir calls above, this runs before their cleanup.
+	// report), so wait for it before the workspace is removed. IsRunning does
+	// not count dispatched tasks; Wait does. Registered after the TempDir calls
+	// above, this runs before their cleanup.
 	t.Cleanup(func() {
 		runners.mu.Lock()
 		e := runners.byAgent["alice"]
 		runners.mu.Unlock()
 		if e != nil {
 			waitIdle(t, e.runner)
+			e.runner.Wait()
 		}
 	})
 	h := &maestroHarness{t: t, tools: map[string]toolkit.Tool{}, runner: runner, ws: ws, mount: mount, cfg: cfg}

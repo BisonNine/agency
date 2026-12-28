@@ -83,7 +83,7 @@ func (t *CopyFileTool) Execute(ctx context.Context, args map[string]any) *toolki
 	overwrite := getBoolArg(args, "overwrite", false)
 
 	// Neither file changes under the copy: see lockFiles.
-	defer lockFiles(t.sysFs, src, dst)()
+	defer lockFiles(src, dst)()
 	data, err := copyFileViaFs(t.sysFs, src, dst, overwrite)
 	if err != nil {
 		return errResult(err)

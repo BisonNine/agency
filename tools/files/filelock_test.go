@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Many edits to one file at once (the calls of one model response, or of two
@@ -88,14 +89,10 @@ func TestFileLock_ConcurrentEditsAllApply(t *testing.T) {
 	}
 }
 
-// Two spellings of one file share a lock, two files do not, and a file that
-// does not exist yet (in a folder that does, or does not) can be locked.
+// Every spelling of one file has one key; files of different names do not
+// share one.
 func TestFileKey(t *testing.T) {
 	ws := t.TempDir()
-	if err := os.Mkdir(filepath.Join(ws, "sub"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	fsys := buildFs(ws, true, nil)
 	same := [][2]string{
 		{"sub/a.txt", filepath.Join(ws, "sub", "a.txt")},
 		{"sub/a.txt", "sub/../sub/a.txt"},
@@ -103,30 +100,49 @@ func TestFileKey(t *testing.T) {
 		{"new/deep/a.txt", "new/deep/./a.txt"},
 	}
 	for _, p := range same {
-		if a, b := fileKey(fsys, p[0]), fileKey(fsys, p[1]); a != b {
+		if a, b := fileKey(p[0]), fileKey(p[1]); a != b {
 			t.Errorf("%q and %q have keys %q and %q, want one", p[0], p[1], a, b)
 		}
 	}
-	different := [][2]string{{"sub/a.txt", "sub/b.txt"}, {"sub/a.txt", "a.txt"}, {"new/a.txt", "other/a.txt"}}
-	for _, p := range different {
-		if a, b := fileKey(fsys, p[0]), fileKey(fsys, p[1]); a == b {
-			t.Errorf("%q and %q share the key %q", p[0], p[1], a)
-		}
+	if a, b := fileKey("sub/a.txt"), fileKey("sub/b.txt"); a == b {
+		t.Errorf("sub/a.txt and sub/b.txt share the key %q", a)
 	}
 }
 
 // Naming one file twice, or two files in either order, never deadlocks.
 func TestLockFiles_OrderAndDuplicates(t *testing.T) {
 	ws := t.TempDir()
-	fsys := buildFs(ws, true, nil)
-	lockFiles(fsys, "a.txt", "a.txt", filepath.Join(ws, "a.txt"))()
+	lockFiles("a.txt", "a.txt", filepath.Join(ws, "a.txt"))()
 	var wg sync.WaitGroup
 	for i := range 50 {
 		first, second := "a.txt", "b.txt"
 		if i%2 == 1 {
 			first, second = second, first
 		}
-		wg.Go(func() { lockFiles(fsys, first, second)() })
+		wg.Go(func() { lockFiles(first, second)() })
 	}
 	wg.Wait()
+}
+
+// A new file in a folder that does not exist yet keeps its lock when the
+// folder is created: a second writer, which sees the folder, still waits for
+// the first.
+func TestLockFiles_FolderCreatedWhileHeld(t *testing.T) {
+	ws := t.TempDir()
+	unlock := lockFiles("new/a.txt")
+	if err := os.Mkdir(filepath.Join(ws, "new"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	locked := make(chan struct{})
+	go func() {
+		defer close(locked)
+		lockFiles(filepath.Join(ws, "new", "a.txt"))()
+	}()
+	select {
+	case <-locked:
+		t.Error("a second writer got the lock while the first held it")
+	case <-time.After(200 * time.Millisecond):
+	}
+	unlock()
+	<-locked
 }

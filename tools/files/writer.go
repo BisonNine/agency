@@ -124,7 +124,7 @@ func (w *Writer) CheckWrite(path string) error {
 // of the same path waits and then finds the file there.
 func (w *Writer) CreateFile(path string, data []byte, replaceable []string) error {
 	fsys, p := w.writeFs(), w.anchor(path)
-	defer lockFiles(fsys, p)()
+	defer lockFiles(p)()
 	abs := p
 	if !filepath.IsAbs(abs) {
 		abs = filepath.Join(w.workspace, abs)

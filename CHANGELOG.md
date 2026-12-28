@@ -788,6 +788,12 @@
   whose model calls were paid for twice. The old task now ends with the error
   "interrupted by a restart and not relaunched: the task that started it was
   interrupted too".
+- **Two writers creating the same new file in a folder that did not exist yet
+  could both report success, one overwriting the other.** This affected
+  `file_write` and the other tools that change files, and files Agency
+  creates for an agent, such as `agent_spawn`'s output. The second writer now
+  waits for the first; `file_write` is then told that the file already
+  exists, unless it was asked to overwrite it.
 
 ## [0.6.13]
 

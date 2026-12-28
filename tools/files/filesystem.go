@@ -595,7 +595,7 @@ func (t *WriteFileTool) Execute(ctx context.Context, args map[string]any) *toolk
 	}
 
 	// Held from the existence check to the write: see lockFiles.
-	defer lockFiles(t.sysFs, path)()
+	defer lockFiles(path)()
 	if !getBoolArg(args, "overwrite", false) {
 		if info, err := t.sysFs.Stat(path); err == nil && !info.IsDir() {
 			return toolkit.ErrorResult(fmt.Sprintf("file already exists: %s. Set overwrite: true to replace it.", path))

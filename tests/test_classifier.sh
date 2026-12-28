@@ -258,14 +258,15 @@ if echo "$OUT" | grep -qF "Classifier dry created."; then pass "classifier_creat
 
 # json_has <json> <python expression over d>: the expression is true for
 # the decoded JSON (the first {...} in the text, so a tool result wrapped
-# as untrusted content is read too).
+# as untrusted content is read too). The text goes through stdin, not
+# the command line: python3 was killed at start with it as an argument.
 json_has() {
-    python3 -I - "$1" "$2" <<'PY'
+    printf '%s' "$1" | python3 -I -c '
 import json, sys
-text = sys.argv[1]
+text = sys.stdin.read()
 d, _ = json.JSONDecoder().raw_decode(text[text.index("{"):])
-sys.exit(0 if eval(sys.argv[2], {"d": d}) else 1)
-PY
+sys.exit(0 if eval(sys.argv[1], {"d": d}) else 1)
+' "$2"
 }
 
 # ---- 2. The first runs. ----

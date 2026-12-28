@@ -78,7 +78,7 @@ func (t *DeleteFileTool) Execute(_ context.Context, args map[string]any) *toolki
 	}
 	// Not while another call is part-way through changing the file: its
 	// write would bring the file back. See lockFiles.
-	defer lockFiles(t.sysFs, path)()
+	defer lockFiles(path)()
 	// A link is removed itself, whatever it points to (a file, a folder or
 	// nothing); its target is not touched.
 	if linkInfo, err := t.sysFs.Lstat(path); err == nil && linkInfo.Mode()&fs.ModeSymlink != 0 {
@@ -167,7 +167,7 @@ func (t *MoveFileTool) Execute(_ context.Context, args map[string]any) *toolkit.
 		return errResult(err)
 	}
 	// Neither file changes under the copy and the removal: see lockFiles.
-	defer lockFiles(t.sysFs, src, dst)()
+	defer lockFiles(src, dst)()
 	// Copy first; only remove the source once the copy has succeeded. See the
 	// type comment for why this is copy-then-delete rather than rename.
 	if _, err := copyFileViaFs(t.sysFs, src, dst, overwrite); err != nil {
