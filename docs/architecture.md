@@ -375,10 +375,10 @@ A new fixed identifier is a constant in `global/identifiers.go`.
   `file_delete`, `file_move`, `file_copy`) holds `lockFiles` from before it reads until
   after it writes, so two calls on one file (one model response, two agents sharing a
   folder, a sub-agent beside its parent) cannot both start from the same content and
-  lose one change. The key is the identity of the file's folder (device and inode, as
-  the tool's `fileSystem` resolves it) plus the lower-cased file name, not the file's
-  own identity, because a write renames a new file over the old one; where the folder
-  has no identity to read the key is the cleaned path. Per process only: another
+  lose one change. The key is the lower-cased file name alone. The folder is not part of
+  it, because a write may create the folder, and a key that changed then would let two
+  writers of one new file hold different locks. Files of one name in different folders
+  share a lock. Per process only: another
   program writing the file is not covered. `file_edit` takes `edits` (up to
   `MaxEdits`), applied in memory in order and written once, all or none.
 - **Task list** (`session_todo`; `tools/session/todo.go`, `internal/todolist`): one list
