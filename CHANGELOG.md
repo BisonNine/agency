@@ -22,6 +22,12 @@
 
 ### Changed
 
+- **`agent_spawn`'s description no longer says wait mode returns a
+  sub-agent's result.** It said `mode: "wait"` "returns the result
+  immediately", which is true only of a task model's text (`kind`). A
+  sub-agent's output is never returned inline: in both modes the agent gets a
+  notice naming `tasks/<uuid>-results.json` and reads that file. The
+  description and the `mode` argument now say so. Behaviour is unchanged.
 - `agent_spawn` without `kind` used to refuse `files` with "files, voice and
   format are for task models: give kind too." It now refuses only `voice` and
   `format`, with "voice and format are for task models: give kind too."

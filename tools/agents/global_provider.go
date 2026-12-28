@@ -50,8 +50,10 @@ const spawnToolDescription = "Spawn a subagent to handle a task, or, with 'kind'
 	"file. agent_id and character_card can't be used with kind. " +
 	"Use 'mode' to choose how either runs: 'callback' (default) runs it in the background and notifies you when " +
 	"done with a pointer to a result file in your workspace (read it with your file tools, or poll agent_status); " +
-	"'wait' runs it to completion and returns the result immediately. Callback mode requires 'name', a short " +
-	"identifier for the task. 'media' attaches media:// refs (from '[attachment ref(s): …]' markers in the " +
+	"'wait' runs it to completion before this call returns. A subagent's output is never returned inline, in either " +
+	"mode: you get a notice naming its result file (tasks/<uuid>-results.json), which you read with your file tools; " +
+	"with 'wait' the notice is this call's result. Only a task model's text ('kind') comes back inline. Callback mode " +
+	"requires 'name', a short identifier for the task. 'media' attaches media:// refs (from '[attachment ref(s): …]' markers in the " +
 	"conversation) to the subagent's initial message — useful to hand an image you cannot view to a vision-capable " +
 	"agent or model for analysis. Without 'kind', 'files' adds text files from your files/ folder to the subagent's " +
 	"task, each under its path: name them there instead of reading them yourself and copying their text into 'task'. " +
@@ -68,7 +70,7 @@ func spawnToolSchema() map[string]any {
 			},
 			"mode": map[string]any{
 				"type":        "string",
-				"description": "How to run: 'callback' (default, background) or 'wait' (synchronous)",
+				"description": "How to run: 'callback' (default, background) or 'wait' (this call returns when the task is done; for a subagent, with a notice naming its result file, not its output)",
 				"enum":        []string{"callback", "wait"},
 			},
 			"name": map[string]any{
