@@ -2,6 +2,10 @@
 
 ## [0.6.14]
 
+### Updated
+
+- Updated all dependencies.
+ 
 ### Security
 
 - **Text shaped like an untrusted block is no longer passed through as
